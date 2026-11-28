@@ -4110,14 +4110,16 @@ function createServer(opts = {}) {
 }
 
 /**
- * A frame field read as text: `String(v || '')`, which every handler below
- * used — except that this cannot throw. JSON can give an object whose own
- * `toString` and `valueOf` are not functions, or an array nested deeper than
- * the stack, and `String()` throws on either; the frame was then answered
- * `internal` (and a `send` counted as a store failure) as if the relay had
- * failed rather than the frame. Such a value reads as '' — as the field
- * absent — so the frame gets the refusal an absent field gets. Every value
- * `String()` converts converts exactly as before.
+ * A frame field read as text: `String(v || '')`, which the handlers below
+ * used (push-register's `platform` passes its 'unknown' default in first, as
+ * `String(frame.platform || 'unknown')` did) — except that this cannot throw.
+ * JSON can give an object whose own `toString` and `valueOf` are not
+ * functions, or an array nested deeper than the stack, and `String()` throws
+ * on either; the frame was then answered `internal` (and a `send` counted as a
+ * store failure) as if the relay had failed rather than the frame. Such a
+ * value reads as '': a field that is checked gets the refusal an empty field
+ * gets, and the one that is only stored, `platform`, is stored as ''. Every
+ * value `String()` converts converts exactly as before.
  */
 function fieldText(v) {
   if (typeof v === 'string') return v;
@@ -4341,7 +4343,10 @@ async function handleFrame(ws, state, coord, frame, pushSender, limits) {
         return;
       }
       const token = fieldText(frame.token);
-      const platform = (fieldText(frame.platform) || 'unknown').slice(0, 16);
+      // The 'unknown' default goes in before the conversion, as it always
+      // did: a value that is truthy but converts to '' (`[]`, `[""]`) is
+      // stored as '', not 'unknown'.
+      const platform = fieldText(frame.platform || 'unknown').slice(0, 16);
       if (!token || token.length > 4096) {
         sendJson(ws, { t: 'error', code: 'bad_push' });
         return;

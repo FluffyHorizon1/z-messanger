@@ -485,6 +485,57 @@ for (const [type, make] of Object.entries(KNOWN)) {
   });
 }
 
+// The one field whose converted value is kept rather than only checked:
+// `push-register` stores `platform`. Main stored
+// `String(frame.platform || 'unknown').slice(0, 16)`, and fieldText() must
+// keep that for every value String() converts — `[]` and `[""]` among them,
+// which are truthy and convert to '' — and store '' for one it cannot
+// (review finding 0 on this branch). Run in-process, so that the stored
+// record can be read.
+const PLATFORMS = [
+  'null',
+  '0',
+  'false',
+  '""',
+  '"ios"',
+  '"a-platform-name-longer-than-sixteen"',
+  '{}',
+  '["a","b"]',
+  '[]',
+  '[""]',
+  '[[]]',
+  '{"toString":1,"valueOf":1}',
+];
+test('3 a push-register frame stores the platform main stored for every value String() converts, and an empty one for a value it cannot', async (t) => {
+  const port = await freePort();
+  const srv = createServer({ pushSender: null });
+  await new Promise((r) => srv.httpServer.listen(port, '127.0.0.1', r));
+  t.after(() => new Promise((r) => srv.httpServer.close(() => r())));
+  for (const text of PLATFORMS) {
+    let want;
+    try {
+      want = String(JSON.parse(text) || 'unknown').slice(0, 16);
+    } catch {
+      want = '';
+    }
+    const id = makeIdentity();
+    const c = new Client(port);
+    try {
+      const r = await c.auth(id);
+      assert.ok(r && r.t === 'ready', 'the client authenticates');
+      const from = c.frames.length;
+      c.send(`{"t":"push-register","token":"tok-${'a'.repeat(40)}","platform":${text}}`);
+      const reply = await c.next((f) => f.t === 'push-ok' || f.t === 'error', { from });
+      assert.deepStrictEqual(reply, { t: 'push-ok' }, `platform ${text} is accepted`);
+      const rec = srv.coordinator.getPush(id.rid);
+      assert.ok(rec, `platform ${text}: the token is stored`);
+      assert.strictEqual(rec.platform, want, `platform ${text} is stored as ${JSON.stringify(want)}`);
+    } finally {
+      c.terminate();
+    }
+  }
+});
+
 // --------------------------------------------------------------------------
 // 4-6: frames the WebSocket layer rejects, on accepted and refused sockets
 // --------------------------------------------------------------------------
