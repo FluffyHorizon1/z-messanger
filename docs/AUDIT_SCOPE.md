@@ -303,7 +303,7 @@ The pieces individually:
 # Protocol library: 453 tests incl. the vector freeze
 cd protocol && dart test
 
-# Relay: 281 tests incl. 39 clean-room vector replays (no shared code)
+# Relay: 282 tests incl. 39 clean-room vector replays (no shared code)
 cd server && npm test
 
 # Transparency log and handle log: 116 tests

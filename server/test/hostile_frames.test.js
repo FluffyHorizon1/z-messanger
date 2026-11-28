@@ -12,6 +12,9 @@
 // a v2 `auth`, `ready`).
 //
 // Criteria, each asserted below:
+//   0. the probe these tests use waits for every reply the relay writes for
+//      the frame it sends, even one written after the pong to the ping read
+//      with that frame (shown against a stand-in that writes it that late);
 //   1. a text frame holding JSON that is not an object (null, [], 0, 1.5, "x",
 //      true, a deeply nested array) is answered `unknown_frame`, before and
 //      after authentication — `null` used to stop the process (S-01);
@@ -218,12 +221,35 @@ async function assertSurvived(relay, what, headers = {}) {
 }
 
 /**
- * Sends [data] on a fresh socket — after authenticating when [authed] — then a
- * `ping`, and waits for the `pong` (the relay handles a socket's frames in
- * order, so the hostile one has been handled by then) or for the socket to
- * close. Returns the frames the relay sent after the hostile one.
+ * How many `ping`s probe() sends after the hostile frame, each one only once
+ * the previous one's `pong` is in. See probe().
  */
-async function probe(relay, data, { authed = false, binary = false } = {}) {
+const BARRIER_PINGS = 3;
+
+/**
+ * Sends [data] on a fresh socket — after authenticating when [authed] — and
+ * returns the frames the relay sent after it, once every reply the relay will
+ * write for it is among them, or once the socket is closed.
+ *
+ * The relay DISPATCHES a socket's frames in order but does not FINISH them in
+ * order: each one's handleFrame() runs without the next waiting for it, and an
+ * `internal` reply goes out from a .catch some microtasks after a throw, while
+ * a `ping` is answered synchronously. ws emits every frame of one TCP read in
+ * one synchronous loop, so when the hostile frame and the ping after it are
+ * read together, the `pong` can be written before the hostile frame's reply,
+ * and a probe that stopped at that `pong` could miss the reply it is looking
+ * for (review finding 1 on this branch: about 2 probes in 100 did).
+ *
+ * So the pings go one at a time. The first is sent with the hostile frame; each
+ * later one only once a further `pong` is in, which proves the relay read the
+ * hostile frame, so the relay reads that later ping in a later TCP read, after
+ * the hostile frame's microtask chain has run (in RAM mode that chain has no
+ * I/O to wait on) and so after its reply is written. Three rather than two
+ * because the hostile frame may itself be a `ping` and answer `pong`: the third
+ * `pong` found is then still the reply to a ping sent after the hostile frame
+ * was known to be read.
+ */
+async function probe(relay, data, { authed = false, binary = false, pings = BARRIER_PINGS } = {}) {
   const c = new Client(relay.port);
   try {
     if (authed) {
@@ -234,13 +260,70 @@ async function probe(relay, data, { authed = false, binary = false } = {}) {
     }
     const from = c.frames.length;
     c.ws.send(data, { binary });
-    c.send({ t: 'ping' });
-    await c.next((f) => f.t === 'pong', { from });
+    let at = from;
+    for (let i = 0; i < pings; i++) {
+      c.send({ t: 'ping' });
+      const pong = await c.next((f) => f.t === 'pong', { from: at });
+      if (!pong) break; // the socket closed: nothing more will come
+      at = c.frames.indexOf(pong) + 1;
+    }
     return c.frames.slice(from);
   } finally {
     c.terminate();
   }
 }
+
+/**
+ * A stand-in for the relay, for test 0 only: it writes a frame's `internal`
+ * reply as late as the relay ever could. A frame with `"late":1` gets its
+ * reply held back past the pong to the first ping after it (which the stand-in
+ * treats as read in the same TCP read), and written only when a later frame
+ * arrives, just before that frame's own reply. `{"t":"ping","late":1}` is
+ * also answered `pong` at once, as a hostile ping would be.
+ */
+async function startLateReplier() {
+  const wss = new WebSocket.Server({ host: '127.0.0.1', port: 0 });
+  await new Promise((r) => wss.once('listening', r));
+  wss.on('connection', (ws) => {
+    ws.on('error', () => {});
+    let held = null;
+    let pingsSince = 0;
+    ws.send(JSON.stringify({ t: 'challenge' }));
+    ws.on('message', (d) => {
+      let f = null;
+      try {
+        f = JSON.parse(d.toString());
+      } catch {}
+      if (held && pingsSince >= 1) {
+        ws.send(held);
+        held = null;
+      }
+      if (f && f.t === 'ping') {
+        ws.send(JSON.stringify({ t: 'pong' }));
+        if (held) pingsSince += 1;
+      }
+      if (f && f.late) {
+        held = JSON.stringify({ t: 'error', code: 'internal' });
+        pingsSince = 0;
+      }
+    });
+  });
+  return { port: wss.address().port, close: () => new Promise((r) => wss.close(() => r())) };
+}
+
+test('0 probe() sees a reply the relay writes after the pong to the ping that was read with the frame (review finding 1)', async (t) => {
+  const fake = await startLateReplier();
+  t.after(() => fake.close());
+  const internal = (replies) => replies.some((f) => f.t === 'error' && f.code === 'internal');
+  // The stand-in does produce that order: a probe that stopped at the first
+  // pong, as probe() once did, does not see the reply.
+  assert.ok(!internal(await probe(fake, '{"t":"x","late":1}', { pings: 1 })), 'a single ping does not wait out the late reply');
+  assert.ok(internal(await probe(fake, '{"t":"x","late":1}')), 'probe() sees the reply written after the first pong');
+  assert.ok(
+    internal(await probe(fake, '{"t":"ping","late":1}')),
+    'probe() sees it when the frame is itself a ping and answers pong first'
+  );
+});
 
 // One child relay for the frame tables; a test that finds it dead fails on
 // its own and the next one starts another, so one crash does not hide the
