@@ -3851,7 +3851,27 @@ function createServer(opts = {}) {
     ikeyNewPerIp: new IpByteBudget(CFG.ikeyNewPerIpPerMin),
   };
 
+  // ws re-emits the HTTP server's 'error' here, and an emitter with no
+  // 'error' listener throws: an accept that fails (EMFILE, which a flood of
+  // connections can cause) would be an uncaught exception that ends the
+  // process and every queue it holds. Said in the log, and the server goes on
+  // accepting. A failure to listen at start-up is the entrypoint's to handle.
+  wss.on('error', (err) => {
+    log('server error:', (err && err.code) || (err && err.name) || 'unknown');
+  });
+
   wss.on('connection', (ws, req) => {
+    // First, before any path below can refuse, close or return: ws emits a
+    // protocol error from the peer (invalid UTF-8, a frame over maxPayload, a
+    // bad opcode) as 'error' on this socket, and with no listener that throws
+    // out of the socket's read and stops the process. A socket refused at a
+    // cap is still CLOSING, and still read, for as long as its peer keeps
+    // the close handshake open (ZM-relay-4-S-02).
+    ws.on('error', () => {
+      try {
+        ws.terminate();
+      } catch {}
+    });
     const ip = clientIp(req);
     // Connection caps (P1-13). The global one is always on: a bound on this
     // instance's sockets whatever their source, so a flood of idle
@@ -3909,11 +3929,6 @@ function createServer(opts = {}) {
     // not one sending sealed envelopes.
     ws.zLastFrame = Date.now();
 
-    ws.on('error', () => {
-      try {
-        ws.terminate();
-      } catch {}
-    });
     ws.on('pong', () => (ws.zAlive = true));
 
     // `auth: 2` says this relay verifies the bound form, so a client can
@@ -3924,7 +3939,7 @@ function createServer(opts = {}) {
     // which is where a sender asks for one.
     sendJson(ws, { t: 'challenge', nonce: state.nonce.toString('base64'), auth: 2, ik: 1 });
 
-    ws.on('message', (data) => {
+    const onMessage = (data) => {
       // Rate limit, in two halves. This half is BEFORE the parse and costs
       // nothing: an exhausted bucket drops the frame unread, which is what
       // bounds the cost of a flood of large frames. (Between 2.7.9 and
@@ -3950,6 +3965,17 @@ function createServer(opts = {}) {
       } catch {
         state.tokens -= 1;
         sendJson(ws, { t: 'error', code: 'bad_json' });
+        return;
+      }
+      // JSON.parse does not throw on `null`, `[]`, `0`, `"x"` or `true`, and
+      // nothing below may read a property of what it returns until it is
+      // known to be an object: `null.t` was a TypeError in this listener that
+      // stopped the process, from one unauthenticated 4-byte frame
+      // (ZM-relay-4-S-01). Answered as every other non-object frame always
+      // was — it has no type, so `unknown_frame` — and charged one token.
+      if (frame === null || typeof frame !== 'object' || Array.isArray(frame)) {
+        state.tokens -= 1;
+        sendJson(ws, { t: 'error', code: 'unknown_frame' });
         return;
       }
       // And this half charges for it — unless it is a small acknowledgement
@@ -3995,6 +4021,23 @@ function createServer(opts = {}) {
           if (frame.t === 'send') METRICS.sendInternalErrorTotal += 1;
           sendJson(ws, { t: 'error', code: 'internal' });
         });
+    };
+    // A frame handler that throws costs the socket that sent the frame, never
+    // the process: thrown out of a ws listener it is an uncaught exception,
+    // and the relay's queues are in this process's memory. Not swallowed
+    // either — the socket is dropped and the log says where it threw (the
+    // error's name and the line, nothing the frame carried and nothing about
+    // whose socket it was), so the bug is found and fixed.
+    ws.on('message', (data) => {
+      try {
+        onMessage(data);
+      } catch (err) {
+        const at = String((err && err.stack) || '').split('\n')[1] || '';
+        log('frame handler threw; connection dropped:', (err && err.name) || 'error', at.trim());
+        try {
+          ws.terminate();
+        } catch {}
+      }
     });
 
     ws.on('close', () => {
@@ -4064,6 +4107,25 @@ function createServer(opts = {}) {
   });
 
   return { httpServer, wss, coordinator: coord };
+}
+
+/**
+ * A frame field read as text: `String(v || '')`, which every handler below
+ * used — except that this cannot throw. JSON can give an object whose own
+ * `toString` and `valueOf` are not functions, or an array nested deeper than
+ * the stack, and `String()` throws on either; the frame was then answered
+ * `internal` (and a `send` counted as a store failure) as if the relay had
+ * failed rather than the frame. Such a value reads as '' — as the field
+ * absent — so the frame gets the refusal an absent field gets. Every value
+ * `String()` converts converts exactly as before.
+ */
+function fieldText(v) {
+  if (typeof v === 'string') return v;
+  try {
+    return String(v || '');
+  } catch {
+    return '';
+  }
 }
 
 async function handleFrame(ws, state, coord, frame, pushSender, limits) {
@@ -4155,9 +4217,9 @@ async function handleFrame(ws, state, coord, frame, pushSender, limits) {
     }
 
     case 'send': {
-      const to = String(frame.to || '');
-      const id = String(frame.id || '');
-      const payload = String(frame.payload || '');
+      const to = fieldText(frame.to);
+      const id = fieldText(frame.id);
+      const payload = fieldText(frame.payload);
       // A sealed envelope needs no authenticated sender — it carries none —
       // and accepting it only from an authenticated connection would hand
       // this process exactly the attribution the envelope was built to
@@ -4278,8 +4340,8 @@ async function handleFrame(ws, state, coord, frame, pushSender, limits) {
         sendJson(ws, { t: 'error', code: 'not_authed' });
         return;
       }
-      const token = String(frame.token || '');
-      const platform = String(frame.platform || 'unknown').slice(0, 16);
+      const token = fieldText(frame.token);
+      const platform = (fieldText(frame.platform) || 'unknown').slice(0, 16);
       if (!token || token.length > 4096) {
         sendJson(ws, { t: 'error', code: 'bad_push' });
         return;
@@ -4423,8 +4485,8 @@ async function handleFrame(ws, state, coord, frame, pushSender, limits) {
 
     case 'recv': {
       if (!state.authed) return false;
-      const ackId = String(frame.id || '');
-      const ackFrom = String(frame.from || '');
+      const ackId = fieldText(frame.id);
+      const ackFrom = fieldText(frame.from);
       // The same bounds `send` puts on the same two fields, for the same
       // reason: both become store keys. `send` caps `id` at 64 characters
       // and requires `to` to be the shape of a routing id; `recv` checked
@@ -4485,6 +4547,15 @@ if (require.main === module) {
     );
   }
   const { httpServer } = createServer();
+  // The WebSocket server's 'error' listener keeps a running relay up through
+  // a server error; one that never started listening (the port taken, the
+  // address not this host's) must still fail, and loudly, not run on with no
+  // socket — or, in Redis mode, held open by its store connections.
+  httpServer.on('error', (err) => {
+    if (httpServer.listening) return;
+    log(`cannot listen on ${CFG.host}:${CFG.port}:`, (err && err.code) || (err && err.message) || 'error');
+    process.exit(1);
+  });
   httpServer.listen(CFG.port, CFG.host, () => {
     log(
       `Z relay listening on ${CFG.host}:${CFG.port} ` +
