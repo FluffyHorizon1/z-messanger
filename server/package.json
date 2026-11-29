@@ -16,6 +16,8 @@
     "bench:drain": "node bench/drain.js"
   },
   "dependencies": {
+    "ioredis": "^5.4.1",
+    "ws": "^8.23.0"
     "ioredis": "^6.1.0",
     "ws": "^8.21.3"
   }
