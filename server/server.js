@@ -35,6 +35,8 @@ const {
   SECURITY_TXT,
   FAVICON_SVG,
   FAVICON_ICO,
+  ROBOTS_TXT,
+  SITEMAP_XML,
 } = require('./pages.js');
 
 // ---------------------------------------------------------------------------
@@ -3679,6 +3681,41 @@ function createServer(opts = {}) {
 
   let wssRef = null; // set once the WebSocket server exists, below
   const requestListener = (req, res) => {
+    // Set on every HTTP response, including 404s. The same values on every
+    // page: /c and /i must not diverge (pages.test.js). HSTS has no
+    // includeSubDomains — this process also answers the onrender.com
+    // hostname, and that flag would pin hosts we do not run. Cloudflare
+    // terminates TLS in front of Render; it forwards these unless a
+    // dashboard rule replaces them. HSTS is ignored by browsers on a
+    // response they fetched over plain HTTP.
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('referrer-policy', 'no-referrer');
+    res.setHeader('x-frame-options', 'DENY');
+    res.setHeader(
+      'permissions-policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
+    );
+    res.setHeader('strict-transport-security', 'max-age=15552000');
+    res.setHeader(
+      'content-security-policy',
+      "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
+    );
+    if (req.url === '/robots.txt') {
+      res.writeHead(200, {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'public, max-age=3600',
+      });
+      res.end(ROBOTS_TXT);
+      return;
+    }
+    if (req.url === '/sitemap.xml') {
+      res.writeHead(200, {
+        'content-type': 'application/xml; charset=utf-8',
+        'cache-control': 'public, max-age=3600',
+      });
+      res.end(SITEMAP_XML);
+      return;
+    }
     if (req.url === '/health') {
       // Liveness only (P1-14). `/health` is unauthenticated — it is what a
       // platform health check hits — so it must say the process is up and
