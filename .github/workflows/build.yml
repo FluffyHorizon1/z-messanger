@@ -34,6 +34,12 @@ jobs:
   test:
     name: Tests (relay + protocol + integration)
     runs-on: ubuntu-latest
+    # Recent successful runs of this job took 78-94 minutes, almost all in
+    # the app tests. The runner default is six hours, which is what a hang
+    # in the relay unit tests ate on main (run 46135615267). Twice the usual
+    # duration fails that kind of hang much sooner without cutting a slow
+    # but healthy run short.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -53,6 +59,11 @@ jobs:
           sudo apt-get install -y redis-server
       - name: Relay unit tests
         working-directory: server
+        # The suite usually finishes in under a minute. On run 46135615267 it
+        # hung after a failed test in cross_instance.test.js and sat until the
+        # six-hour job limit cancelled it. Ten minutes leaves headroom for a
+        # slow npm install, and fails a hang quickly.
+        timeout-minutes: 10
         run: |
           npm install
           # Same suite as `npm test`, with line coverage for the z-coverage
