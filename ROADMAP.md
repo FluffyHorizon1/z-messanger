@@ -40,7 +40,7 @@ Each milestone below has a **DoD** (definition of done) that names the proof.
 | 26 PQ always-on | ✅ done (26.1–26.3) | `adr/0027`, PROTOCOL §17.7/§18.10, `pq_rekey_test.dart`, `safety_number_mixed_test.dart`; closes P1-1 |
 | 27 Federation | designed, deferred | `adr/0008` |
 | 28 Every claim true | ✅ done | register R40–R44; closes P0-1/P0-5 doc halves, P1-19, P1-20 doc half |
-| 29 Relay hardening | ✅ done | `server/test/mailbox_admission.test.js`, `auth_binding.test.js`; closes P0-4, P1-13, P1-14, P1-16 |
+| 29 Relay hardening | ✅ done | `server/test/mailbox_admission.test.js`, `auth_binding.test.js`, `hostile_frames.test.js`; closes P0-4, P1-13, P1-14, P1-16, and the 2026-11-12 audit's ZM-relay-4-S-01 and S-02 |
 | 30 Message integrity | ✅ done (30.1–30.3) | `attachment_ownership_test.dart`, `inbound_robustness_test.dart`, `linked_kinds_test.dart`; closes P0-2, P1-10, P1-12 |
 | 31 Restore resumes the account | ✅ done | `adr/0025`, `restore_test.dart`, register R45; closes P0-3, P1-8 |
 | 32 Alarms only on signed evidence | ✅ done | `adr/0026`, `alarm_evidence_test.dart`, register R46; closes P1-7 |
@@ -460,7 +460,7 @@ shipped in 4.2.0.
 | Phase | Status | What it does | Closes |
 |---|---|---|---|
 | 28 Every claim true | Done | Corrected every doc the 3 October analysis graded against the code; register rows R40–R44; the RNG override unreachable outside tests | P0-1/P0-5 doc halves, P1-19, P1-20 doc half |
-| 29 Relay hardening | Done | Caps and a global budget for mailboxes nobody owns, per-IP limits; backpressure, connection caps, idle timeout; `/metrics` behind a token, a bare `/health`; relay auth checked only against configured names | P0-4, P1-13, P1-14, P1-16 |
+| 29 Relay hardening | Done | Caps and a global budget for mailboxes nobody owns, per-IP limits; backpressure, connection caps, idle timeout; `/metrics` behind a token, a bare `/health`; relay auth checked only against configured names; no frame and no socket error from a peer stops the process (a `null` frame, a malformed frame on a socket refused at a cap) | P0-4, P1-13, P1-14, P1-16; ZM-relay-4-S-01, S-02 (2026-11-12 audit) |
 | 30 Message integrity | Done | 30.1 binds an attachment to its message and caps what a receiver takes; 30.2 acknowledges every envelope once its fate is decided; 30.3 carries edits, timers, reactions and receipts on linked-device paths | P0-2, P1-10, P1-12 |
 | 31 A restore resumes the account | Done | Archive format 1.1 carries the own list, transparency state and contacts' floors; the first start signs above anything seen before any send (`adr/0025`, R45) | P0-3, P1-8, the backup P2s |
 | 32 Alarms only on signed evidence | Done | Owner banners need a list the account key signed; damaged vaults reconcile quietly (`adr/0026`, R46) | P1-7, P1-6's leftovers |
