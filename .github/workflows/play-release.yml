@@ -78,7 +78,7 @@ jobs:
       # Checked out to `z`, the same absolute path build.yml's android job and
       # the reproducibility slots build at, so libapp.so (which embeds its
       # build directory) comes out the same as the release the checksums cover.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: z
       - name: Read the version from pubspec.yaml (and check a tag matches it)
@@ -184,7 +184,7 @@ jobs:
         if: always()
         working-directory: z/app/android
         run: rm -f app/upload-keystore.jks key.properties
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: play-aab
           path: z/app/build/app/outputs/bundle/release/app-release.aab
@@ -196,7 +196,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: play-aab
           path: dist

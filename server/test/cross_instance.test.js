@@ -153,6 +153,49 @@ class Client {
   }
 }
 
+/** Resolves once something accepts connections on the port: redis booting. */
+async function listening(port, ms = 5000) {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const ok = await new Promise((resolve) => {
+      const s = net.connect(port, '127.0.0.1');
+      s.once('connect', () => (s.destroy(), resolve(true)));
+      s.once('error', () => resolve(false));
+    });
+    if (ok) return;
+    if (Date.now() > deadline) throw new Error(`redis did not start on ${port}`);
+    await sleep(10);
+  }
+}
+
+/** Listen on an ephemeral port and reject if bind fails, rather than hanging. */
+function listen(server) {
+  return new Promise((resolve, reject) => {
+    const onError = (e) => {
+      server.off('error', onError);
+      reject(e);
+    };
+    server.once('error', onError);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', onError);
+      resolve(server.address().port);
+    });
+  });
+}
+
+async function closeServer(srv) {
+  if (!srv) return;
+  for (const ws of srv.wss.clients) {
+    try {
+      ws.terminate();
+    } catch {}
+  }
+  if (srv.httpServer.closeAllConnections) srv.httpServer.closeAllConnections();
+  if (srv.httpServer.listening) {
+    await new Promise((resolve) => srv.httpServer.close(() => resolve()));
+  }
+}
+
 /** Two instances over one Redis, as `z-relay-ha` runs them. */
 async function twoInstances(t) {
   const redisPort = await freePort();
@@ -161,27 +204,41 @@ async function twoInstances(t) {
     ['--port', String(redisPort), '--save', '', '--appendonly', 'no', '--bind', '127.0.0.1'],
     { stdio: 'ignore' }
   );
-  await sleep(700);
+  // Register cleanup now, before listen or the coordinator can fail, so a
+  // half-started pair cannot leak a redis, an ioredis reconnect, or a
+  // listening HTTP server. Those leftovers are what hung CI run 46135615267
+  // after this file's test 4 failed: `t.after` used to be installed only once
+  // both servers had listened, and `httpServer.close()` was not awaited.
+  const bag = { redis, coords: [], servers: [] };
+  t.after(async () => {
+    for (const s of bag.servers) await closeServer(s);
+    for (const c of bag.coords) {
+      try {
+        await c.close();
+      } catch {}
+      for (const client of [c.cmd, c.sub, c.pub]) {
+        try {
+          if (client && typeof client.disconnect === 'function') client.disconnect();
+        } catch {}
+      }
+    }
+    if (bag.redis && bag.redis.exitCode == null && bag.redis.signalCode == null) {
+      bag.redis.kill('SIGKILL');
+    }
+    if (bag.redis && bag.redis.exitCode == null) {
+      await new Promise((r) => bag.redis.once('exit', r));
+    }
+  });
+  await listening(redisPort);
   const url = `redis://127.0.0.1:${redisPort}`;
   const coordA = new RedisCoordinator(url, 'instA');
   const coordB = new RedisCoordinator(url, 'instB');
+  bag.coords.push(coordA, coordB);
   const srvA = createServer({ coordinator: coordA, pushSender: null });
   const srvB = createServer({ coordinator: coordB, pushSender: null });
-  const portA = await freePort();
-  const portB = await freePort();
-  await new Promise((r) => srvA.httpServer.listen(portA, '127.0.0.1', r));
-  await new Promise((r) => srvB.httpServer.listen(portB, '127.0.0.1', r));
-  t.after(async () => {
-    for (const s of [srvA, srvB]) {
-      for (const ws of s.wss.clients) ws.terminate();
-      try {
-        s.httpServer.close();
-      } catch {}
-    }
-    await coordA.close();
-    await coordB.close();
-    redis.kill('SIGKILL');
-  });
+  bag.servers.push(srvA, srvB);
+  const portA = await listen(srvA.httpServer);
+  const portB = await listen(srvB.httpServer);
   return { coordA, coordB, portA, portB };
 }
 
@@ -307,47 +364,59 @@ test(
     const { coordB, portB } = await twoInstances(t);
     const ids = [makeIdentity(), makeIdentity(), makeIdentity()];
     const clients = [];
-    for (const id of ids) clients.push(await new Client(portB, id).auth());
-    await sleep(200);
-    assert.strictEqual(coordB.local.size, 3);
+    t.after(() => {
+      for (const c of clients) c.close();
+    });
+    let realSet;
+    try {
+      for (const id of ids) clients.push(await new Client(portB, id).auth());
+      await sleep(200);
+      assert.strictEqual(coordB.local.size, 3);
 
-    // The second write fails the way a reset connection fails — not an
-    // out-of-memory error, which is the only kind the old loop tolerated.
-    // Presence is written at `auth` as well as by the refresh, so the keys
-    // exist already and a failed REFRESH cannot be seen in their values —
-    // only in a TTL that stopped being extended. Clearing them first makes
-    // the pass the only writer, so what it did and did not do is visible.
-    for (const id of ids) await coordB.cmd.del(`presence:${id.rid}`);
+      // The second write fails the way a reset connection fails — not an
+      // out-of-memory error, which is the only kind the old loop tolerated.
+      // Presence is written at `auth` as well as by the refresh, so the keys
+      // exist already and a failed REFRESH cannot be seen in their values —
+      // only in a TTL that stopped being extended. Clearing them first makes
+      // the pass the only writer, so what it did and did not do is visible.
+      for (const id of ids) await coordB.cmd.del(`presence:${id.rid}`);
 
-    const realSet = coordB.cmd.set.bind(coordB.cmd);
-    let n = 0;
-    coordB.cmd.set = async (...args) => {
-      n += 1;
-      if (n === 2) throw new Error('Connection is closed.');
-      return realSet(...args);
-    };
-    const before = metric(await get(portB, '/metrics'), 'z_presence_refresh_failed_total');
-    await coordB.heartbeat();
-    coordB.cmd.set = realSet;
+      realSet = coordB.cmd.set.bind(coordB.cmd);
+      let n = 0;
+      coordB.cmd.set = async (...args) => {
+        n += 1;
+        if (n === 2) throw new Error('Connection is closed.');
+        return realSet(...args);
+      };
+      const before = metric(await get(portB, '/metrics'), 'z_presence_refresh_failed_total');
+      await coordB.heartbeat();
+      coordB.cmd.set = realSet;
 
-    assert.strictEqual(n, 3, 'all three were attempted: the pass did not abort at the failure');
-    assert.strictEqual(
-      metric(await get(portB, '/metrics'), 'z_presence_refresh_failed_total'),
-      before + 1,
-      'and the failure is counted rather than swallowed'
-    );
-    // The two that worked are present; the one that failed is named.
-    const present = [];
-    for (const id of ids) present.push(await coordB.cmd.get(`presence:${id.rid}`));
-    assert.strictEqual(present.filter((v) => v === 'instB').length, 2, 'the other two were refreshed');
-    assert.strictEqual(present.filter((v) => v === null).length, 1, 'and the failing one was not');
-    assert.strictEqual(coordB.presenceStale.size, 1);
+      assert.strictEqual(n, 3, 'all three were attempted: the pass did not abort at the failure');
+      assert.strictEqual(
+        metric(await get(portB, '/metrics'), 'z_presence_refresh_failed_total'),
+        before + 1,
+        'and the failure is counted rather than swallowed'
+      );
+      // The two that worked are present; the one that failed is named.
+      const present = [];
+      for (const id of ids) present.push(await coordB.cmd.get(`presence:${id.rid}`));
+      assert.strictEqual(present.filter((v) => v === 'instB').length, 2, 'the other two were refreshed');
+      assert.strictEqual(present.filter((v) => v === null).length, 1, 'and the failing one was not');
+      assert.strictEqual(coordB.presenceStale.size, 1);
 
-    // And the next pass repairs it, which is why one failure need not be loud.
-    await coordB.heartbeat();
-    for (const id of ids) assert.strictEqual(await coordB.cmd.get(`presence:${id.rid}`), 'instB');
-    assert.strictEqual(coordB.presenceStale.size, 0);
-    for (const c of clients) c.close();
+      // And the next pass repairs it, which is why one failure need not be loud.
+      await coordB.heartbeat();
+      for (const id of ids) assert.strictEqual(await coordB.cmd.get(`presence:${id.rid}`), 'instB');
+      assert.strictEqual(coordB.presenceStale.size, 0);
+    } catch (e) {
+      // Print here so a hang after the failure still leaves the assertion on
+      // the log, which is what CI run 46135615267 lost (a bare ✖ and no stack).
+      console.error('4. one rid whose presence write fails:\n%s', e && e.stack ? e.stack : e);
+      throw e;
+    } finally {
+      if (realSet) coordB.cmd.set = realSet;
+    }
   }
 );
 
