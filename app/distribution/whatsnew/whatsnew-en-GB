@@ -1,3 +1,2 @@
-- The relay that carries your messages is harder to knock over: malformed or hostile data can no longer stop it.
-- App dependency and security updates, including secure storage, voice recording and video playback.
-This update adds no new post-quantum protection. Post-quantum protection in Z is still partial and does not yet cover message encryption.
+- App dependency updates, including secure storage, voice recording and video playback.
+- No new post-quantum protection in this update. Messages in a conversation are already protected post-quantum after its first exchange. Still classical: the opening exchange, contact requests, invites this version creates, the sealed-sender layer, and a linked device's channel if its first key offer is lost.
