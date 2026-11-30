@@ -27,6 +27,12 @@ on:
 permissions:
   contents: read
 
+# Cancel a superseded pull-request run. Tag and main runs are left alone:
+# a tag run is what publishes the GitHub Release.
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   FLUTTER_VERSION: '3.44.7'
 
@@ -41,8 +47,8 @@ jobs:
     # but healthy run short.
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
       - name: Install redis (enables the HA multi-instance relay test)
@@ -74,7 +80,7 @@ jobs:
             --test-reporter-destination=stdout \
             --test-reporter-destination=coverage/lcov.info \
             test/*.test.js
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -219,7 +225,7 @@ jobs:
           # that means something.
           flutter test --concurrency=1 --coverage
       - name: Theme screenshots (light + dark, rendered by screenshots_test.dart)
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: z-screenshots
           path: app/build/screenshots/*.png
@@ -238,7 +244,7 @@ jobs:
           python3 tool/coverage_summary.py --dir coverage-out --allow-missing | tee coverage-out/summary.txt
       - name: Upload coverage
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: z-coverage
           path: coverage-out
@@ -250,20 +256,21 @@ jobs:
     name: Android APK + AAB
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       # Checked out to `z` — the same absolute path the reproducibility slots
       # build at (/home/runner/work/z-messanger/z). libapp.so embeds its
       # build directory, so a release built anywhere else can never match a
       # slot's content digest, and the release job below could only argue
       # that the two agree rather than measure it. Now it measures it.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: z
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: '17'
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -357,7 +364,7 @@ jobs:
         if: always()
         working-directory: z/app/android
         run: rm -f app/upload-keystore.jks key.properties
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: z-android
           path: |
@@ -368,8 +375,9 @@ jobs:
     name: Linux bundle
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Linux build deps
         run: |
           # Same as the redis step: the runner image's third-party Chrome repo
@@ -379,7 +387,7 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/google-chrome*
           sudo apt-get update || true
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -394,7 +402,7 @@ jobs:
       - name: Package tarball
         working-directory: app/build/linux/x64/release
         run: tar czf z-linux-x64.tar.gz -C bundle .
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: z-linux-x64
           path: app/build/linux/x64/release/z-linux-x64.tar.gz
@@ -403,9 +411,10 @@ jobs:
     name: Windows build
     needs: test
     runs-on: windows-latest
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -439,7 +448,7 @@ jobs:
         working-directory: app/build/windows/x64/runner/Release
         shell: pwsh
         run: Compress-Archive -Path * -DestinationPath z-windows-x64.zip
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: z-windows-x64
           path: app/build/windows/x64/runner/Release/z-windows-x64.zip
@@ -448,9 +457,10 @@ jobs:
     name: macOS app
     needs: test
     runs-on: macos-latest
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -493,7 +503,7 @@ jobs:
             echo "No APPLE_CERT_BASE64 secret — shipping unsigned (Gatekeeper will warn)."
             ditto -c -k --sequesterRsrc --keepParent "$APP" z-macos.zip
           fi
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: z-macos
           path: app/build/macos/Build/Products/Release/z-macos.zip
@@ -526,6 +536,7 @@ jobs:
     name: Reproducible build (${{ matrix.slot }})
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     strategy:
       matrix:
         include:
@@ -543,14 +554,14 @@ jobs:
             tz: Australia/Eucla
             locale: fr_FR.UTF-8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: ${{ matrix.dir }}
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: '17'
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -636,7 +647,7 @@ jobs:
           mkdir -p out
           cp "${{ matrix.dir }}/app/build/app/outputs/flutter-apk/app-release.apk" out/
           cp "fingerprint-${{ matrix.slot }}.txt" out/
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: repro-${{ matrix.slot }}
           path: out/
@@ -645,6 +656,7 @@ jobs:
     name: Reproducible build — compare
     needs: reproducible
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # No longer continue-on-error. The 2026-09-09 three-way run answered the
     # question this job was built to ask: `a` and `b` — two different runner
     # VMs, same checkout path — produced byte-identical native libraries,
@@ -653,14 +665,14 @@ jobs:
     # variable; the path is. So a failure here is news again, and news should
     # fail the build.
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: repro-a, path: repro-a }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: repro-b, path: repro-b }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: repro-c, path: repro-c }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: repro-d, path: repro-d }
 
       - name: Fingerprints side by side
@@ -734,8 +746,9 @@ jobs:
     name: Relay Docker image
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build relay image
         working-directory: server
         run: docker build -t z-relay:${{ github.sha }} .
@@ -755,6 +768,7 @@ jobs:
       id-token: write
       attestations: write
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       # This job used to consist of nothing but downloads and uploads, so it
       # had no checkout — and the content-digest step below, which runs a
@@ -762,7 +776,7 @@ jobs:
       # file". Checkout must come BEFORE download-artifact: it cleans the
       # workspace before writing, so the other order deletes dist/.
       # Only tool/ is needed, so only tool/ is fetched.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: tool
       # Download BY NAME, exactly the four things a release consists of.
@@ -778,18 +792,18 @@ jobs:
       # one artifact rename away from not being harmless.
       # tool/check_workflow.py now refuses an unnamed download in a job that
       # publishes.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: z-android, path: dist/z-android }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: z-linux-x64, path: dist/z-linux-x64 }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: z-windows-x64, path: dist/z-windows-x64 }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: z-macos, path: dist/z-macos }
       # The reproducibility slot built at the same path, debug-signed. Kept
       # OUTSIDE dist/ so it can never become a release asset; it is here to
       # be compared against, nothing else.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: repro-a, path: repro-a }
       - name: Collect artifacts and compute SHA-256 sums
         run: |
@@ -919,7 +933,7 @@ jobs:
       # the log means we cannot quietly issue a different answer to one person
       # than to everybody else.
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: 'release/*'
       # Three uploads instead of one, a draft until the last has landed, one
@@ -1084,6 +1098,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: The draft carries every asset SHA256SUMS.txt lists
         env:
@@ -1193,6 +1208,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Flip the verified draft to published
         env:

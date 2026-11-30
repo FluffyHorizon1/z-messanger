@@ -1,0 +1,140 @@
+name: ci
+
+# Lint, static analysis, and dependency audit for pull requests and pushes
+# to main. The test suite stays in build.yml (job "Tests (relay + protocol
+# + integration)"): it already runs flutter test plus the relay, protocol,
+# and integration suites, and the release jobs depend on it. This workflow
+# does not build or publish anything.
+#
+# No paths filter: these job names are the ones a ruleset should require,
+# and a check that does not run on a PR blocks that PR forever.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Same SDK as build.yml, so format and analyze see the toolchain that ships.
+  FLUTTER_VERSION: '3.44.7'
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Non-blocking. `dart format --set-exit-if-changed .` fails on the
+    # current tree (hundreds of files). That reformat is its own PR and
+    # must not fail this one. After it merges, delete the warning wrapper
+    # so a non-zero format exit fails the job, and then require `Format`.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: dart format (report only)
+        run: |
+          set -eu
+          if dart format --set-exit-if-changed .; then
+            echo "Dart sources match dart format."
+          else
+            echo "::warning::dart format is not clean. This job does not fail. The reformat is a separate PR."
+          fi
+
+  analyze:
+    name: Analyze
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      # Infos stay visible and do not fail the job. The tree already has
+      # info-level lints, including a deprecated secure-storage flag in the
+      # vault; removing that flag would change how secrets are stored, which
+      # this workflow does not do. Warnings and errors still fail the job.
+      - name: flutter analyze
+        working-directory: app
+        run: flutter analyze --no-fatal-infos
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: npm audit (relay)
+        working-directory: server
+        run: |
+          npm ci
+          npm audit --audit-level=high
+      - name: npm audit (transparency log)
+        working-directory: kt
+        run: |
+          npm ci
+          npm audit --audit-level=high
+      - name: Install osv-scanner
+        env:
+          OSV_VERSION: v2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+        run: |
+          set -euo pipefail
+          curl -fsSL -o osv-scanner "https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  osv-scanner" | sha256sum -c -
+          chmod +x osv-scanner
+          sudo mv osv-scanner /usr/local/bin/osv-scanner
+      - name: osv-scanner on the lockfiles
+        run: |
+          osv-scanner scan source \
+            -L app/pubspec.lock \
+            -L protocol/pubspec.lock \
+            -L server/package-lock.json \
+            -L kt/package-lock.json
+
+  # One name a ruleset can require for this workflow. It fails unless
+  # analyze and audit succeeded. Format is reported above and does not
+  # fail the job until the separate format PR has merged.
+  ci-pass:
+    name: ci-pass
+    needs: [format, analyze, audit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: format, analyze, and audit all passed
+        env:
+          FORMAT_RESULT: ${{ needs.format.result }}
+          ANALYZE_RESULT: ${{ needs.analyze.result }}
+          AUDIT_RESULT: ${{ needs.audit.result }}
+        run: |
+          set -eu
+          fail=0
+          if [ "$FORMAT_RESULT" != success ]; then
+            echo "format finished as $FORMAT_RESULT" >&2
+            fail=1
+          fi
+          if [ "$ANALYZE_RESULT" != success ]; then
+            echo "analyze finished as $ANALYZE_RESULT" >&2
+            fail=1
+          fi
+          if [ "$AUDIT_RESULT" != success ]; then
+            echo "audit finished as $AUDIT_RESULT" >&2
+            fail=1
+          fi
+          exit "$fail"
