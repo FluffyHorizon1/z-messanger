@@ -637,7 +637,7 @@ const PAGES = [
 ];
 
 const nav = (here) =>
-  `<nav><a class="mark" href="/" aria-label="Z home">Z</a>` +
+  `<nav aria-label="Main"><a class="mark" href="/" aria-label="Z home">Z</a>` +
   PAGES.slice(0, 6)
     .map(
       ([href, label]) =>
@@ -647,9 +647,9 @@ const nav = (here) =>
   `</nav>`;
 
 const footer = () =>
-  `<footer><div class="cols">` +
+  `<footer><nav aria-label="Footer"><div class="cols">` +
   PAGES.map(([href, label]) => `<a href="${href}">${label}</a>`).join('') +
-  `</div><p class="muted">Z is made by Secured Cyber Solutions Limited in London. ` +
+  `</div></nav><p class="muted">Z is made by Secured Cyber Solutions Limited in London. ` +
   `<a href="${REPO}">Source on GitHub</a> · relay status <a href="/health">/health</a></p></footer>`;
 
 // The apex 301s to www (render.ha.yaml). Canonical and Open Graph must name
