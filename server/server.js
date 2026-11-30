@@ -259,6 +259,20 @@ const CFG = {
   // is legitimate — but it pings every 25 s, which counts as activity, so
   // this closes only a socket doing nothing at all. Not an auth deadline.
   unauthIdleMs: intEnv('UNAUTH_IDLE_SECONDS', 120) * 1000,
+  // WebSocket framing limits, per socket (defence in depth on top of
+  // maxPayload, which counts only payload bytes). No z-messanger client
+  // fragments a message: dart:io's WebSocket writes each add() as one frame
+  // with FIN set, and so does the `ws` client the benches use. A message is
+  // therefore one data frame, and WS_MAX_FRAGMENTS leaves a wide margin for
+  // an intermediary that re-frames. ws's own default (16384) is sized for a
+  // general-purpose server, not for a relay whose clients never fragment.
+  // WS_MAX_BUFFERED_CHUNKS bounds the socket reads ws holds while it waits
+  // for the rest of a frame (ws's default is 262144). The largest frame
+  // (MAX_ENVELOPE_BYTES plus framing) is about 62 TLS records of 16 KiB, or
+  // about 690 reads even if every 1460-byte TCP segment arrived as a read of
+  // its own; behind a proxy (Render) reads are far larger than either.
+  wsMaxFragments: intEnv('WS_MAX_FRAGMENTS', 64),
+  wsMaxBufferedChunks: intEnv('WS_MAX_BUFFERED_CHUNKS', 1024),
   // How often the relay pings its sockets, refreshes presence, and checks the
   // idle timeout above. 25 s against the 60 s presence TTL; configurable so a
   // test can exercise the idle close without waiting on the wall clock.
@@ -3882,6 +3896,10 @@ function createServer(opts = {}) {
   const wss = new WebSocketServer({
     server: httpServer,
     maxPayload: CFG.maxEnvelopeBytes + 4096,
+    // Past either limit ws closes only that socket, with 1008. Explicit so
+    // a ws upgrade that changes its defaults cannot loosen them.
+    maxFragments: CFG.wsMaxFragments,
+    maxBufferedChunks: CFG.wsMaxBufferedChunks,
   });
   wssRef = wss;
 
