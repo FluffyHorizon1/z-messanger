@@ -646,11 +646,25 @@ const nav = (here) =>
     .join('') +
   `</nav>`;
 
-const footer = () =>
-  `<footer><div class="cols">` +
-  PAGES.map(([href, label]) => `<a href="${href}">${label}</a>`).join('') +
-  `</div><p class="muted">Z is made by Secured Cyber Solutions Limited in London. ` +
-  `<a href="${REPO}">Source on GitHub</a> · relay status <a href="/health">/health</a></p></footer>`;
+// Companies Act disclosure, on every page. The office is the registered
+// office, written exactly as registered — no county. ICO_REGISTRATION is
+// the spot for an ICO registration number: it stays empty until one is
+// issued, and the footer prints it only then. Do not invent one. The
+// copyright year is written out, as the privacy policy's effective date is.
+const COMPANY_NUMBER = '15477675';
+const REGISTERED_OFFICE = '128 City Road, London, EC1V 2NX';
+const ICO_REGISTRATION = '';
+const COPYRIGHT_YEAR = 2026;
+
+const footer = () => {
+  const ico = ICO_REGISTRATION ? ` ICO registration: ${ICO_REGISTRATION}.` : '';
+  return `<footer><div class="cols">` +
+    PAGES.map(([href, label]) => `<a href="${href}">${label}</a>`).join('') +
+    `</div><p class="muted">Z is made by Secured Cyber Solutions Limited in London. ` +
+    `<a href="${REPO}">Source on GitHub</a> · relay status <a href="/health">/health</a></p>` +
+    `<p class="muted">Secured Cyber Solutions Limited, registered in England and Wales, company number ${COMPANY_NUMBER}. Registered office: ${REGISTERED_OFFICE}.${ico}</p>` +
+    `<p class="muted">© ${COPYRIGHT_YEAR} Secured Cyber Solutions Limited</p></footer>`;
+};
 
 // The apex 301s to www (render.ha.yaml). Canonical and Open Graph must name
 // the URL that answers 200, or search results keep the redirect.
