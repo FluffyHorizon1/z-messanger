@@ -36,7 +36,7 @@ dependencies:
   mobile_scanner: ^7.4.0
 
   # Attachments.
-  file_picker: ^8.1.2
+  file_picker: ^10.2.4
   # Richer media (continuous-b): a camera + photo/video gallery picker, so
   # attaching a photo is not a trip through the generic file browser. Camera
   # capture is mobile-only (Android/iOS); on desktop image_picker falls back to
