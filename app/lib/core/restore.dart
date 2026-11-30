@@ -106,7 +106,8 @@ class Restore {
             schema: (j['schema'] as num?)?.toInt(),
             takenAt: j['created'] is num
                 ? DateTime.fromMillisecondsSinceEpoch(
-                    (j['created'] as num).toInt())
+                    (j['created'] as num).toInt(),
+                  )
                 : null,
           );
         case 'backup':
@@ -137,7 +138,11 @@ class Restore {
       case BackupKind.archive:
         final code = await RecoveryCode.parse(secret); // checksum first
         final s = await BackupArchive.import(
-            vault: vault, file: file, code: code, onProgress: onProgress);
+          vault: vault,
+          file: file,
+          code: code,
+          onProgress: onProgress,
+        );
         if (serverUrl != null && serverUrl.isNotEmpty) {
           // The user typed this one into the restore screen and was asked
           // about it there, like the two screens that create an account.
@@ -158,7 +163,8 @@ class Restore {
           final head = await raf.read(_sniffBytes);
           final nl = head.indexOf(0x0a);
           ZArchive.parseHeader(
-              Uint8List.fromList(nl >= 0 ? head.sublist(0, nl) : head));
+            Uint8List.fromList(nl >= 0 ? head.sublist(0, nl) : head),
+          );
         } finally {
           await raf.close();
         }
@@ -173,8 +179,12 @@ class Restore {
   /// The `.zid` path, unchanged in what it restores: identity, name and the
   /// contacts whose bundles still verify. No messages — that format never
   /// had any, and saying so is the UI's job.
-  static Future<RestoreSummary> _legacy(Vault vault, Uint8List bytes,
-      String passphrase, String? serverUrl) async {
+  static Future<RestoreSummary> _legacy(
+    Vault vault,
+    Uint8List bytes,
+    String passphrase,
+    String? serverUrl,
+  ) async {
     final restored = await BackupFile.import(bytes, passphrase);
     final idJson = (restored['identity'] as Map).cast<String, Object?>();
     await vault.kvPut('identity', jsonEncode(idJson));
@@ -190,7 +200,8 @@ class Restore {
     for (final c in (restored['contacts'] as List?) ?? const []) {
       final rec = (c as Map).cast<String, Object?>();
       final bundle = ContactBundle.fromJson(
-          (rec['bundle'] as Map).cast<String, Object?>());
+        (rec['bundle'] as Map).cast<String, Object?>(),
+      );
       // A contact whose signature no longer verifies is not restored: the
       // file is only as trustworthy as the bundles inside it.
       if (!await bundle.verify()) continue;

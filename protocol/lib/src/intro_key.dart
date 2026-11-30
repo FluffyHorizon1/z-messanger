@@ -76,7 +76,10 @@ Uint8List sealKeyHash(List<int> ek) => _sha256(ek);
 Uint8List introKeySigningInput(List<int> edPub, List<int> ek) {
   if (edPub.length != 32) {
     throw ArgumentError.value(
-        edPub.length, 'edPub', 'an Ed25519 public key is 32 bytes');
+      edPub.length,
+      'edPub',
+      'an Ed25519 public key is 32 bytes',
+    );
   }
   return concatBytes([utf8.encode(introKeyContext), edPub, sealKeyHash(ek)]);
 }
@@ -84,8 +87,10 @@ Uint8List introKeySigningInput(List<int> edPub, List<int> ek) {
 /// `iks = Ed25519.Sign(edSeed, introKeySigningInput(edPub, ek))`, by the key
 /// the mailbox is the hash of. Deterministic (RFC 8032), so one device's
 /// entry is one byte string however often it is signed.
-Future<Uint8List> signIntroKey(
-    {required Uint8List edSeed, required List<int> ek}) async {
+Future<Uint8List> signIntroKey({
+  required Uint8List edSeed,
+  required List<int> ek,
+}) async {
   final ed = Ed25519();
   final kp = await ed.newKeyPairFromSeed(edSeed);
   final pub = (await kp.extractPublicKey()).bytes;
@@ -97,8 +102,11 @@ Future<Uint8List> signIntroKey(
 /// (`ed25519VerifyStrict`): a key or an R of small order, an S at or above
 /// L, or a second spelling of either is refused, whatever a lenient verifier
 /// would say. Never throws.
-bool introKeySignatureValid(
-    {required List<int> edPub, required List<int> ek, required List<int> iks}) {
+bool introKeySignatureValid({
+  required List<int> edPub,
+  required List<int> ek,
+  required List<int> iks,
+}) {
   if (edPub.length != 32 || iks.length != introKeySigBytes) return false;
   return ed25519VerifyStrict(edPub, introKeySigningInput(edPub, ek), iks);
 }
@@ -157,14 +165,18 @@ class IntroKeyEntry {
   static IntroKeyEntry? fromBytes(List<int> b) {
     if (b.length != introKeyEntryBytes) return null;
     return IntroKeyEntry(
-        b.sublist(0, introKeyEkBytes), b.sublist(introKeyEkBytes));
+      b.sublist(0, introKeyEkBytes),
+      b.sublist(introKeyEkBytes),
+    );
   }
 }
 
 /// The entry a device publishes for its own mailbox: its sealing key and
 /// [signIntroKey] by the mailbox's Ed25519 seed.
-Future<IntroKeyEntry> introKeyEntry(
-        {required Uint8List edSeed, required List<int> ek}) async =>
+Future<IntroKeyEntry> introKeyEntry({
+  required Uint8List edSeed,
+  required List<int> ek,
+}) async =>
     IntroKeyEntry(ek, await signIntroKey(edSeed: edSeed, ek: ek));
 
 /// Why a sender refuses what a relay served for a mailbox (§8.3), in the
@@ -243,7 +255,10 @@ class HandleIntroKem {
 Future<HandleIntroKem> handleIntroKem(Uint8List introSeed) async {
   if (introSeed.length != 32) {
     throw ArgumentError.value(
-        introSeed.length, 'introSeed', 'an Ed25519 seed is 32 bytes');
+      introSeed.length,
+      'introSeed',
+      'an Ed25519 seed is 32 bytes',
+    );
   }
   final okm = await Hkdf(hmac: Hmac.sha256(), outputLength: 64).deriveKey(
     secretKey: SecretKey(introSeed),

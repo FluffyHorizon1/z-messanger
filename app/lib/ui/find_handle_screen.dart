@@ -49,8 +49,11 @@ class _FindHandleViewState extends State<FindHandleView> {
     // person, held (ADR 0032 §3) — asked after §21.1, since a handle can
     // begin as a link does. With no handle log configured it is the one thing
     // this field can take.
-    final (:link, :problem) = introLinkInField(_input.text,
-        enabled: h.linksEnabled, handleField: true);
+    final (:link, :problem) = introLinkInField(
+      _input.text,
+      enabled: h.linksEnabled,
+      handleField: true,
+    );
     if (link != null || problem != null || !h.available) {
       setState(() {
         _found = null;
@@ -74,8 +77,9 @@ class _FindHandleViewState extends State<FindHandleView> {
       setState(() => _found = found);
     } on HandleFormatException catch (e) {
       if (!mounted) return;
-      setState(() =>
-          _error = handleProblemText(l, e.problem, character: e.character));
+      setState(
+        () => _error = handleProblemText(l, e.problem, character: e.character),
+      );
     } on HandleException catch (e) {
       if (!mounted) return;
       setState(() => _error = handleFailureText(l, e.failure));
@@ -122,8 +126,9 @@ class _FindHandleViewState extends State<FindHandleView> {
         _found = null;
         _input.clear();
       });
-      messenger.showSnackBar(SnackBar(
-          content: Text(l.hdlRequestSent(found.handle.canonical))));
+      messenger.showSnackBar(
+        SnackBar(content: Text(l.hdlRequestSent(found.handle.canonical))),
+      );
     } on HandleException catch (e) {
       if (!mounted) return;
       setState(() => _error = handleFailureText(l, e.failure));
@@ -142,29 +147,40 @@ class _FindHandleViewState extends State<FindHandleView> {
     if (!h.available && !h.linksEnabled) {
       return Padding(
         padding: const EdgeInsets.all(24),
-        child: Text(l.hdlUnavailable,
-            style: TextStyle(color: context.z.textSecondary, height: 1.5)),
+        child: Text(
+          l.hdlUnavailable,
+          style: TextStyle(color: context.z.textSecondary, height: 1.5),
+        ),
       );
     }
     final found = _found;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-          24, 24, 24, 24 + MediaQuery.paddingOf(context).bottom),
+        24,
+        24,
+        24,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (h.available)
-            Text(l.hdlFindHelp,
-                style: TextStyle(color: context.z.textSecondary, height: 1.5))
+            Text(
+              l.hdlFindHelp,
+              style: TextStyle(color: context.z.textSecondary, height: 1.5),
+            )
           else
-            Text(l.hdlUnavailable,
-                style: TextStyle(color: context.z.textSecondary, height: 1.5)),
+            Text(
+              l.hdlUnavailable,
+              style: TextStyle(color: context.z.textSecondary, height: 1.5),
+            ),
           if (h.linksEnabled)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(l.plinkFindAlso,
-                  style:
-                      TextStyle(color: context.z.textSecondary, height: 1.5)),
+              child: Text(
+                l.plinkFindAlso,
+                style: TextStyle(color: context.z.textSecondary, height: 1.5),
+              ),
             ),
           const SizedBox(height: 16),
           TextField(
@@ -196,16 +212,19 @@ class _FindHandleViewState extends State<FindHandleView> {
           if (found != null) ...[
             const SizedBox(height: 16),
             HandleLookupResult(
-                found: found,
-                busy: _sending || _looking,
-                sending: _sending,
-                onRequest: () => _request(found),
-                onLookUpAsNew: () => _lookUpAsNew(found)),
+              found: found,
+              busy: _sending || _looking,
+              sending: _sending,
+              onRequest: () => _request(found),
+              onLookUpAsNew: () => _lookUpAsNew(found),
+            ),
           ],
           if (h.outgoing.isNotEmpty) ...[
             const SizedBox(height: 24),
-            Text(l.hdlWaiting,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              l.hdlWaiting,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
             for (final o in h.outgoing)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -220,31 +239,42 @@ class _FindHandleViewState extends State<FindHandleView> {
                     ? const Icon(Icons.link)
                     : switch (h.forkWarningForRequest(o)) {
                         null => const Icon(Icons.hourglass_empty),
-                        final w when w.isFork =>
-                          Icon(Icons.gpp_bad, color: context.z.danger),
+                        final w when w.isFork => Icon(
+                            Icons.gpp_bad,
+                            color: context.z.danger,
+                          ),
                         _ => Icon(Icons.gpp_maybe, color: context.z.warn),
                       },
-                title: Text(o.viaLink
-                    ? l.plinkWaitingEntry(introLinkShort(o.link!))
-                    : '@${o.handle}'),
+                title: Text(
+                  o.viaLink
+                      ? l.plinkWaitingEntry(introLinkShort(o.link!))
+                      : '@${o.handle}',
+                ),
                 subtitle: o.viaLink
                     ? (h.linkUnanswered(o)
-                        ? Text(l.plinkUnanswered,
-                            style:
-                                TextStyle(color: context.z.warn, fontSize: 12))
+                        ? Text(
+                            l.plinkUnanswered,
+                            style: TextStyle(
+                              color: context.z.warn,
+                              fontSize: 12,
+                            ),
+                          )
                         : null)
                     : switch (h.forkWarningForRequest(o)) {
                         final w? => Text(
                             (w.isFork
                                 ? l.hdlForkAfterRequest
                                 : l.hdlUnconfirmedRequest)(
-                                w.handle, whenText(context, w.lookedUpMs)),
+                              w.handle,
+                              whenText(context, w.lookedUpMs),
+                            ),
                             style: TextStyle(
-                                color: w.isFork
-                                    ? context.z.danger
-                                    : context.z.warn,
-                                fontSize: 12.5,
-                                height: 1.35)),
+                              color:
+                                  w.isFork ? context.z.danger : context.z.warn,
+                              fontSize: 12.5,
+                              height: 1.35,
+                            ),
+                          ),
                         null => null,
                       },
                 trailing: TextButton(
@@ -269,13 +299,14 @@ class HandleLookupResult extends StatelessWidget {
   final bool sending;
   final VoidCallback onRequest;
   final VoidCallback onLookUpAsNew;
-  const HandleLookupResult(
-      {super.key,
-      required this.found,
-      required this.busy,
-      required this.sending,
-      required this.onRequest,
-      required this.onLookUpAsNew});
+  const HandleLookupResult({
+    super.key,
+    required this.found,
+    required this.busy,
+    required this.sending,
+    required this.onRequest,
+    required this.onLookUpAsNew,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -291,7 +322,7 @@ class HandleLookupResult extends StatelessWidget {
           found.change == HandleChange.history
               ? l.hdlFoundChangedHistory(name)
               : l.hdlFoundChangedOwner(name),
-          true
+          true,
         ),
     };
     return Card(
@@ -303,18 +334,24 @@ class HandleLookupResult extends StatelessWidget {
             Semantics(
               label: l.hdlSemFound(name),
               excludeSemantics: true,
-              child: Text(text,
-                  style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: warn ? context.z.warn : null)),
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: warn ? context.z.warn : null,
+                ),
+              ),
             ),
             if (found.state == HandleLookupState.found) ...[
               const SizedBox(height: 8),
-              Text(l.hdlFoundNote,
-                  style: TextStyle(
-                      color: context.z.textSecondary,
-                      fontSize: 13,
-                      height: 1.4)),
+              Text(
+                l.hdlFoundNote,
+                style: TextStyle(
+                  color: context.z.textSecondary,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: busy ? null : onRequest,
@@ -323,11 +360,14 @@ class HandleLookupResult extends StatelessWidget {
             ],
             if (found.state == HandleLookupState.changed) ...[
               const SizedBox(height: 8),
-              Text(l.hdlChangedNote,
-                  style: TextStyle(
-                      color: context.z.textSecondary,
-                      fontSize: 13,
-                      height: 1.4)),
+              Text(
+                l.hdlChangedNote,
+                style: TextStyle(
+                  color: context.z.textSecondary,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: busy ? null : onLookUpAsNew,

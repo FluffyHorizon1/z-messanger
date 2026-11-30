@@ -23,8 +23,10 @@ Future<void> main(List<String> args) async {
     labelMs.add(sw.elapsedMilliseconds);
   }
   labelMs.sort();
-  print('label (Argon2id 19 MiB, t=2, p=1): median ${labelMs[labelMs.length ~/ 2]} ms, '
-      'min ${labelMs.first} ms, max ${labelMs.last} ms (7 runs)');
+  print(
+    'label (Argon2id 19 MiB, t=2, p=1): median ${labelMs[labelMs.length ~/ 2]} ms, '
+    'min ${labelMs.first} ms, max ${labelMs.last} ms (7 runs)',
+  );
 
   final rid = await introRoutingId(await handleKeyPublic(Uint8List(32)));
   final env = utf8.encode('zs1.${'A' * 1400}');
@@ -37,7 +39,12 @@ Future<void> main(List<String> args) async {
       final start = Uint8List(16)..setRange(0, 8, randomBytes(8));
       final sw = Stopwatch()..start();
       final nonce = createIntroPowStamp(
-          introRid: rid, day: 20734, envelope: env, bits: bits, startNonce: start);
+        introRid: rid,
+        day: 20734,
+        envelope: env,
+        bits: bits,
+        startNonce: start,
+      );
       sw.stop();
       hashes += ByteData.sublistView(nonce, 8).getUint64(0) + 1;
       us += sw.elapsedMicroseconds;
@@ -45,10 +52,12 @@ Future<void> main(List<String> args) async {
     }
     each.sort();
     final rate = hashes / (us / 1e6);
-    print('stamp $bits bits: mean ${(us / runs / 1000).toStringAsFixed(1)} ms, '
-        'median ${each[each.length ~/ 2].toStringAsFixed(1)} ms, '
-        'max ${each.last.toStringAsFixed(1)} ms over $runs stamps; '
-        '${(rate / 1e6).toStringAsFixed(2)} M hashes/s, so 2^$bits expected = '
-        '${((1 << bits) / rate * 1000).toStringAsFixed(0)} ms');
+    print(
+      'stamp $bits bits: mean ${(us / runs / 1000).toStringAsFixed(1)} ms, '
+      'median ${each[each.length ~/ 2].toStringAsFixed(1)} ms, '
+      'max ${each.last.toStringAsFixed(1)} ms over $runs stamps; '
+      '${(rate / 1e6).toStringAsFixed(2)} M hashes/s, so 2^$bits expected = '
+      '${((1 << bits) / rate * 1000).toStringAsFixed(0)} ms',
+    );
   }
 }

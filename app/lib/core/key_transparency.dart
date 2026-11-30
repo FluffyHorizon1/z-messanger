@@ -61,14 +61,22 @@ import 'vault.dart';
 /// as it stands; its key is the `witness.pub` inside the record, handed over
 /// out of band, which is what makes the record worth fetching. Both or
 /// neither (`KtConfig.witnessProblem`).
-const String defaultKtLogUrl =
-    String.fromEnvironment('KT_LOG_URL', defaultValue: 'https://kt.zmessengers.com');
-const String defaultKtLogPub = String.fromEnvironment('KT_LOG_PUB',
-    defaultValue: '7nyv9LNKMfr9u3QrfSRUBsP+g/jZapwI3uxfklIU7xA=');
-const String defaultKtWitnessUrl = String.fromEnvironment('KT_WITNESS_URL',
-    defaultValue: 'https://witness.zmessengers.com/sth.json');
-const String defaultKtWitnessPub = String.fromEnvironment('KT_WITNESS_PUB',
-    defaultValue: 'UN8IAA1wBHbrl0/gOleaZdIF+Vw7fRSNmovsS3HqFnE=');
+const String defaultKtLogUrl = String.fromEnvironment(
+  'KT_LOG_URL',
+  defaultValue: 'https://kt.zmessengers.com',
+);
+const String defaultKtLogPub = String.fromEnvironment(
+  'KT_LOG_PUB',
+  defaultValue: '7nyv9LNKMfr9u3QrfSRUBsP+g/jZapwI3uxfklIU7xA=',
+);
+const String defaultKtWitnessUrl = String.fromEnvironment(
+  'KT_WITNESS_URL',
+  defaultValue: 'https://witness.zmessengers.com/sth.json',
+);
+const String defaultKtWitnessPub = String.fromEnvironment(
+  'KT_WITNESS_PUB',
+  defaultValue: 'UN8IAA1wBHbrl0/gOleaZdIF+Vw7fRSNmovsS3HqFnE=',
+);
 
 /// A configuration that cannot be saved. [reason] is an l10n key, not a
 /// sentence: this is core, and core does not decide what language the user
@@ -168,7 +176,8 @@ class KtResponse {
   final int status;
   final String body;
   KtResponse(this.status, this.body);
-  Map<String, Object?> get json => (jsonDecode(body) as Map).cast<String, Object?>();
+  Map<String, Object?> get json =>
+      (jsonDecode(body) as Map).cast<String, Object?>();
 }
 
 /// `dart:io` over TLS; no third-party HTTP dependency in the app.
@@ -178,8 +187,10 @@ class HttpKtFetcher implements KtFetcher {
 
   static const int _maxBody = 4 * 1024 * 1024;
 
-  Future<KtResponse> _run(Future<HttpClientRequest> Function(HttpClient c) open,
-      {String? body}) async {
+  Future<KtResponse> _run(
+    Future<HttpClientRequest> Function(HttpClient c) open, {
+    String? body,
+  }) async {
     final client = HttpClient()..connectionTimeout = timeout;
     try {
       final req = await open(client).timeout(timeout);
@@ -192,7 +203,8 @@ class HttpKtFetcher implements KtFetcher {
       final chunks = <int>[];
       await for (final c in res.timeout(timeout)) {
         chunks.addAll(c);
-        if (chunks.length > _maxBody) throw const HttpException('response too large');
+        if (chunks.length > _maxBody)
+          throw const HttpException('response too large');
       }
       return KtResponse(res.statusCode, utf8.decode(chunks));
     } finally {
@@ -317,15 +329,18 @@ class KtContactStatus {
       };
 
   static KtContactStatus fromJson(Map<String, Object?> j) => KtContactStatus(
-        state: KtContactState.values.firstWhere((s) => s.name == j['s'],
-            orElse: () => KtContactState.unlogged),
+        state: KtContactState.values.firstWhere(
+          (s) => s.name == j['s'],
+          orElse: () => KtContactState.unlogged,
+        ),
         logVersion: (j['lv'] as num?)?.toInt(),
         logFpB64: j['lf'] as String?,
         logIndex: (j['li'] as num?)?.toInt(),
         logKey: j['lk'] is String ? j['lk'] as String : null,
         label: j['lb'] is String ? j['lb'] as String : null,
         logUnopened: j['lu'] == true,
-        logList: j['ll'] is Map ? (j['ll'] as Map).cast<String, Object?>() : null,
+        logList:
+            j['ll'] is Map ? (j['ll'] as Map).cast<String, Object?>() : null,
         heldVersion: (j['hv'] as num?)?.toInt(),
         checkedAtMs: (j['at'] as num?)?.toInt() ?? 0,
         unconfirmedSinceMs: (j['since'] as num?)?.toInt(),
@@ -454,12 +469,13 @@ class KtFault {
   final KtTreeHead? held;
   final KtTreeHead? served;
   final int atMs;
-  KtFault(
-      {required this.kind,
-      required this.reason,
-      this.held,
-      this.served,
-      required this.atMs});
+  KtFault({
+    required this.kind,
+    required this.reason,
+    this.held,
+    this.served,
+    required this.atMs,
+  });
 
   Map<String, Object?> toJson() => {
         'k': kind.name,
@@ -474,8 +490,12 @@ class KtFault {
   static KtFault fromJson(Map<String, Object?> j) => KtFault(
         kind: KtFaultKind.values.asNameMap()[j['k']] ?? KtFaultKind.other,
         reason: (j['r'] as String?) ?? '',
-        held: j['held'] == null ? null : KtTreeHead.fromJson((j['held'] as Map).cast<String, Object?>()),
-        served: j['served'] == null ? null : KtTreeHead.fromJson((j['served'] as Map).cast<String, Object?>()),
+        held: j['held'] == null
+            ? null
+            : KtTreeHead.fromJson((j['held'] as Map).cast<String, Object?>()),
+        served: j['served'] == null
+            ? null
+            : KtTreeHead.fromJson((j['served'] as Map).cast<String, Object?>()),
         atMs: (j['at'] as num?)?.toInt() ?? 0,
       );
 }
@@ -490,7 +510,10 @@ class KtOwnAlert {
   KtOwnAlert({required this.version, required this.fpB64, required this.atMs});
   Map<String, Object?> toJson() => {'v': version, 'f': fpB64, 'at': atMs};
   static KtOwnAlert fromJson(Map<String, Object?> j) => KtOwnAlert(
-      version: (j['v'] as num).toInt(), fpB64: j['f'] as String, atMs: (j['at'] as num?)?.toInt() ?? 0);
+        version: (j['v'] as num).toInt(),
+        fpB64: j['f'] as String,
+        atMs: (j['at'] as num?)?.toInt() ?? 0,
+      );
 }
 
 /// One entry the log holds for an account's label, verified under an
@@ -502,11 +525,12 @@ class KtOwnEntry {
   final String fpB64;
   final int index;
   final SignedDeviceList? list;
-  KtOwnEntry(
-      {required this.version,
-      required this.fpB64,
-      required this.index,
-      required this.list});
+  KtOwnEntry({
+    required this.version,
+    required this.fpB64,
+    required this.index,
+    required this.list,
+  });
 }
 
 /// What the log holds for an account: its latest entry (null for a label
@@ -522,7 +546,8 @@ class KtSendHeldException implements Exception {
   final String rid;
   KtSendHeldException(this.rid);
   @override
-  String toString() => 'KtSendHeldException: sends to $rid are held by a transparency conflict';
+  String toString() =>
+      'KtSendHeldException: sends to $rid are held by a transparency conflict';
 }
 
 class KeyTransparency {
@@ -608,8 +633,9 @@ class KeyTransparency {
   Duration publishRetryDelay = const Duration(minutes: 1);
 
   /// True inside `flutter test`, which sets this for every test process.
-  static final bool _inFlutterTest =
-      Platform.environment.containsKey('FLUTTER_TEST');
+  static final bool _inFlutterTest = Platform.environment.containsKey(
+    'FLUTTER_TEST',
+  );
 
   /// Under `flutter test`, a log that is not on loopback is not contacted.
   ///
@@ -642,12 +668,16 @@ class KeyTransparency {
   /// record on a timer, which is the whole of what this guard exists to stop.
   bool get _offLimitsInTest {
     if (!_inFlutterTest) return false;
-    return !(_loopbackOrEmpty(config.logUrl) && _loopbackOrEmpty(config.witnessUrl));
+    return !(_loopbackOrEmpty(config.logUrl) &&
+        _loopbackOrEmpty(config.witnessUrl));
   }
 
   static bool _loopbackOrEmpty(String url) {
     final host = Uri.tryParse(url.trim())?.host ?? '';
-    return host.isEmpty || host == 'localhost' || host == '127.0.0.1' || host == '::1';
+    return host.isEmpty ||
+        host == 'localhost' ||
+        host == '127.0.0.1' ||
+        host == '::1';
   }
 
   KtTreeHead? head;
@@ -768,7 +798,8 @@ class KeyTransparency {
     if (lastOkMs == 0) {
       return lastFailMs == 0 ? KtHealth.unknown : KtHealth.unreachable;
     }
-    if (now() - lastOkMs > unreachableAfter.inMilliseconds) return KtHealth.unreachable;
+    if (now() - lastOkMs > unreachableAfter.inMilliseconds)
+      return KtHealth.unreachable;
     return KtHealth.ok;
   }
 
@@ -798,31 +829,41 @@ class KeyTransparency {
     final stored = await vault.kvGet('kt_config');
     if (stored != null) {
       try {
-        config = KtConfig.fromJson((jsonDecode(stored) as Map).cast<String, Object?>());
+        config = KtConfig.fromJson(
+          (jsonDecode(stored) as Map).cast<String, Object?>(),
+        );
       } catch (_) {}
     }
     final h = await vault.kvGet('kt_head');
     if (h != null) {
       try {
-        head = KtTreeHead.fromJson((jsonDecode(h) as Map).cast<String, Object?>());
+        head = KtTreeHead.fromJson(
+          (jsonDecode(h) as Map).cast<String, Object?>(),
+        );
       } catch (_) {}
     }
     final f = await vault.kvGet('kt_fault');
     if (f != null) {
       try {
-        fault = KtFault.fromJson((jsonDecode(f) as Map).cast<String, Object?>());
+        fault = KtFault.fromJson(
+          (jsonDecode(f) as Map).cast<String, Object?>(),
+        );
       } catch (_) {}
     }
     final a = await vault.kvGet('kt_own_alert');
     if (a != null) {
       try {
-        ownAlert = KtOwnAlert.fromJson((jsonDecode(a) as Map).cast<String, Object?>());
+        ownAlert = KtOwnAlert.fromJson(
+          (jsonDecode(a) as Map).cast<String, Object?>(),
+        );
       } catch (_) {}
     }
     final u = await vault.kvGet('kt_own_unverified');
     if (u != null) {
       try {
-        ownUnverified = KtOwnAlert.fromJson((jsonDecode(u) as Map).cast<String, Object?>());
+        ownUnverified = KtOwnAlert.fromJson(
+          (jsonDecode(u) as Map).cast<String, Object?>(),
+        );
       } catch (_) {}
     }
     final ol = await vault.kvGet('kt_own_latest');
@@ -877,17 +918,18 @@ class KeyTransparency {
       _legacySize = head?.size ?? 0;
       _legacyVersions = _knownOwn.keys.toSet();
       await vault.kvPut(
-          'kt_own_legacy',
-          jsonEncode({
-            'size': _legacySize,
-            'v': _legacyVersions.toList()..sort(),
-          }));
+        'kt_own_legacy',
+        jsonEncode({
+          'size': _legacySize,
+          'v': _legacyVersions.toList()..sort(),
+        }),
+      );
     } else {
       try {
         final m = (jsonDecode(legacy) as Map).cast<String, Object?>();
         _legacySize = (m['size'] as num).toInt();
         _legacyVersions = {
-          for (final v in (m['v'] as List)) (v as num).toInt()
+          for (final v in (m['v'] as List)) (v as num).toInt(),
         };
       } catch (_) {
         _legacySize = 0;
@@ -903,8 +945,9 @@ class KeyTransparency {
     }
     for (final e in (await vault.kvScan('ktc_')).entries) {
       try {
-        contacts[e.key.substring(4)] =
-            KtContactStatus.fromJson((jsonDecode(e.value) as Map).cast<String, Object?>());
+        contacts[e.key.substring(4)] = KtContactStatus.fromJson(
+          (jsonDecode(e.value) as Map).cast<String, Object?>(),
+        );
       } catch (_) {}
     }
   }
@@ -990,19 +1033,30 @@ class KeyTransparency {
 
   Future<void> _armOnce() async {
     _timer?.cancel();
-    if (_disposed || !_started || !_scheduled || _offLimitsInTest || !config.enabled) {
+    if (_disposed ||
+        !_started ||
+        !_scheduled ||
+        _offLimitsInTest ||
+        !config.enabled) {
       return;
     }
     final stored = await vault.kvGet('kt_refresh');
     var plan = const KtRefreshSchedule();
     if (stored != null) {
       try {
-        plan = KtRefreshSchedule.fromJson((jsonDecode(stored) as Map).cast<String, Object?>());
+        plan = KtRefreshSchedule.fromJson(
+          (jsonDecode(stored) as Map).cast<String, Object?>(),
+        );
       } catch (_) {}
     }
     final t = now();
     final next = plan.next(
-        nowMs: t, every: checkEvery, catchUpMin: catchUpMin, catchUpMax: catchUpMax, random: random);
+      nowMs: t,
+      every: checkEvery,
+      catchUpMin: catchUpMin,
+      catchUpMax: catchUpMax,
+      random: random,
+    );
     if (next.window != plan.window || next.atMs != plan.atMs) {
       await vault.kvPut('kt_refresh', jsonEncode(next.toJson()));
     }
@@ -1034,7 +1088,9 @@ class KeyTransparency {
     var plan = const KtRefreshSchedule();
     if (stored != null) {
       try {
-        plan = KtRefreshSchedule.fromJson((jsonDecode(stored) as Map).cast<String, Object?>());
+        plan = KtRefreshSchedule.fromJson(
+          (jsonDecode(stored) as Map).cast<String, Object?>(),
+        );
       } catch (_) {}
     }
     await vault.kvPut('kt_refresh', jsonEncode(plan.withLast(now()).toJson()));
@@ -1069,7 +1125,11 @@ class KeyTransparency {
   /// and the key of the log whose heads its record is verified against.
   /// Empty with no witness to ask.
   static String _witnessOf(KtConfig c) => c.hasWitness
-      ? jsonEncode([c.logPubB64.trim(), c.witnessUrl.trim(), c.witnessPubB64.trim()])
+      ? jsonEncode([
+          c.logPubB64.trim(),
+          c.witnessUrl.trim(),
+          c.witnessPubB64.trim(),
+        ])
       : '';
 
   /// [witnessSinceMs] from the vault — and [witnessOkMs] beside it — only
@@ -1247,7 +1307,9 @@ class KeyTransparency {
   }
 
   Future<KtOwnRecord?> _ownRecordOnce(
-      Uint8List accountEdPub, Uint8List logPub) async {
+    Uint8List accountEdPub,
+    Uint8List logPub,
+  ) async {
     if (!await _acceptHead(logPub)) return null;
     await _markOk();
     final label = await ktLabel(accountEdPub);
@@ -1258,24 +1320,32 @@ class KeyTransparency {
     }
     KtLookupResult r;
     try {
-      r = await ktVerifyLookup(await KtLookup.fromJson(j),
-          label: label, logPub: logPub);
+      r = await ktVerifyLookup(
+        await KtLookup.fromJson(j),
+        label: label,
+        logPub: logPub,
+      );
     } on KtVerifyException catch (e) {
-      await _setFault(KtFaultKind.ownAccount, 'lookup for this account: ${e.reason}');
+      await _setFault(
+        KtFaultKind.ownAccount,
+        'lookup for this account: ${e.reason}',
+      );
       return null;
     }
     if (!await _adopt(r.head, logPub)) return null;
     Future<KtOwnEntry> entry(KtEntry e) async => KtOwnEntry(
-        version: e.version,
-        fpB64: b64(e.fp),
-        index: e.index,
-        list: await _openList(accountEdPub, e));
+          version: e.version,
+          fpB64: b64(e.fp),
+          index: e.index,
+          list: await _openList(accountEdPub, e),
+        );
     final latest = r.latest == null ? null : await entry(r.latest!);
     final history = <KtOwnEntry>[];
     var start = 0;
     while (true) {
-      final hj =
-          await _getJson(_url('/kt/v1/history/${_hex(label)}?start=$start'));
+      final hj = await _getJson(
+        _url('/kt/v1/history/${_hex(label)}?start=$start'),
+      );
       if (hj == null) {
         await _fail();
         return null;
@@ -1284,10 +1354,16 @@ class KeyTransparency {
       try {
         hh = KtTreeHead.fromJson((hj['sth'] as Map).cast<String, Object?>());
       } on KtVerifyException catch (e) {
-        await _setFault(KtFaultKind.ownAccount, 'history for this account: ${e.reason}');
+        await _setFault(
+          KtFaultKind.ownAccount,
+          'history for this account: ${e.reason}',
+        );
         return null;
       } catch (_) {
-        await _setFault(KtFaultKind.ownAccount, 'history for this account could not be read');
+        await _setFault(
+          KtFaultKind.ownAccount,
+          'history for this account could not be read',
+        );
         return null;
       }
       if (!await _adopt(hh, logPub)) return null;
@@ -1297,13 +1373,22 @@ class KeyTransparency {
       for (final item in items) {
         KtEntry e;
         try {
-          e = await ktVerifyHistoryItem((item as Map).cast<String, Object?>(),
-              head: hh, label: label);
+          e = await ktVerifyHistoryItem(
+            (item as Map).cast<String, Object?>(),
+            head: hh,
+            label: label,
+          );
         } on KtVerifyException catch (err) {
-          await _setFault(KtFaultKind.ownAccount, 'history for this account: ${err.reason}');
+          await _setFault(
+            KtFaultKind.ownAccount,
+            'history for this account: ${err.reason}',
+          );
           return null;
         } catch (_) {
-          await _setFault(KtFaultKind.ownAccount, 'history for this account could not be read');
+          await _setFault(
+            KtFaultKind.ownAccount,
+            'history for this account could not be read',
+          );
           return null;
         }
         history.add(await entry(e));
@@ -1321,9 +1406,11 @@ class KeyTransparency {
     _knownOwn[version] = fpB64;
     _firstKnownV ??= version;
     if (version < _firstKnownV!) _firstKnownV = version;
-    await vault.kvPut('kt_own_known',
-        jsonEncode({for (final e in _knownOwn.entries) '${e.key}': e.value}),
-        sensitive: false);
+    await vault.kvPut(
+      'kt_own_known',
+      jsonEncode({for (final e in _knownOwn.entries) '${e.key}': e.value}),
+      sensitive: false,
+    );
     await vault.kvPut('kt_own_first_v', '$_firstKnownV', sensitive: false);
   }
 
@@ -1350,7 +1437,11 @@ class KeyTransparency {
     }
     final value = await ktSealValue(accountEdPub, utf8.encode(listJson));
     final req = await ktPublishRequest(
-        accountEdSeed: accountEdSeed, version: version, fp: fp, value: value);
+      accountEdSeed: accountEdSeed,
+      version: version,
+      fp: fp,
+      value: value,
+    );
     _pendingPublish = req;
     _pendingPublishJson = listJson;
     await vault.kvPut('kt_pub_pending', jsonEncode(req), sensitive: false);
@@ -1383,13 +1474,12 @@ class KeyTransparency {
   /// [stillPresent] is required rather than defaulted: a caller that forgot
   /// it would silently clear every hold, which is the bug this parameter
   /// exists to fix, and a default would leave that one edit away.
-  void noteContactListChanged(String rid,
-      {required Set<String> stillPresent}) {
+  void noteContactListChanged(String rid, {required Set<String> stillPresent}) {
     final s = contacts[rid];
     if (s != null) {
       final kept = {
         for (final r in s.heldRids)
-          if (stillPresent.contains(r)) r
+          if (stillPresent.contains(r)) r,
       };
       // The grace restarts only when the hold is actually released. A list
       // that keeps a held device keeps its clock too, or re-sending would buy
@@ -1530,11 +1620,23 @@ class KeyTransparency {
     await vault.kvPut('kt_last_fail_ms', '$lastFailMs', sensitive: false);
   }
 
-  Future<void> _setFault(KtFaultKind kind, String reason,
-      {KtTreeHead? served}) async {
+  Future<void> _setFault(
+    KtFaultKind kind,
+    String reason, {
+    KtTreeHead? served,
+  }) async {
     fault = KtFault(
-        kind: kind, reason: reason, held: head, served: served, atMs: now());
-    await vault.kvPut('kt_fault', jsonEncode(fault!.toJson()), sensitive: false);
+      kind: kind,
+      reason: reason,
+      held: head,
+      served: served,
+      atMs: now(),
+    );
+    await vault.kvPut(
+      'kt_fault',
+      jsonEncode(fault!.toJson()),
+      sensitive: false,
+    );
   }
 
   /// A label this client read in the log's map, which [served] leaves out
@@ -1549,8 +1651,11 @@ class KeyTransparency {
     if (before == null) {
       await vault.kvDelete('kt_head');
     } else {
-      await vault.kvPut('kt_head', jsonEncode(before.toJson()),
-          sensitive: false);
+      await vault.kvPut(
+        'kt_head',
+        jsonEncode(before.toJson()),
+        sensitive: false,
+      );
     }
     await _setFault(KtFaultKind.label, reason, served: served);
   }
@@ -1567,11 +1672,15 @@ class KeyTransparency {
     try {
       fresh = KtTreeHead.fromJson(j);
     } on KtVerifyException catch (e) {
-      await _setFault(KtFaultKind.head, 'the head could not be read: ${e.reason}');
+      await _setFault(
+        KtFaultKind.head,
+        'the head could not be read: ${e.reason}',
+      );
       return false;
     }
     final rb = j['bucketBits'];
-    _recommendedBits = rb is int && rb >= 0 && rb <= ktMaxBucketBits ? rb : null;
+    _recommendedBits =
+        rb is int && rb >= 0 && rb <= ktMaxBucketBits ? rb : null;
     return _adopt(fresh, logPub);
   }
 
@@ -1602,20 +1711,33 @@ class KeyTransparency {
     final held = head;
     List<Uint8List>? consistency;
     if (held != null && fresh.size > held.size) {
-      final c = await _getJson(_url('/kt/v1/consistency?first=${held.size}&second=${fresh.size}'));
+      final c = await _getJson(
+        _url('/kt/v1/consistency?first=${held.size}&second=${fresh.size}'),
+      );
       if (c == null) {
         await _fail();
         return false;
       }
       try {
-        consistency = [for (final h in (c['proof'] as List)) unb64(h as String)];
+        consistency = [
+          for (final h in (c['proof'] as List)) unb64(h as String),
+        ];
       } catch (_) {
-        await _setFault(KtFaultKind.head, 'the consistency proof could not be read', served: fresh);
+        await _setFault(
+          KtFaultKind.head,
+          'the consistency proof could not be read',
+          served: fresh,
+        );
         return false;
       }
     }
     try {
-      await ktCheckHeadExtends(held: held, fresh: fresh, consistency: consistency, logPub: logPub);
+      await ktCheckHeadExtends(
+        held: held,
+        fresh: fresh,
+        consistency: consistency,
+        logPub: logPub,
+      );
     } on KtVerifyException catch (e) {
       await _setFault(KtFaultKind.head, e.reason, served: fresh);
       return false;
@@ -1673,7 +1795,10 @@ class KeyTransparency {
     final asked = _witnessOf(config);
     if (witnessSinceMs == null) {
       witnessSinceMs = now();
-      await vault.kvPut('kt_witness_since_ms', jsonEncode({'at': witnessSinceMs, 'w': asked}));
+      await vault.kvPut(
+        'kt_witness_since_ms',
+        jsonEncode({'at': witnessSinceMs, 'w': asked}),
+      );
     }
     Map<String, Object?>? j;
     try {
@@ -1697,16 +1822,28 @@ class KeyTransparency {
     final current = now() - rec.head.ts <= witnessStale.inMilliseconds;
     if (rec.head.size == fresh.size) {
       if (!rec.head.sameRootsAs(fresh)) {
-        await _setFault(KtFaultKind.witness, 'the witness saw a different head of size ${fresh.size}', served: fresh);
+        await _setFault(
+          KtFaultKind.witness,
+          'the witness saw a different head of size ${fresh.size}',
+          served: fresh,
+        );
         return false;
       }
       if (current) await _witnessAgreed(asked);
       return true;
     }
     if (rec.head.size > fresh.size) {
-      return _witnessAhead(fresh, rec.head, logPub, recordCurrent: current, asked: asked);
+      return _witnessAhead(
+        fresh,
+        rec.head,
+        logPub,
+        recordCurrent: current,
+        asked: asked,
+      );
     }
-    final c = await _getJson(_url('/kt/v1/consistency?first=${rec.head.size}&second=${fresh.size}'));
+    final c = await _getJson(
+      _url('/kt/v1/consistency?first=${rec.head.size}&second=${fresh.size}'),
+    );
     if (c == null) return true; // could not ask; not a verdict
     List<Uint8List> proof;
     try {
@@ -1715,13 +1852,18 @@ class KeyTransparency {
       return true;
     }
     final ok = await ktVerifyConsistency(
-        first: rec.head.size,
-        second: fresh.size,
-        firstRoot: rec.head.logRoot,
-        secondRoot: fresh.logRoot,
-        proof: proof);
+      first: rec.head.size,
+      second: fresh.size,
+      firstRoot: rec.head.logRoot,
+      secondRoot: fresh.logRoot,
+      proof: proof,
+    );
     if (!ok) {
-      await _setFault(KtFaultKind.witness, 'the log\'s head does not extend the one its witness verified', served: fresh);
+      await _setFault(
+        KtFaultKind.witness,
+        'the log\'s head does not extend the one its witness verified',
+        served: fresh,
+      );
       return false;
     }
     if (current) await _witnessAgreed(asked);
@@ -1759,9 +1901,16 @@ class KeyTransparency {
   /// is not a verdict, and the next check asks again. Only the proof that
   /// verifies, over a record that is [recordCurrent], is the witness
   /// agreeing.
-  Future<bool> _witnessAhead(KtTreeHead fresh, KtTreeHead witnessed, Uint8List logPub,
-      {required bool recordCurrent, required String asked}) async {
-    final c = await _getJson(_url('/kt/v1/consistency?first=${fresh.size}&second=${witnessed.size}'));
+  Future<bool> _witnessAhead(
+    KtTreeHead fresh,
+    KtTreeHead witnessed,
+    Uint8List logPub, {
+    required bool recordCurrent,
+    required String asked,
+  }) async {
+    final c = await _getJson(
+      _url('/kt/v1/consistency?first=${fresh.size}&second=${witnessed.size}'),
+    );
     if (c != null) {
       List<Uint8List> proof;
       try {
@@ -1770,15 +1919,18 @@ class KeyTransparency {
         return true; // could not read it; not a verdict
       }
       final ok = await ktVerifyConsistency(
-          first: fresh.size,
-          second: witnessed.size,
-          firstRoot: fresh.logRoot,
-          secondRoot: witnessed.logRoot,
-          proof: proof);
+        first: fresh.size,
+        second: witnessed.size,
+        firstRoot: fresh.logRoot,
+        secondRoot: witnessed.logRoot,
+        proof: proof,
+      );
       if (!ok) {
-        await _setFault(KtFaultKind.witness,
-            'the log\'s head of size ${fresh.size} is not a prefix of the ${witnessed.size} its witness verified',
-            served: fresh);
+        await _setFault(
+          KtFaultKind.witness,
+          'the log\'s head of size ${fresh.size} is not a prefix of the ${witnessed.size} its witness verified',
+          served: fresh,
+        );
         return false;
       }
       if (recordCurrent) await _witnessAgreed(asked);
@@ -1794,9 +1946,11 @@ class KeyTransparency {
     }
     if (!await current.verify(logPub)) return true;
     if (current.size < witnessed.size) {
-      await _setFault(KtFaultKind.witness,
-          'the log serves a head of size ${current.size}, smaller than the ${witnessed.size} its witness verified',
-          served: current);
+      await _setFault(
+        KtFaultKind.witness,
+        'the log serves a head of size ${current.size}, smaller than the ${witnessed.size} its witness verified',
+        served: current,
+      );
       return false;
     }
     return true;
@@ -1835,7 +1989,10 @@ class KeyTransparency {
       await _saveDecoys(decoys);
     }
     final bits = ktRefreshBits(
-        recommended: _recommendedBits, headSize: head!.size, ceiling: ceiling);
+      recommended: _recommendedBits,
+      headSize: head!.size,
+      ceiling: ceiling,
+    );
     final asked = decoys.plan(labels.values, bits);
     // Kept before asking: a refresh that fails is asked again the same way.
     await _saveDecoys(decoys);
@@ -1877,10 +2034,11 @@ class KeyTransparency {
       }
     }
     final want = ktEntriesToFetch(
-        needed: needed,
-        leaves: leafAt.keys.toSet(),
-        seen: await _loadSeen(),
-        key: decoys.key);
+      needed: needed,
+      leaves: leafAt.keys.toSet(),
+      seen: await _loadSeen(),
+      key: decoys.key,
+    );
     var entries = const <int, KtEntry>{};
     if (want.isNotEmpty) {
       final got = await _fetchEntries(want, leafAt, logPub);
@@ -1888,14 +2046,21 @@ class KeyTransparency {
       entries = got;
     }
     await vault.kvPut(
-        'kt_seen', jsonEncode({'i': leafAt.keys.toList()..sort()}));
+      'kt_seen',
+      jsonEncode({'i': leafAt.keys.toList()..sort()}),
+    );
 
     for (final c in inputs) {
       if (fault != null) return false;
       if (!leaves.containsKey(c.rid)) continue;
       final leaf = leaves[c.rid];
-      await _checkContact(c, leaf, leaf == null ? null : entries[leaf.index],
-          label: labels[c.rid]!, logPub: logPub);
+      await _checkContact(
+        c,
+        leaf,
+        leaf == null ? null : entries[leaf.index],
+        label: labels[c.rid]!,
+        logPub: logPub,
+      );
     }
     return true;
   }
@@ -1931,8 +2096,13 @@ class KeyTransparency {
   ///
   /// The bucket's absence is the map's (§19.9): a bucket that verifies is
   /// complete, so a label it does not hold is not in the map at that head.
-  static String? _wentBack(KtContactStatus? prev, Uint8List label,
-      KtBucketLeaf? leaf, KtTreeHead at, Uint8List logPub) {
+  static String? _wentBack(
+    KtContactStatus? prev,
+    Uint8List label,
+    KtBucketLeaf? leaf,
+    KtTreeHead at,
+    Uint8List logPub,
+  ) {
     if (prev == null) return null;
     final v = prev.logVersion;
     final i = prev.logIndex;
@@ -1963,8 +2133,13 @@ class KeyTransparency {
   /// label's versions only rise (§19.6), so a version names one entry: the
   /// same version is the same entry, already judged.
   static bool _needsEntry(
-      KtContactInput c, KtBucketLeaf leaf, KtContactStatus? prev) {
-    if (prev == null || prev.logVersion != leaf.version || prev.logFpB64 == null) {
+    KtContactInput c,
+    KtBucketLeaf leaf,
+    KtContactStatus? prev,
+  ) {
+    if (prev == null ||
+        prev.logVersion != leaf.version ||
+        prev.logFpB64 == null) {
       return true;
     }
     if (prev.logIndex != null && prev.logIndex != leaf.index) return true;
@@ -2017,13 +2192,23 @@ class KeyTransparency {
       }
       final KtVerifiedBuckets v;
       try {
-        v = await ktVerifyBucketAnswer(j,
-            asked: [q], logPub: logPub, mode: KtLogMode.kt);
+        v = await ktVerifyBucketAnswer(
+          j,
+          asked: [q],
+          logPub: logPub,
+          mode: KtLogMode.kt,
+        );
       } on KtVerifyException catch (e) {
-        await _setFault(KtFaultKind.contacts, 'a bucket asked to size the log: ${e.reason}');
+        await _setFault(
+          KtFaultKind.contacts,
+          'a bucket asked to size the log: ${e.reason}',
+        );
         return null;
       } catch (_) {
-        await _setFault(KtFaultKind.contacts, 'a bucket asked to size the log could not be read');
+        await _setFault(
+          KtFaultKind.contacts,
+          'a bucket asked to size the log could not be read',
+        );
         return null;
       }
       if (!await _adopt(v.head, logPub)) return null;
@@ -2047,8 +2232,11 @@ class KeyTransparency {
   /// said. Null when the log could not be asked or did not answer. [under]
   /// is given, for each bucket returned, the accepted head it was verified
   /// under.
-  Future<List<KtVerifiedBucket>?> _askBuckets(List<KtBucketQuery> queries,
-      Uint8List logPub, Map<KtVerifiedBucket, KtTreeHead> under) async {
+  Future<List<KtVerifiedBucket>?> _askBuckets(
+    List<KtBucketQuery> queries,
+    Uint8List logPub,
+    Map<KtVerifiedBucket, KtTreeHead> under,
+  ) async {
     final out = <KtVerifiedBucket>[];
     final todo = <List<KtBucketQuery>>[
       for (var i = 0; i < queries.length; i += ktMaxBuckets)
@@ -2090,23 +2278,36 @@ class KeyTransparency {
       // on a phone, at a moment the user did not choose.
       final served = j['buckets'];
       if (served is! List || served.length != chunk.length) {
-        await _setFault(KtFaultKind.contacts,
-            'buckets for contacts: not the ${chunk.length} buckets asked for');
+        await _setFault(
+          KtFaultKind.contacts,
+          'buckets for contacts: not the ${chunk.length} buckets asked for',
+        );
         return null;
       }
       KtTreeHead? at;
       for (var n = 0; n < chunk.length; n++) {
         KtVerifiedBuckets v;
         try {
-          v = await ktVerifyBucketAnswer({
-            'sth': j['sth'],
-            'buckets': [served[n]],
-          }, asked: [chunk[n]], logPub: logPub, mode: KtLogMode.kt);
+          v = await ktVerifyBucketAnswer(
+            {
+              'sth': j['sth'],
+              'buckets': [served[n]],
+            },
+            asked: [chunk[n]],
+            logPub: logPub,
+            mode: KtLogMode.kt,
+          );
         } on KtVerifyException catch (e) {
-          await _setFault(KtFaultKind.contacts, 'buckets for contacts: ${e.reason}');
+          await _setFault(
+            KtFaultKind.contacts,
+            'buckets for contacts: ${e.reason}',
+          );
           return null;
         } catch (_) {
-          await _setFault(KtFaultKind.contacts, 'buckets for contacts could not be read');
+          await _setFault(
+            KtFaultKind.contacts,
+            'buckets for contacts could not be read',
+          );
           return null;
         }
         at = v.head;
@@ -2127,8 +2328,11 @@ class KeyTransparency {
   /// the map names an entry for a label, and the entry there must be that
   /// label's, at that version. Paged as the log pages it. Null when the log
   /// could not be asked or did not answer.
-  Future<Map<int, KtEntry>?> _fetchEntries(List<int> indexes,
-      Map<int, KtBucketLeaf> leafAt, Uint8List logPub) async {
+  Future<Map<int, KtEntry>?> _fetchEntries(
+    List<int> indexes,
+    Map<int, KtBucketLeaf> leafAt,
+    Uint8List logPub,
+  ) async {
     final out = <int, KtEntry>{};
     var rest = indexes;
     while (rest.isNotEmpty) {
@@ -2142,10 +2346,16 @@ class KeyTransparency {
       try {
         v = await ktVerifyEntriesAnswer(r.$2!, asked: page, logPub: logPub);
       } on KtVerifyException catch (e) {
-        await _setFault(KtFaultKind.contacts, 'entries for contacts: ${e.reason}');
+        await _setFault(
+          KtFaultKind.contacts,
+          'entries for contacts: ${e.reason}',
+        );
         return null;
       } catch (_) {
-        await _setFault(KtFaultKind.contacts, 'entries for contacts could not be read');
+        await _setFault(
+          KtFaultKind.contacts,
+          'entries for contacts could not be read',
+        );
         return null;
       }
       if (!await _adopt(v.head, logPub)) return null;
@@ -2154,8 +2364,10 @@ class KeyTransparency {
         if (leaf == null ||
             !constantTimeEquals(e.label, leaf.label) ||
             e.version != leaf.version) {
-          await _setFault(KtFaultKind.contacts,
-              'the entry at index ${e.index} is not the one the map names for its label');
+          await _setFault(
+            KtFaultKind.contacts,
+            'the entry at index ${e.index} is not the one the map names for its label',
+          );
           return null;
         }
         out[e.index] = e;
@@ -2168,7 +2380,9 @@ class KeyTransparency {
   /// A POST to the log: its status and, when it is one, its JSON object.
   /// Null when the log could not be reached.
   Future<(int, Map<String, Object?>?)?> _postJson(
-      String path, Map<String, Object?> body) async {
+    String path,
+    Map<String, Object?> body,
+  ) async {
     final KtResponse r;
     try {
       r = await fetcher.post(_url(path), jsonEncode(body));
@@ -2201,7 +2415,8 @@ class KeyTransparency {
     if (s == null) return null;
     try {
       return {
-        for (final i in ((jsonDecode(s) as Map)['i'] as List)) (i as num).toInt()
+        for (final i in ((jsonDecode(s) as Map)['i'] as List))
+          (i as num).toInt(),
       };
     } catch (_) {
       return null;
@@ -2216,8 +2431,12 @@ class KeyTransparency {
   /// A status read from a leaf records [label] and the key [logPub] of the
   /// log it was read in, for [_wentBack].
   Future<void> _checkContact(
-      KtContactInput c, KtBucketLeaf? leaf, KtEntry? entry,
-      {required Uint8List label, required Uint8List logPub}) async {
+    KtContactInput c,
+    KtBucketLeaf? leaf,
+    KtEntry? entry, {
+    required Uint8List label,
+    required Uint8List logPub,
+  }) async {
     final prev = contacts[c.rid];
     final t = now();
     final heldDevs = c.held == null
@@ -2236,7 +2455,9 @@ class KeyTransparency {
       next = KtContactStatus(
         state: KtContactState.unlogged,
         checkedAtMs: t,
-        confirmedDevs: prev?.confirmedDevs.isNotEmpty == true ? prev!.confirmedDevs : baseline,
+        confirmedDevs: prev?.confirmedDevs.isNotEmpty == true
+            ? prev!.confirmedDevs
+            : baseline,
         acknowledged: false,
       );
     } else {
@@ -2334,7 +2555,8 @@ class KeyTransparency {
         // The log is ahead: it is a source (11.5).
         final list = await logList();
         if (list == null) {
-          final detail = 'the log\'s entry (v$lv) does not open or verify as this account\'s list';
+          final detail =
+              'the log\'s entry (v$lv) does not open or verify as this account\'s list';
           next = KtContactStatus(
             state: KtContactState.conflict,
             logVersion: lv,
@@ -2346,15 +2568,21 @@ class KeyTransparency {
           );
         } else {
           final installed = await install(list);
-          final detail = installed ? null : 'the log\'s list (v$lv) was refused by the device-list rules';
+          final detail = installed
+              ? null
+              : 'the log\'s list (v$lv) was refused by the device-list rules';
           next = KtContactStatus(
-            state: installed ? KtContactState.confirmed : KtContactState.conflict,
+            state:
+                installed ? KtContactState.confirmed : KtContactState.conflict,
             logVersion: lv,
             logFpB64: lf,
             checkedAtMs: t,
-            confirmedDevs: installed ? {for (final d in list.devices) b64(d.deviceEdPub)} : (prev?.confirmedDevs ?? baseline),
+            confirmedDevs: installed
+                ? {for (final d in list.devices) b64(d.deviceEdPub)}
+                : (prev?.confirmedDevs ?? baseline),
             detail: detail,
-            acknowledged: detail != null && _stillAcknowledged(prev, lv, lf, detail),
+            acknowledged:
+                detail != null && _stillAcknowledged(prev, lv, lf, detail),
           );
         }
       } else {
@@ -2363,7 +2591,9 @@ class KeyTransparency {
         var confirmed = prev?.confirmedDevs ?? const <String>{};
         if (confirmed.isEmpty || prev?.logVersion != lv) {
           final list = await logList();
-          confirmed = list == null ? baseline : {for (final d in list.devices) b64(d.deviceEdPub)};
+          confirmed = list == null
+              ? baseline
+              : {for (final d in list.devices) b64(d.deviceEdPub)};
         }
         next = KtContactStatus(
           state: KtContactState.unconfirmed,
@@ -2393,8 +2623,12 @@ class KeyTransparency {
 
   /// A list an earlier refresh opened from the log and kept (the device-list
   /// rules refused it then), held to what [_openList] holds one it opens to.
-  Future<SignedDeviceList?> _keptList(Uint8List accountEdPub,
-      Map<String, Object?> j, int version, String fpB64) async {
+  Future<SignedDeviceList?> _keptList(
+    Uint8List accountEdPub,
+    Map<String, Object?> j,
+    int version,
+    String fpB64,
+  ) async {
     try {
       final list = SignedDeviceList.fromJson(j);
       if (b64(list.accountEdPub) != b64(accountEdPub)) return null;
@@ -2414,7 +2648,9 @@ class KeyTransparency {
     final plain = await ktOpenValue(accountEdPub, e.value);
     if (plain == null) return null;
     try {
-      final list = SignedDeviceList.fromJson((jsonDecode(utf8.decode(plain)) as Map).cast<String, Object?>());
+      final list = SignedDeviceList.fromJson(
+        (jsonDecode(utf8.decode(plain)) as Map).cast<String, Object?>(),
+      );
       if (b64(list.accountEdPub) != b64(accountEdPub)) return null;
       if (list.version != e.version) return null;
       if (!await list.verify()) return null;
@@ -2437,9 +2673,16 @@ class KeyTransparency {
     }
     KtLookupResult r;
     try {
-      r = await ktVerifyLookup(await KtLookup.fromJson(j), label: label, logPub: logPub);
+      r = await ktVerifyLookup(
+        await KtLookup.fromJson(j),
+        label: label,
+        logPub: logPub,
+      );
     } on KtVerifyException catch (e) {
-      await _setFault(KtFaultKind.ownAccount, 'lookup for this account: ${e.reason}');
+      await _setFault(
+        KtFaultKind.ownAccount,
+        'lookup for this account: ${e.reason}',
+      );
       return;
     }
     // The lookup's head is held to steps 1–3 before anything under it is
@@ -2459,11 +2702,17 @@ class KeyTransparency {
     final seen = _ownLatest;
     if (seen != null && seen.lk == b64(logPub) && seen.lb == b64(label)) {
       final what = _movedOn(
-          seen.v, seen.i, latest?.version, latest?.index, r.head.size);
+        seen.v,
+        seen.i,
+        latest?.version,
+        latest?.index,
+        r.head.size,
+      );
       if (what != null) {
         await _labelFault(
-            'this account\'s label ${_hex(label).substring(0, 16)} $what',
-            r.head);
+          'this account\'s label ${_hex(label).substring(0, 16)} $what',
+          r.head,
+        );
         return;
       }
     }
@@ -2510,8 +2759,10 @@ class KeyTransparency {
       final list = await judge.open(latest);
       final hook = onOwnLatest;
       if (list != null && hook != null) {
-        await hook(list,
-            reconciled: ownListReconciled(latest.version, b64(latest.fp)));
+        await hook(
+          list,
+          reconciled: ownListReconciled(latest.version, b64(latest.fp)),
+        );
       }
       if (raised) return;
     }
@@ -2532,15 +2783,22 @@ class KeyTransparency {
 
   /// Record where the map put this account's own label ([_ownLatest]).
   Future<void> _noteOwnLatest(
-      Uint8List label, KtEntry latest, Uint8List logPub) async {
-    final seen =
-        (lk: b64(logPub), lb: b64(label), i: latest.index, v: latest.version);
+    Uint8List label,
+    KtEntry latest,
+    Uint8List logPub,
+  ) async {
+    final seen = (
+      lk: b64(logPub),
+      lb: b64(label),
+      i: latest.index,
+      v: latest.version,
+    );
     if (seen == _ownLatest) return;
     _ownLatest = seen;
     await vault.kvPut(
-        'kt_own_latest',
-        jsonEncode(
-            {'lk': seen.lk, 'lb': seen.lb, 'i': seen.i, 'v': seen.v}));
+      'kt_own_latest',
+      jsonEncode({'lk': seen.lk, 'lb': seen.lb, 'i': seen.i, 'v': seen.v}),
+    );
   }
 
   /// Every entry of this account's history, page by page, into [out]. False
@@ -2555,11 +2813,16 @@ class KeyTransparency {
   /// we have seen them all; a page that does not verify is a log that is not
   /// answering the question, which is a fault rather than a clean bill.
   Future<bool> _ownHistory(
-      Uint8List label, Uint8List logPub, List<KtEntry> out) async {
+    Uint8List label,
+    Uint8List logPub,
+    List<KtEntry> out,
+  ) async {
     var start = 0;
     var total = -1;
     while (true) {
-      final hj = await _getJson(_url('/kt/v1/history/${_hex(label)}?start=$start'));
+      final hj = await _getJson(
+        _url('/kt/v1/history/${_hex(label)}?start=$start'),
+      );
       if (hj == null) {
         await _fail();
         return false;
@@ -2568,10 +2831,16 @@ class KeyTransparency {
       try {
         hh = KtTreeHead.fromJson((hj['sth'] as Map).cast<String, Object?>());
       } on KtVerifyException catch (e) {
-        await _setFault(KtFaultKind.ownAccount, 'history for this account: ${e.reason}');
+        await _setFault(
+          KtFaultKind.ownAccount,
+          'history for this account: ${e.reason}',
+        );
         return false;
       } catch (_) {
-        await _setFault(KtFaultKind.ownAccount, 'history for this account could not be read');
+        await _setFault(
+          KtFaultKind.ownAccount,
+          'history for this account could not be read',
+        );
         return false;
       }
       if (!await _adopt(hh, logPub)) return false;
@@ -2582,12 +2851,24 @@ class KeyTransparency {
       total = t is int ? t : start + items.length;
       for (final item in items) {
         try {
-          out.add(await ktVerifyHistoryItem((item as Map).cast<String, Object?>(), head: hh, label: label));
+          out.add(
+            await ktVerifyHistoryItem(
+              (item as Map).cast<String, Object?>(),
+              head: hh,
+              label: label,
+            ),
+          );
         } on KtVerifyException catch (err) {
-          await _setFault(KtFaultKind.ownAccount, 'history for this account: ${err.reason}');
+          await _setFault(
+            KtFaultKind.ownAccount,
+            'history for this account: ${err.reason}',
+          );
           return false;
         } catch (_) {
-          await _setFault(KtFaultKind.ownAccount, 'history for this account could not be read');
+          await _setFault(
+            KtFaultKind.ownAccount,
+            'history for this account could not be read',
+          );
           return false;
         }
       }
@@ -2647,9 +2928,11 @@ class KeyTransparency {
     if (recorded && await _reconcilable(e, list, judge)) {
       _reconciledOwn[version] = fp;
       await vault.kvPut(
-          'kt_own_reconciled',
-          jsonEncode(
-              {for (final r in _reconciledOwn.entries) '${r.key}': r.value}));
+        'kt_own_reconciled',
+        jsonEncode({
+          for (final r in _reconciledOwn.entries) '${r.key}': r.value,
+        }),
+      );
       return false;
     }
     if (dismissals.contains(logEntryEvidence(version, fp))) return false;
@@ -2657,8 +2940,11 @@ class KeyTransparency {
         ownAlert!.version != version ||
         ownAlert!.fpB64 != fp) {
       ownAlert = KtOwnAlert(version: version, fpB64: fp, atMs: now());
-      await vault.kvPut('kt_own_alert', jsonEncode(ownAlert!.toJson()),
-          sensitive: false);
+      await vault.kvPut(
+        'kt_own_alert',
+        jsonEncode(ownAlert!.toJson()),
+        sensitive: false,
+      );
     }
     return true;
   }
@@ -2698,7 +2984,10 @@ class KeyTransparency {
   /// told such a vault's owner nothing. Anything they publish from now on,
   /// and anything naming a device the account never held, alarms as before.
   Future<bool> _reconcilable(
-      KtEntry e, SignedDeviceList list, _OwnJudgement judge) async {
+    KtEntry e,
+    SignedDeviceList list,
+    _OwnJudgement judge,
+  ) async {
     if (e.index >= _legacySize) return false;
     if (!_legacyVersions.contains(e.version)) return false;
     final held = await judge.held();
@@ -2764,7 +3053,8 @@ class KeyTransparency {
         await _fail();
         return;
       }
-      if (r.status == 201 || (r.status >= 400 && r.status < 500 && r.status != 429)) {
+      if (r.status == 201 ||
+          (r.status >= 400 && r.status < 500 && r.status != 429)) {
         // Accepted; or the log already holds this or a newer version (409 —
         // the history check says whether that is ours); or malformed, which
         // a retry will not fix. In every case the queue is cleared.
@@ -2773,7 +3063,11 @@ class KeyTransparency {
           await vault.kvDelete('kt_pub_pending');
         }
         if (r.status == 201 || r.status == 409) {
-          await vault.kvPut('kt_pub_done', '${req['v']}|${req['fp']}', sensitive: false);
+          await vault.kvPut(
+            'kt_pub_done',
+            '${req['v']}|${req['fp']}',
+            sensitive: false,
+          );
         }
       } else {
         // 429 is a gate (PROTOCOL §19.7): the log said not now, not no. It
@@ -2788,7 +3082,10 @@ class KeyTransparency {
         if (r.status != 429) await _fail();
         _publishRetry?.cancel();
         if (!_disposed) {
-          _publishRetry = Timer(publishRetryDelay, () => unawaited(_flushPublish()));
+          _publishRetry = Timer(
+            publishRetryDelay,
+            () => unawaited(_flushPublish()),
+          );
         }
       }
     } catch (_) {
@@ -2806,7 +3103,12 @@ class KeyTransparency {
   /// list arrived acknowledged — no banner, no hold, no word (the 2026-09-14
   /// review's finding 11). ADR 0006 says "until the next check agrees or the
   /// user chooses to send anyway"; the user chose for what was on the screen.
-  static bool _stillAcknowledged(KtContactStatus? prev, int lv, String lf, String detail) =>
+  static bool _stillAcknowledged(
+    KtContactStatus? prev,
+    int lv,
+    String lf,
+    String detail,
+  ) =>
       prev != null &&
       prev.state == KtContactState.conflict &&
       prev.acknowledged &&
@@ -2823,7 +3125,7 @@ class KeyTransparency {
         if (e.value.state == KtContactState.unconfirmed &&
             e.value.unconfirmedSinceMs != null &&
             now() - e.value.unconfirmedSinceMs! >= grace.inMilliseconds)
-          e.key
+          e.key,
     ];
     if (due.isEmpty) return;
     final inputs = {for (final c in await host.ktContacts()) c.rid: c};
@@ -2834,7 +3136,8 @@ class KeyTransparency {
       final held = <String>{};
       for (final d in c.held!.devices) {
         if (s.confirmedDevs.contains(b64(d.deviceEdPub))) continue;
-        if (b64(d.deviceEdPub) == b64(c.primaryDeviceEdPub)) continue; // never the scanned device
+        if (b64(d.deviceEdPub) == b64(c.primaryDeviceEdPub))
+          continue; // never the scanned device
         held.add(await d.routingId());
       }
       if (!setEquals(held, s.heldRids)) {
@@ -2844,7 +3147,8 @@ class KeyTransparency {
     }
   }
 
-  static String _hex(Uint8List b) => [for (final x in b) x.toRadixString(16).padLeft(2, '0')].join();
+  static String _hex(Uint8List b) =>
+      [for (final x in b) x.toRadixString(16).padLeft(2, '0')].join();
 }
 
 /// One own-label check's view of the log (ADR 0026): the entries it read,

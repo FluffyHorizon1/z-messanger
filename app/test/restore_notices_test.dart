@@ -80,16 +80,21 @@ void main() {
   }
 
   Future<List<RelayInbound>> drainOutbox(ChatService a, String toRid) async {
-    final rows = await a.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [toRid], orderBy: 'created_ms ASC');
+    final rows = await a.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [toRid],
+      orderBy: 'created_ms ASC',
+    );
     await a.vault.db.delete('outbox', where: 'rid = ?', whereArgs: [toRid]);
     return [
       for (final r in rows)
         RelayInbound(
-            id: r['id'] as String,
-            from: '',
-            payload: r['payload'] as String,
-            serverTs: DateTime.now().millisecondsSinceEpoch)
+          id: r['id'] as String,
+          from: '',
+          payload: r['payload'] as String,
+          serverTs: DateTime.now().millisecondsSinceEpoch,
+        ),
     ];
   }
 
@@ -126,7 +131,7 @@ void main() {
   List<Map<String, Object?>> notices(ChatService a, String rid) => [
         for (final m in a.messagesByChat[rid] ?? const [])
           if (m.kind == 'system' && m.body.contains(SystemKind.decryptFailed))
-            (jsonDecode(m.body) as Map).cast<String, Object?>()
+            (jsonDecode(m.body) as Map).cast<String, Object?>(),
       ];
 
   test('three stale envelopes: one notice counting three, one hello', () async {
@@ -145,25 +150,32 @@ void main() {
       await a.debugInbound(m);
     }
 
-    expect(a.messagesByChat[b.myRid]!.length, rows + 1,
-        reason: 'one new row for three envelopes, not three');
+    expect(
+      a.messagesByChat[b.myRid]!.length,
+      rows + 1,
+      reason: 'one new row for three envelopes, not three',
+    );
     expect(notices(a, b.myRid).single['n'], 3);
     expect(a.debugHellos, 1, reason: 'one hello re-opens the session');
     // What it says, rendered as the screen would render it.
     expect(
-        systemText(AppLocalizationsEn(), a.messagesByChat[b.myRid]!.last.body),
-        startsWith('3 messages could not be decrypted'));
+      systemText(AppLocalizationsEn(), a.messagesByChat[b.myRid]!.last.body),
+      startsWith('3 messages could not be decrypted'),
+    );
 
     // And the stored row agrees with the loaded one.
-    final stored = await a.vault.db.query('messages',
-        where: 'rid = ? AND kind = ?',
-        whereArgs: [b.myRid, 'system'],
-        orderBy: 'ts_ms DESC');
+    final stored = await a.vault.db.query(
+      'messages',
+      where: 'rid = ? AND kind = ?',
+      whereArgs: [b.myRid, 'system'],
+      orderBy: 'ts_ms DESC',
+    );
     expect(stored, hasLength(1));
     expect(
-        (jsonDecode(await a.vault.unseal(stored.single['enc_body'] as String))
-            as Map)['n'],
-        3);
+      (jsonDecode(await a.vault.unseal(stored.single['enc_body'] as String))
+          as Map)['n'],
+      3,
+    );
   });
 
   test(
@@ -185,8 +197,11 @@ void main() {
     await carry(a, b);
     await b.sendText(a.myRid, 'there you are');
     await carry(b, a);
-    expect(a.messagesByChat[b.myRid]!.last.body, 'there you are',
-        reason: 'the session re-opened and the reply was read');
+    expect(
+      a.messagesByChat[b.myRid]!.last.body,
+      'there you are',
+      reason: 'the session re-opened and the reply was read',
+    );
 
     // Whatever the first episode ended up counting. A receipt or a
     // device-list message left over from the old session lands in it too,
@@ -200,8 +215,11 @@ void main() {
     await a.debugInbound(stale[1]);
     final all = notices(a, b.myRid);
     expect(all, hasLength(2));
-    expect(all.first['n'], firstBefore,
-        reason: 'the old notice was raised after a message had decrypted');
+    expect(
+      all.first['n'],
+      firstBefore,
+      reason: 'the old notice was raised after a message had decrypted',
+    );
     expect(all.last['n'], 1);
     expect(a.messagesByChat[b.myRid]!.last.body, contains('decrypt_failed'));
   });
@@ -233,8 +251,11 @@ void main() {
   /// what a desync IS — the peer's sending chain and ours no longer derive
   /// the same message keys.
   Future<void> desyncReceivingChain(ChatService a, String peerRid) async {
-    final row = (await a.vault.db
-            .query('conversations', where: 'rid = ?', whereArgs: [peerRid]))
+    final row = (await a.vault.db.query(
+      'conversations',
+      where: 'rid = ?',
+      whereArgs: [peerRid],
+    ))
         .single;
     final j = jsonDecode(await a.vault.unseal(row['enc_state'] as String))
         as Map<String, Object?>;
@@ -248,65 +269,83 @@ void main() {
     }
     expect(changed, greaterThan(0), reason: 'there was a chain to desync');
     await a.vault.db.update(
-        'conversations', {'enc_state': await a.vault.seal(jsonEncode(j))},
-        where: 'rid = ?', whereArgs: [peerRid]);
+      'conversations',
+      {'enc_state': await a.vault.seal(jsonEncode(j))},
+      where: 'rid = ?',
+      whereArgs: [peerRid],
+    );
     await a.reloadConversations();
   }
 
-  test('a desynced chain is a notice and a hello, and the hello repairs it',
-      () async {
-    final (a, b) = await settledPair();
-    await a.loadMessages(b.myRid);
-    final before = a.messagesByChat[b.myRid]!.length;
-    await desyncReceivingChain(a, b.myRid);
+  test(
+    'a desynced chain is a notice and a hello, and the hello repairs it',
+    () async {
+      final (a, b) = await settledPair();
+      await a.loadMessages(b.myRid);
+      final before = a.messagesByChat[b.myRid]!.length;
+      await desyncReceivingChain(a, b.myRid);
 
-    for (var i = 0; i < 3; i++) {
-      await b.sendText(a.myRid, 'are you there $i');
-    }
-    await carry(b, a);
+      for (var i = 0; i < 3; i++) {
+        await b.sendText(a.myRid, 'are you there $i');
+      }
+      await carry(b, a);
 
-    // Before the fix: 0 rows, 0 notices, 0 hellos — for ever.
-    expect(a.messagesByChat[b.myRid]!.length, before + 1,
-        reason: 'one notice for three envelopes');
-    expect(notices(a, b.myRid).single['n'], 3);
-    expect(a.debugHellos, 1);
+      // Before the fix: 0 rows, 0 notices, 0 hellos — for ever.
+      expect(
+        a.messagesByChat[b.myRid]!.length,
+        before + 1,
+        reason: 'one notice for three envelopes',
+      );
+      expect(notices(a, b.myRid).single['n'], 3);
+      expect(a.debugHellos, 1);
 
-    // And it is a repair, not just a report: the hello carries a new ratchet
-    // key, b steps on it, and b's next message lands.
-    await carry(a, b);
-    await b.sendText(a.myRid, 'after the hello');
-    await carry(b, a);
-    expect(a.messagesByChat[b.myRid]!.last.body, 'after the hello');
-  });
+      // And it is a repair, not just a report: the hello carries a new ratchet
+      // key, b steps on it, and b's next message lands.
+      await carry(a, b);
+      await b.sendText(a.myRid, 'after the hello');
+      await carry(b, a);
+      expect(a.messagesByChat[b.myRid]!.last.body, 'after the hello');
+    },
+  );
 
-  test('an envelope redelivered after a lost acknowledgement says nothing',
-      () async {
-    final (a, b) = await settledPair();
-    await a.loadMessages(b.myRid);
-    await b.sendText(a.myRid, 'once');
-    final envelope = (await drainOutbox(b, a.myRid)).single;
+  test(
+    'an envelope redelivered after a lost acknowledgement says nothing',
+    () async {
+      final (a, b) = await settledPair();
+      await a.loadMessages(b.myRid);
+      await b.sendText(a.myRid, 'once');
+      final envelope = (await drainOutbox(b, a.myRid)).single;
 
-    await a.debugInbound(envelope);
-    final rows = a.messagesByChat[b.myRid]!.length;
-    expect(a.messagesByChat[b.myRid]!.last.body, 'once');
+      await a.debugInbound(envelope);
+      final rows = a.messagesByChat[b.myRid]!.length;
+      expect(a.messagesByChat[b.myRid]!.last.body, 'once');
 
-    // The relay never saw the acknowledgement, so it delivers it again. The
-    // ratchet has moved past this message and its key is gone, so the decrypt
-    // fails exactly as a desync does — and it is not one.
-    await a.debugInbound(envelope);
-    expect(a.messagesByChat[b.myRid]!.length, rows, reason: 'no second row');
-    expect(notices(a, b.myRid), isEmpty);
-    expect(a.debugHellos, 0);
-  });
+      // The relay never saw the acknowledgement, so it delivers it again. The
+      // ratchet has moved past this message and its key is gone, so the decrypt
+      // fails exactly as a desync does — and it is not one.
+      await a.debugInbound(envelope);
+      expect(a.messagesByChat[b.myRid]!.length, rows, reason: 'no second row');
+      expect(notices(a, b.myRid), isEmpty);
+      expect(a.debugHellos, 0);
+    },
+  );
 
-  test('a notice from an older build, with no count, renders as one message',
-      () {
-    final l = AppLocalizationsEn();
-    expect(systemText(l, systemBody(SystemKind.decryptFailed)),
-        startsWith('A message could not be decrypted'));
-    expect(systemText(l, systemBody(SystemKind.decryptFailed, {'n': 1})),
-        startsWith('A message could not be decrypted'));
-    expect(systemText(l, systemBody(SystemKind.decryptFailed, {'n': 2})),
-        startsWith('2 messages could not be decrypted'));
-  });
+  test(
+    'a notice from an older build, with no count, renders as one message',
+    () {
+      final l = AppLocalizationsEn();
+      expect(
+        systemText(l, systemBody(SystemKind.decryptFailed)),
+        startsWith('A message could not be decrypted'),
+      );
+      expect(
+        systemText(l, systemBody(SystemKind.decryptFailed, {'n': 1})),
+        startsWith('A message could not be decrypted'),
+      );
+      expect(
+        systemText(l, systemBody(SystemKind.decryptFailed, {'n': 2})),
+        startsWith('2 messages could not be decrypted'),
+      );
+    },
+  );
 }

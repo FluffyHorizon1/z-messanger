@@ -53,13 +53,17 @@ void main() {
     final portProbe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = portProbe.port;
     await portProbe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -89,20 +93,27 @@ void main() {
   Future<ChatService> makePrimary(String name, ZIdentity id) async {
     final vault = await freshVault(name);
     await vault.kvPut('identity', jsonEncode(id.toJson()));
-    final transport =
-        Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port');
+    final transport = Transport(
+      identity: id,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault, identity: id, displayName: name, transport: transport);
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: transport,
+    );
     services.add(svc);
     return svc;
   }
 
   Future<ChatService> makeLinked(
-      String name,
-      ZIdentity devId,
-      AccountIdentity account,
-      DeviceCertificate devCert,
-      DeviceCertificate hostCert) async {
+    String name,
+    ZIdentity devId,
+    AccountIdentity account,
+    DeviceCertificate devCert,
+    DeviceCertificate hostCert,
+  ) async {
     final vault = await freshVault(name);
     await vault.kvPut('identity', jsonEncode(devId.toJson()));
     final enrolled = await AccountIdentity.fromEnrollment(
@@ -116,19 +127,30 @@ void main() {
       deviceCert: devCert,
     );
     await vault.kvPut('account', jsonEncode(enrolled.toJson()));
-    await vault.kvPut('my_devices', jsonEncode([hostCert.toJson()]),
-        sensitive: false);
-    final transport =
-        Transport(identity: devId, serverUrl: 'ws://127.0.0.1:$port');
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([hostCert.toJson()]),
+      sensitive: false,
+    );
+    final transport = Transport(
+      identity: devId,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault, identity: devId, displayName: name, transport: transport);
+      vault: vault,
+      identity: devId,
+      displayName: name,
+      transport: transport,
+    );
     services.add(svc);
     return svc;
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 25),
-      String what = ''}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 25),
+    String what = '',
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -153,8 +175,9 @@ void main() {
     final account = await phone.accountIdentity();
 
     await waitUntil(
-        () => phone.transport.isConnected && carol.transport.isConnected,
-        what: 'phone and carol connected');
+      () => phone.transport.isConnected && carol.transport.isConnected,
+      what: 'phone and carol connected',
+    );
     if (carolFirst) {
       await carol.addContactFromCode(await phone.myContactCode());
       await phone.addContactFromCode(await carol.myContactCode());
@@ -174,161 +197,192 @@ void main() {
       // about to move — which the app correctly reports as an upgrade to
       // re-check, and which is not what these tests are about.
       await waitUntil(
-          () =>
-              phone.assuranceWith(carol.myRid) == IdentityAssurance.hybrid &&
-              carol.assuranceWith(phone.myRid) == IdentityAssurance.hybrid,
-          what: 'phone and carol hold each other\'s post-quantum keys');
+        () =>
+            phone.assuranceWith(carol.myRid) == IdentityAssurance.hybrid &&
+            carol.assuranceWith(phone.myRid) == IdentityAssurance.hybrid,
+        what: 'phone and carol hold each other\'s post-quantum keys',
+      );
     }
 
     final laptopId = await ZIdentity.generate();
     final laptopCert = await account.signDeviceCert(
-        deviceEdPub: laptopId.edPub,
-        deviceXPub: laptopId.xPub,
-        deviceId: 'laptop');
+      deviceEdPub: laptopId.edPub,
+      deviceXPub: laptopId.xPub,
+      deviceId: 'laptop',
+    );
     // Enrollment as `hostDeviceLink` performs it: the account's post-quantum
     // PUBLIC key rides along, so both devices speak for one identity. Without
     // it the laptop would be honest but classical, and the two devices would
     // show different safety numbers for the same contact.
     final myMl = await phone.pqAccountPublic();
     final laptop = await makeLinked(
-        'laptop',
-        laptopId,
-        myMl == null ? account : account.withAccountMlPub(myMl),
-        laptopCert,
-        account.deviceCert);
-    await waitUntil(() => laptop.transport.isConnected,
-        what: 'laptop connected');
+      'laptop',
+      laptopId,
+      myMl == null ? account : account.withAccountMlPub(myMl),
+      laptopCert,
+      account.deviceCert,
+    );
+    await waitUntil(
+      () => laptop.transport.isConnected,
+      what: 'laptop connected',
+    );
     return (
       phone: phone,
       laptop: laptop,
       carol: carol,
       account: account,
-      laptopCert: laptopCert
+      laptopCert: laptopCert,
     );
   }
 
-  test('the mirror to a linked device follows the contact copy at once',
-      () async {
-    final s = await linkedPair();
-    await s.phone.addMyDevice(s.laptopCert);
-    await s.laptop.addContactFromCode(await s.carol.myContactCode());
-    await waitUntil(() => s.laptop.contacts.containsKey(s.carol.myRid),
-        what: 'laptop knows carol');
-    await Future<void>.delayed(const Duration(seconds: 3));
-
-    // Stamp every inbound envelope at carol, the phone and the laptop, as
-    // the relay stamped it.
-    List<int> stampsOf(ChatService svc) {
-      final out = <int>[];
-      final orig = svc.transport.onMessage;
-      svc.transport.onMessage = (m) {
-        out.add(m.serverTs);
-        orig?.call(m);
-      };
-      return out;
-    }
-
-    final atCarol = stampsOf(s.carol);
-    final atPhone = stampsOf(s.phone);
-    final atLaptop = stampsOf(s.laptop);
-    final gaps = <int>[];
-
-    for (var k = 0; k < 5; k++) {
-      atCarol.clear();
-      atLaptop.clear();
-      final before = (s.laptop.messagesByChat[s.carol.myRid] ?? []).length;
-      await s.phone.sendText(s.carol.myRid, 'out $k');
+  test(
+    'the mirror to a linked device follows the contact copy at once',
+    () async {
+      final s = await linkedPair();
+      await s.phone.addMyDevice(s.laptopCert);
+      await s.laptop.addContactFromCode(await s.carol.myContactCode());
       await waitUntil(
-          () =>
-              (s.carol.messagesByChat[s.phone.myRid] ?? [])
-                  .any((m) => m.body == 'out $k') &&
-              (s.laptop.messagesByChat[s.carol.myRid] ?? []).length > before,
-          what: 'out $k at carol and mirrored to the laptop');
-      final gap = atLaptop.first - atCarol.first;
-      gaps.add(gap.abs());
-      // ignore: avoid_print
-      print("phone → carol, message $k: the laptop's mirror copy was "
-          "relay-stamped $gap ms after carol's copy");
-    }
-    for (var k = 0; k < 5; k++) {
-      atPhone.clear();
-      atLaptop.clear();
-      final before = (s.laptop.messagesByChat[s.carol.myRid] ?? []).length;
-      await s.carol.sendText(s.phone.myRid, 'in $k');
-      await waitUntil(
-          () =>
-              (s.phone.messagesByChat[s.carol.myRid] ?? [])
-                  .any((m) => m.body == 'in $k') &&
-              (s.laptop.messagesByChat[s.carol.myRid] ?? []).length > before,
-          what: 'in $k at the phone and mirrored to the laptop');
-      // Carol holds the account's device list, so she fans out to both
-      // devices herself; the phone mirrors as well. Either way the laptop's
-      // first copy follows the phone's within the burst.
-      final gap = atLaptop.first - atPhone.first;
-      gaps.add(gap.abs());
-      // ignore: avoid_print
-      print("carol → phone, message $k: the laptop's first copy was "
-          "relay-stamped $gap ms after the phone's copy");
-    }
-    // The one thing asserted: the mirror is a burst with the contact copy,
-    // not a trickle. If this fails because mirroring was deliberately
-    // delayed, R19 needs rewriting — which is why it is asserted.
-    expect(gaps.reduce((a, b) => a > b ? a : b), lessThan(2000),
-        reason: 'the mirror follows the contact copy at once: $gaps');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+        () => s.laptop.contacts.containsKey(s.carol.myRid),
+        what: 'laptop knows carol',
+      );
+      await Future<void>.delayed(const Duration(seconds: 3));
 
-  test('linking a device is a burst of large envelopes to a new mailbox',
-      () async {
-    // 7.6b replays the newest 200 texts per chat to a newly linked device in
-    // batches of 100 — so linking is visible at the relay as a new mailbox
-    // receiving a run of envelopes in the largest buckets ordinary chat
-    // never uses. Measured here so R19 can say which buckets, and how many,
-    // for a chat of 250 messages.
-    final s = await linkedPair();
-    for (var k = 0; k < 125; k++) {
-      await s.phone.sendText(s.carol.myRid, 'history $k');
-      await s.carol.sendText(s.phone.myRid, 'reply $k');
-    }
-    await waitUntil(
+      // Stamp every inbound envelope at carol, the phone and the laptop, as
+      // the relay stamped it.
+      List<int> stampsOf(ChatService svc) {
+        final out = <int>[];
+        final orig = svc.transport.onMessage;
+        svc.transport.onMessage = (m) {
+          out.add(m.serverTs);
+          orig?.call(m);
+        };
+        return out;
+      }
+
+      final atCarol = stampsOf(s.carol);
+      final atPhone = stampsOf(s.phone);
+      final atLaptop = stampsOf(s.laptop);
+      final gaps = <int>[];
+
+      for (var k = 0; k < 5; k++) {
+        atCarol.clear();
+        atLaptop.clear();
+        final before = (s.laptop.messagesByChat[s.carol.myRid] ?? []).length;
+        await s.phone.sendText(s.carol.myRid, 'out $k');
+        await waitUntil(
+          () =>
+              (s.carol.messagesByChat[s.phone.myRid] ?? []).any(
+                (m) => m.body == 'out $k',
+              ) &&
+              (s.laptop.messagesByChat[s.carol.myRid] ?? []).length > before,
+          what: 'out $k at carol and mirrored to the laptop',
+        );
+        final gap = atLaptop.first - atCarol.first;
+        gaps.add(gap.abs());
+        // ignore: avoid_print
+        print(
+          "phone → carol, message $k: the laptop's mirror copy was "
+          "relay-stamped $gap ms after carol's copy",
+        );
+      }
+      for (var k = 0; k < 5; k++) {
+        atPhone.clear();
+        atLaptop.clear();
+        final before = (s.laptop.messagesByChat[s.carol.myRid] ?? []).length;
+        await s.carol.sendText(s.phone.myRid, 'in $k');
+        await waitUntil(
+          () =>
+              (s.phone.messagesByChat[s.carol.myRid] ?? []).any(
+                (m) => m.body == 'in $k',
+              ) &&
+              (s.laptop.messagesByChat[s.carol.myRid] ?? []).length > before,
+          what: 'in $k at the phone and mirrored to the laptop',
+        );
+        // Carol holds the account's device list, so she fans out to both
+        // devices herself; the phone mirrors as well. Either way the laptop's
+        // first copy follows the phone's within the burst.
+        final gap = atLaptop.first - atPhone.first;
+        gaps.add(gap.abs());
+        // ignore: avoid_print
+        print(
+          "carol → phone, message $k: the laptop's first copy was "
+          "relay-stamped $gap ms after the phone's copy",
+        );
+      }
+      // The one thing asserted: the mirror is a burst with the contact copy,
+      // not a trickle. If this fails because mirroring was deliberately
+      // delayed, R19 needs rewriting — which is why it is asserted.
+      expect(
+        gaps.reduce((a, b) => a > b ? a : b),
+        lessThan(2000),
+        reason: 'the mirror follows the contact copy at once: $gaps',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'linking a device is a burst of large envelopes to a new mailbox',
+    () async {
+      // 7.6b replays the newest 200 texts per chat to a newly linked device in
+      // batches of 100 — so linking is visible at the relay as a new mailbox
+      // receiving a run of envelopes in the largest buckets ordinary chat
+      // never uses. Measured here so R19 can say which buckets, and how many,
+      // for a chat of 250 messages.
+      final s = await linkedPair();
+      for (var k = 0; k < 125; k++) {
+        await s.phone.sendText(s.carol.myRid, 'history $k');
+        await s.carol.sendText(s.phone.myRid, 'reply $k');
+      }
+      await waitUntil(
         () =>
             (s.phone.messagesByChat[s.carol.myRid] ?? [])
                 .where((m) => m.body.startsWith('reply '))
                 .length ==
             125,
-        what: 'the phone holds the whole conversation');
+        what: 'the phone holds the whole conversation',
+      );
 
-    int bucketOf(String sealed) {
-      final raw = base64Url.decode(base64Url.normalize(sealed.substring(4)));
-      return raw.length - 32 - 12 - 16;
-    }
+      int bucketOf(String sealed) {
+        final raw = base64Url.decode(base64Url.normalize(sealed.substring(4)));
+        return raw.length - 32 - 12 - 16;
+      }
 
-    // The laptop holds Carol (contacts ship with enrollment; here it adds
-    // her) so the replayed history has a chat to land in.
-    await s.laptop.addContactFromCode(await s.carol.myContactCode());
-    final atLaptop = <int>[];
-    final orig = s.laptop.transport.onMessage;
-    s.laptop.transport.onMessage = (m) {
-      atLaptop.add(bucketOf(m.payload));
-      orig?.call(m);
-    };
-    await s.phone.addMyDevice(s.laptopCert);
-    // The loaded chat is one page; count rows, not what a screen shows.
-    var stored = 0;
-    await waitUntil(() {
-      s.laptop.vault.db.rawQuery(
-          'SELECT COUNT(*) AS n FROM messages WHERE rid = ?',
-          [s.carol.myRid]).then((r) => stored = (r.first['n'] as num).toInt());
-      return stored >= 200;
-    }, what: 'history reached the laptop ($stored so far)');
-    await Future<void>.delayed(const Duration(seconds: 2));
-    final histogram = <int, int>{};
-    for (final b in atLaptop) {
-      histogram[b] = (histogram[b] ?? 0) + 1;
-    }
-    // ignore: avoid_print
-    print('linking, 250-message chat: the laptop received '
-        '${atLaptop.length} envelopes — by bucket $histogram');
-    expect(histogram.keys.any((b) => b >= 65536), isTrue,
-        reason: 'history batches are large-bucket envelopes: $histogram');
-  }, timeout: const Timeout(Duration(minutes: 4)));
+      // The laptop holds Carol (contacts ship with enrollment; here it adds
+      // her) so the replayed history has a chat to land in.
+      await s.laptop.addContactFromCode(await s.carol.myContactCode());
+      final atLaptop = <int>[];
+      final orig = s.laptop.transport.onMessage;
+      s.laptop.transport.onMessage = (m) {
+        atLaptop.add(bucketOf(m.payload));
+        orig?.call(m);
+      };
+      await s.phone.addMyDevice(s.laptopCert);
+      // The loaded chat is one page; count rows, not what a screen shows.
+      var stored = 0;
+      await waitUntil(() {
+        s.laptop.vault.db
+            .rawQuery('SELECT COUNT(*) AS n FROM messages WHERE rid = ?', [
+          s.carol.myRid,
+        ]).then((r) => stored = (r.first['n'] as num).toInt());
+        return stored >= 200;
+      }, what: 'history reached the laptop ($stored so far)');
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final histogram = <int, int>{};
+      for (final b in atLaptop) {
+        histogram[b] = (histogram[b] ?? 0) + 1;
+      }
+      // ignore: avoid_print
+      print(
+        'linking, 250-message chat: the laptop received '
+        '${atLaptop.length} envelopes — by bucket $histogram',
+      );
+      expect(
+        histogram.keys.any((b) => b >= 65536),
+        isTrue,
+        reason: 'history batches are large-bucket envelopes: $histogram',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 }

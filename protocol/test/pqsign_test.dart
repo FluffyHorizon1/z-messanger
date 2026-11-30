@@ -43,8 +43,10 @@ void main() {
     });
 
     test('the same seeds reproduce the same identity', () async {
-      final again =
-          await HybridKeyPair.fromSeeds(edSeed: kp.edSeed, mlSeed: kp.mlSeed);
+      final again = await HybridKeyPair.fromSeeds(
+        edSeed: kp.edSeed,
+        mlSeed: kp.mlSeed,
+      );
       expect(again.publicKey.edPub, kp.publicKey.edPub);
       expect(again.publicKey.mlPub, kp.publicKey.mlPub);
       // …so a restored identity can still verify what the original signed,
@@ -61,38 +63,52 @@ void main() {
       expect(await hybridVerify(kp.publicKey, m, forged), isFalse);
     });
 
-    test('a signature with only a valid post-quantum half is rejected',
-        () async {
-      final other = await kp.sign(msg('z-device-cert-v1:not-this-one'));
-      final forged = HybridSignature(ed: other.ed, ml: sig.ml);
-      expect(await hybridVerify(kp.publicKey, m, forged), isFalse);
-    });
+    test(
+      'a signature with only a valid post-quantum half is rejected',
+      () async {
+        final other = await kp.sign(msg('z-device-cert-v1:not-this-one'));
+        final forged = HybridSignature(ed: other.ed, ml: sig.ml);
+        expect(await hybridVerify(kp.publicKey, m, forged), isFalse);
+      },
+    );
 
     test('a stripped signature does not parse at all', () {
       // Stripping must not be expressible. A verifier should never be handed
       // a half-signature it could evaluate and return false for, because a
       // false is something callers retry and log; this is a structural fault.
       final full = sig.toJson();
-      expect(() => HybridSignature.fromJson({'ed': full['ed']}),
-          throwsA(isA<HybridFormatException>()));
-      expect(() => HybridSignature.fromJson({'ml': full['ml']}),
-          throwsA(isA<HybridFormatException>()));
-      expect(() => HybridSignature.fromJson({}),
-          throwsA(isA<HybridFormatException>()));
+      expect(
+        () => HybridSignature.fromJson({'ed': full['ed']}),
+        throwsA(isA<HybridFormatException>()),
+      );
+      expect(
+        () => HybridSignature.fromJson({'ml': full['ml']}),
+        throwsA(isA<HybridFormatException>()),
+      );
+      expect(
+        () => HybridSignature.fromJson({}),
+        throwsA(isA<HybridFormatException>()),
+      );
       // …and a wrong-length half is refused rather than padded or truncated.
       expect(
-          () => HybridSignature(
-              ed: sig.ed, ml: Uint8List.fromList(sig.ml.sublist(0, 100))),
-          throwsA(isA<HybridFormatException>()));
+        () => HybridSignature(
+          ed: sig.ed,
+          ml: Uint8List.fromList(sig.ml.sublist(0, 100)),
+        ),
+        throwsA(isA<HybridFormatException>()),
+      );
     });
 
     test('a half-length public key does not parse either', () {
-      expect(() => HybridPublicKey.fromJson({'ed': b64(kp.publicKey.edPub)}),
-          throwsA(isA<HybridFormatException>()));
       expect(
-          () => HybridPublicKey(
-              edPub: kp.publicKey.edPub, mlPub: Uint8List(1951)),
-          throwsA(isA<HybridFormatException>()));
+        () => HybridPublicKey.fromJson({'ed': b64(kp.publicKey.edPub)}),
+        throwsA(isA<HybridFormatException>()),
+      );
+      expect(
+        () =>
+            HybridPublicKey(edPub: kp.publicKey.edPub, mlPub: Uint8List(1951)),
+        throwsA(isA<HybridFormatException>()),
+      );
     });
 
     test('another identity cannot verify, on either half', () async {
@@ -101,21 +117,26 @@ void main() {
       // Mixing your Ed25519 key with someone else's ML-DSA key fails too, so
       // a stolen half cannot be paired with one you control.
       final mixed = HybridPublicKey(
-          edPub: kp.publicKey.edPub, mlPub: other.publicKey.mlPub);
+        edPub: kp.publicKey.edPub,
+        mlPub: other.publicKey.mlPub,
+      );
       expect(await hybridVerify(mixed, m, sig), isFalse);
     });
 
     test('a tampered message fails', () async {
       expect(
-          await hybridVerify(kp.publicKey, msg('z-device-cert-v1:laptoq'), sig),
-          isFalse);
+        await hybridVerify(kp.publicKey, msg('z-device-cert-v1:laptoq'), sig),
+        isFalse,
+      );
     });
 
     test('garbage in a signature returns false, never throws', () async {
       // A hostile peer must not be able to turn verification into an
       // exception a caller might handle as something other than "no".
       final junk = HybridSignature(
-          ed: Uint8List(64), ml: Uint8List(3309)..fillRange(0, 3309, 0xff));
+        ed: Uint8List(64),
+        ml: Uint8List(3309)..fillRange(0, 3309, 0xff),
+      );
       expect(await hybridVerify(kp.publicKey, m, junk), isFalse);
     });
 
@@ -125,8 +146,10 @@ void main() {
       // to the exchange the two people actually performed.
       final c = await kp.publicKey.pqCommitment();
       expect(c.length, 32);
-      final again =
-          await HybridKeyPair.fromSeeds(edSeed: kp.edSeed, mlSeed: kp.mlSeed);
+      final again = await HybridKeyPair.fromSeeds(
+        edSeed: kp.edSeed,
+        mlSeed: kp.mlSeed,
+      );
       expect(await again.publicKey.pqCommitment(), c, reason: 'deterministic');
 
       final other = await HybridKeyPair.generate();
@@ -136,7 +159,9 @@ void main() {
       // different Ed25519 key gives the same commitment, which is why the
       // classical half travels in the QR in full rather than under a hash.
       final swapped = HybridPublicKey(
-          edPub: other.publicKey.edPub, mlPub: kp.publicKey.mlPub);
+        edPub: other.publicKey.edPub,
+        mlPub: kp.publicKey.mlPub,
+      );
       expect(await swapped.pqCommitment(), c);
 
       // And it is domain-separated, so it can never collide with a bare hash

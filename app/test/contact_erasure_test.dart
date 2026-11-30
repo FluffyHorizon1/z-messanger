@@ -116,21 +116,31 @@ void main() {
   }
 
   Future<int> carry(ChatService from, ChatService to) async {
-    final rows = await from.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [to.myRid], orderBy: 'seq');
+    final rows = await from.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+      orderBy: 'seq',
+    );
     // The rows read, and only those: a group fan-out drains in the
     // background, and a row it writes between the read and a delete of
     // everything addressed to [to] was deleted without being carried.
     for (final r in rows) {
-      await from.vault.db
-          .delete('outbox', where: 'seq = ?', whereArgs: [r['seq']]);
+      await from.vault.db.delete(
+        'outbox',
+        where: 'seq = ?',
+        whereArgs: [r['seq']],
+      );
     }
     for (final r in rows) {
-      await to.debugInbound(RelayInbound(
+      await to.debugInbound(
+        RelayInbound(
           id: r['id'] as String,
           from: '',
           payload: r['payload'] as String,
-          serverTs: DateTime.now().millisecondsSinceEpoch));
+          serverTs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
     }
     return rows.length;
   }
@@ -146,7 +156,8 @@ void main() {
   Future<List<String>> mentions(Vault v, String needle) async {
     final out = <String>[];
     final tables = (await v.db.rawQuery(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"))
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    ))
         .map((r) => r['name'] as String);
     for (final t in tables) {
       for (final row in await v.db.query(t)) {
@@ -167,7 +178,8 @@ void main() {
   Future<Set<String>> where(Vault v, String needle) async {
     final out = <String>{};
     final tables = (await v.db.rawQuery(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"))
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    ))
         .map((r) => r['name'] as String);
     for (final t in tables) {
       for (final row in await v.db.query(t)) {
@@ -193,8 +205,10 @@ void main() {
 
   /// Run [step] until it reports done — each round an awaited step, carrying
   /// what has been queued meanwhile — or fail, saying [what] never happened.
-  Future<void> pollUntil(Future<bool> Function() step,
-      {required String what}) async {
+  Future<void> pollUntil(
+    Future<bool> Function() step, {
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(const Duration(seconds: 30));
     while (!await step()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -225,8 +239,12 @@ void main() {
           }
           for (final y in all) {
             if (identical(x, y)) continue;
-            final queued = await x.vault.db.query('outbox',
-                where: 'rid = ?', whereArgs: [y.myRid], limit: 1);
+            final queued = await x.vault.db.query(
+              'outbox',
+              where: 'rid = ?',
+              whereArgs: [y.myRid],
+              limit: 1,
+            );
             if (queued.isNotEmpty) return false;
           }
         }
@@ -240,8 +258,9 @@ void main() {
   /// enough that no base64 is going to contain one by chance. Returns
   /// (abe, bree, orla, gid, Bree's laptop's routing id).
   Future<(ChatService, ChatService, ChatService, String, String)> inGroup(
-      String tag,
-      {bool abeOwns = false}) async {
+    String tag, {
+    bool abeOwns = false,
+  }) async {
     final orla = await makeClient('OrlaOwner$tag');
     final abe = await makeClient('AbeMember$tag');
     final bree = await makeClient('BreeDeleted$tag');
@@ -258,13 +277,16 @@ void main() {
     final ltId = await ZIdentity.generate();
     final account = await bree.accountIdentity();
     final cert = await account.signDeviceCert(
-        deviceEdPub: ltId.edPub, deviceXPub: ltId.xPub, deviceId: 'lt');
+      deviceEdPub: ltId.edPub,
+      deviceXPub: ltId.xPub,
+      deviceId: 'lt',
+    );
     await bree.addMyDevice(cert);
     await settleAll(all);
     final owner = abeOwns ? abe : orla;
     final gid = await owner.createGroup('Crew', [
       for (final s in all)
-        if (!identical(s, owner)) s.myRid
+        if (!identical(s, owner)) s.myRid,
     ]);
     await settleAll(all);
     expect(abe.groups[gid]?.memberRids, contains(bree.myRid));
@@ -283,8 +305,9 @@ void main() {
   /// [breeAdmin] — and has written nothing in it; Abe knows Orla, and Bree
   /// only through the group. Returns (abe, bree, orla, gid).
   Future<(ChatService, ChatService, ChatService, String)> orlasGroup(
-      String tag,
-      {bool breeAdmin = false}) async {
+    String tag, {
+    bool breeAdmin = false,
+  }) async {
     final orla = await makeClient('OrlaOwner$tag');
     final abe = await makeClient('AbeMember$tag');
     final bree = await makeClient('BreeMember$tag');
@@ -331,7 +354,10 @@ void main() {
     final ltId = await ZIdentity.generate();
     final account = await b.accountIdentity();
     final cert = await account.signDeviceCert(
-        deviceEdPub: ltId.edPub, deviceXPub: ltId.xPub, deviceId: 'lt');
+      deviceEdPub: ltId.edPub,
+      deviceXPub: ltId.xPub,
+      deviceId: 'lt',
+    );
     await b.addMyDevice(cert);
     await settle(b, a);
     final mid = a.messagesByChat[b.myRid]!.last.mid;
@@ -343,36 +369,63 @@ void main() {
     return (a, b, await ltId.routingId());
   }
 
-  test('1. after deleting a contact, nothing in the vault names them', () async {
-    final (a, b, laptopRid) = await acquainted();
-    // The state the deletion has to remove is really there first.
-    expect(await a.vault.kvGet('cdev_${b.myRid}'), isNotNull, reason: 'their device list');
-    expect(await a.vault.kvGet('cdev_ver_${b.myRid}'), isNotNull);
-    expect(await a.vault.kvGet('cextra_${b.myRid}'), isNotNull, reason: 'the ratchet with their laptop');
-    expect(await a.vault.kvGet('last_open_${b.myRid}'), isNotNull);
-    expect((await mentions(a.vault, b.myRid)).length, greaterThan(3),
-        reason: 'the routing id is all over the vault before the deletion');
-    expect(await mentions(a.vault, laptopRid), isNotEmpty, reason: 'and so is the laptop');
+  test(
+    '1. after deleting a contact, nothing in the vault names them',
+    () async {
+      final (a, b, laptopRid) = await acquainted();
+      // The state the deletion has to remove is really there first.
+      expect(
+        await a.vault.kvGet('cdev_${b.myRid}'),
+        isNotNull,
+        reason: 'their device list',
+      );
+      expect(await a.vault.kvGet('cdev_ver_${b.myRid}'), isNotNull);
+      expect(
+        await a.vault.kvGet('cextra_${b.myRid}'),
+        isNotNull,
+        reason: 'the ratchet with their laptop',
+      );
+      expect(await a.vault.kvGet('last_open_${b.myRid}'), isNotNull);
+      expect(
+        (await mentions(a.vault, b.myRid)).length,
+        greaterThan(3),
+        reason: 'the routing id is all over the vault before the deletion',
+      );
+      expect(
+        await mentions(a.vault, laptopRid),
+        isNotEmpty,
+        reason: 'and so is the laptop',
+      );
 
-    await a.deleteContact(b.myRid);
+      await a.deleteContact(b.myRid);
 
-    expect(await mentions(a.vault, b.myRid), isEmpty,
-        reason: 'no table row and no kv key names the contact');
-    expect(await mentions(a.vault, laptopRid), isEmpty,
-        reason: 'nor their laptop');
-    expect(a.contacts.containsKey(b.myRid), isFalse);
-    expect(a.messagesByChat.containsKey(b.myRid), isFalse);
-    // The other contact-shaped things this process holds are gone too, so a
-    // message that arrives from them now is a stranger's, as it should be.
-    expect(a.deviceAssuranceWith(b.myRid), DeviceAssurance.classical,
-        reason: 'no assurance is remembered for a stranger');
-    // No `retry:` here any more. It was added when this failed only under a
-    // loaded suite and passed alone, which reads like flakiness; the release
-    // build of 3.9.0 then failed it three attempts running, and the leftovers
-    // named the cause — an in-flight send committing into the sweep. That is
-    // criterion 4 below, forced rather than raced, so this one can go back to
-    // being the plain statement it looks like.
-  });
+      expect(
+        await mentions(a.vault, b.myRid),
+        isEmpty,
+        reason: 'no table row and no kv key names the contact',
+      );
+      expect(
+        await mentions(a.vault, laptopRid),
+        isEmpty,
+        reason: 'nor their laptop',
+      );
+      expect(a.contacts.containsKey(b.myRid), isFalse);
+      expect(a.messagesByChat.containsKey(b.myRid), isFalse);
+      // The other contact-shaped things this process holds are gone too, so a
+      // message that arrives from them now is a stranger's, as it should be.
+      expect(
+        a.deviceAssuranceWith(b.myRid),
+        DeviceAssurance.classical,
+        reason: 'no assurance is remembered for a stranger',
+      );
+      // No `retry:` here any more. It was added when this failed only under a
+      // loaded suite and passed alone, which reads like flakiness; the release
+      // build of 3.9.0 then failed it three attempts running, and the leftovers
+      // named the cause — an in-flight send committing into the sweep. That is
+      // criterion 4 below, forced rather than raced, so this one can go back to
+      // being the plain statement it looks like.
+    },
+  );
 
   test('2. the family list matches the source, both ways', () async {
     // Every `kvPut('<family>$rid'` / `'<family>${x.rid}'` in lib/, where the
@@ -381,8 +434,12 @@ void main() {
     // deletion misses; a family listed and never written is a line nobody
     // will keep true.
     final written = <String>{};
-    final pat = RegExp(r"""kvPut\(\s*'([a-z_]+_)\$(?:\{[a-zA-Z_.!]*rid\}|rid)'""");
-    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+    final pat = RegExp(
+      r"""kvPut\(\s*'([a-z_]+_)\$(?:\{[a-zA-Z_.!]*rid\}|rid)'""",
+    );
+    for (final f in Directory(
+      'lib',
+    ).listSync(recursive: true).whereType<File>()) {
       if (!f.path.endsWith('.dart')) continue;
       for (final m in pat.allMatches(f.readAsStringSync())) {
         written.add(m.group(1)!);
@@ -390,10 +447,17 @@ void main() {
     }
     expect(written, isNotEmpty, reason: 'the scan found the writers');
     final listed = ChatService.contactKvFamilies.toSet();
-    expect(written.difference(listed), isEmpty,
-        reason: 'per-contact families written in lib/ that deleteContact does not remove');
-    expect(listed.difference(written), isEmpty,
-        reason: 'families listed that nothing writes');
+    expect(
+      written.difference(listed),
+      isEmpty,
+      reason:
+          'per-contact families written in lib/ that deleteContact does not remove',
+    );
+    expect(
+      listed.difference(written),
+      isEmpty,
+      reason: 'families listed that nothing writes',
+    );
     // And every one of them is a declared plain family or sealed by
     // default: a family the vault would refuse to write is not one.
     for (final fam in listed) {
@@ -422,54 +486,76 @@ void main() {
     final ltId = await ZIdentity.generate();
     final account = await b.accountIdentity();
     final cert = await account.signDeviceCert(
-        deviceEdPub: ltId.edPub, deviceXPub: ltId.xPub, deviceId: 'lt2');
+      deviceEdPub: ltId.edPub,
+      deviceXPub: ltId.xPub,
+      deviceId: 'lt2',
+    );
     await b.addMyDevice(cert);
     await settle(b, a);
     final held = await a.vault.kvGet('cdev_${b.myRid}');
     expect(held, isNotNull, reason: 'the list was installed');
     final version = (jsonDecode(held!) as Map)['ver'] as int;
-    expect(version, lessThan(99), reason: 'accepted at its own version, not refused against a ghost');
-    expect(a.messagesByChat[b.myRid]!.map((m) => m.body), contains('again back'));
+    expect(
+      version,
+      lessThan(99),
+      reason: 'accepted at its own version, not refused against a ghost',
+    );
+    expect(
+      a.messagesByChat[b.myRid]!.map((m) => m.body),
+      contains('again back'),
+    );
   });
 
-  test('4. a send in flight when the contact is deleted is swept with them',
-      () async {
-    final (a, b, laptopRid) = await acquainted();
-    // Hold a send where a loaded machine held it: sealed, inside the send
-    // lock, one step from its transaction. Without the deletion taking that
-    // lock, its writes land in the middle of the sweep.
-    final atCommit = Completer<void>();
-    final release = Completer<void>();
-    a.debugBeforeSendCommit = (rid) async {
-      if (rid != b.myRid) return;
-      a.debugBeforeSendCommit = null; // once; the fan-out send is not the test
-      if (!atCommit.isCompleted) atCommit.complete();
-      await release.future;
-    };
-    final inFlight = a.sendText(b.myRid, 'mid-flight when they were deleted');
-    await atCommit.future;
+  test(
+    '4. a send in flight when the contact is deleted is swept with them',
+    () async {
+      final (a, b, laptopRid) = await acquainted();
+      // Hold a send where a loaded machine held it: sealed, inside the send
+      // lock, one step from its transaction. Without the deletion taking that
+      // lock, its writes land in the middle of the sweep.
+      final atCommit = Completer<void>();
+      final release = Completer<void>();
+      a.debugBeforeSendCommit = (rid) async {
+        if (rid != b.myRid) return;
+        a.debugBeforeSendCommit =
+            null; // once; the fan-out send is not the test
+        if (!atCommit.isCompleted) atCommit.complete();
+        await release.future;
+      };
+      final inFlight = a.sendText(b.myRid, 'mid-flight when they were deleted');
+      await atCommit.future;
 
-    final deletion = a.deleteContact(b.myRid);
-    // The deletion must be waiting on the lock this send holds, not running
-    // through it: give it every chance to interleave if it can.
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    var deletionDone = false;
-    unawaited(deletion.then((_) => deletionDone = true));
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(deletionDone, isFalse,
-        reason: 'the deletion waits for the send that holds the lock');
+      final deletion = a.deleteContact(b.myRid);
+      // The deletion must be waiting on the lock this send holds, not running
+      // through it: give it every chance to interleave if it can.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      var deletionDone = false;
+      unawaited(deletion.then((_) => deletionDone = true));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(
+        deletionDone,
+        isFalse,
+        reason: 'the deletion waits for the send that holds the lock',
+      );
 
-    release.complete();
-    await inFlight;
-    await deletion;
-    // The fan-out to their laptop rides unawaited off the same send.
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+      release.complete();
+      await inFlight;
+      await deletion;
+      // The fan-out to their laptop rides unawaited off the same send.
+      await Future<void>.delayed(const Duration(milliseconds: 200));
 
-    expect(await mentions(a.vault, b.myRid), isEmpty,
-        reason: 'the envelope the send wrote was swept with the contact');
-    expect(await mentions(a.vault, laptopRid), isEmpty,
-        reason: 'and so was the copy addressed to their laptop');
-  });
+      expect(
+        await mentions(a.vault, b.myRid),
+        isEmpty,
+        reason: 'the envelope the send wrote was swept with the contact',
+      );
+      expect(
+        await mentions(a.vault, laptopRid),
+        isEmpty,
+        reason: 'and so was the copy addressed to their laptop',
+      );
+    },
+  );
 
   test('5. a send queued behind the deletion writes nothing', () async {
     final (a, b, laptopRid) = await acquainted();
@@ -494,18 +580,31 @@ void main() {
     await queued; // completes; it simply has nowhere to go
     await Future<void>.delayed(const Duration(milliseconds: 200));
 
-    expect(await mentions(a.vault, b.myRid), isEmpty,
-        reason: 'a send after the deletion does not bring the contact back');
+    expect(
+      await mentions(a.vault, b.myRid),
+      isEmpty,
+      reason: 'a send after the deletion does not bring the contact back',
+    );
     expect(await mentions(a.vault, laptopRid), isEmpty);
-    expect((await a.vault.db.query('outbox')), isEmpty,
-        reason: 'nothing was queued for anyone');
-    expect((await a.vault.db.query('conversations')), isEmpty,
-        reason: 'and no conversation was recreated');
-    expect(a.messagesByChat.containsKey(b.myRid), isFalse,
-        reason: 'nor a thread put back on the home screen');
+    expect(
+      (await a.vault.db.query('outbox')),
+      isEmpty,
+      reason: 'nothing was queued for anyone',
+    );
+    expect(
+      (await a.vault.db.query('conversations')),
+      isEmpty,
+      reason: 'and no conversation was recreated',
+    );
+    expect(
+      a.messagesByChat.containsKey(b.myRid),
+      isFalse,
+      reason: 'nor a thread put back on the home screen',
+    );
   });
 
-  test('6. a contact in a group I am in: the vault keeps exactly what the '
+  test(
+      '6. a contact in a group I am in: the vault keeps exactly what the '
       'dialog says', () async {
     final (abe, bree, orla, gid, laptopRid) = await inGroup('6');
     final ed = b64(bree.identity.edPub);
@@ -518,29 +617,41 @@ void main() {
     // name the group.
     expect(abe.groupsNaming(bree.myRid).map((g) => g.gid), [gid]);
     expect(
-        await where(abe.vault, bree.myRid),
-        containsAll([
-          'contacts.rid',
-          'group_fanout.rid',
-          'kv[s:groups](sealed)',
-          ...groupThread,
-        ]));
+      await where(abe.vault, bree.myRid),
+      containsAll([
+        'contacts.rid',
+        'group_fanout.rid',
+        'kv[s:groups](sealed)',
+        ...groupThread,
+      ]),
+    );
     expect(await where(abe.vault, laptopRid), isNotEmpty);
 
     await abe.deleteContact(bree.myRid);
 
     // After: the group's record — she is a member, and its lists name her
     // by the entry it keeps — and the group's thread. Nothing else.
-    expect(await where(abe.vault, bree.myRid),
-        {'kv[s:groups](sealed)', ...groupThread},
-        reason: 'her routing id: the group record and the group thread only');
-    expect(await where(abe.vault, ed), {'kv[s:groups](sealed)'},
+    expect(
+      await where(abe.vault, bree.myRid),
+      {'kv[s:groups](sealed)', ...groupThread},
+      reason: 'her routing id: the group record and the group thread only',
+    );
+    expect(
+        await where(abe.vault, ed),
+        {
+          'kv[s:groups](sealed)',
+        },
         reason: 'her public key: the group record only');
-    expect(await where(abe.vault, name),
-        {'kv[s:groups](sealed)', 'messages.enc_body(sealed)'},
-        reason: 'her name: the group record, and what she wrote there');
-    expect(await where(abe.vault, laptopRid), isEmpty,
-        reason: 'nothing of her laptop');
+    expect(
+      await where(abe.vault, name),
+      {'kv[s:groups](sealed)', 'messages.enc_body(sealed)'},
+      reason: 'her name: the group record, and what she wrote there',
+    );
+    expect(
+      await where(abe.vault, laptopRid),
+      isEmpty,
+      reason: 'nothing of her laptop',
+    );
     // The reaction and the confirmation are the group thread's.
     for (final (table, column) in [
       ('reactions', 'rid'),
@@ -550,15 +661,18 @@ void main() {
       expect({for (final r in rows) r[column]}, {gid}, reason: table);
     }
     final g = abe.groups[gid]!;
-    expect(g.memberRids, contains(bree.myRid),
-        reason: 'deleting a contact takes nobody out of a group');
+    expect(
+      g.memberRids,
+      contains(bree.myRid),
+      reason: 'deleting a contact takes nobody out of a group',
+    );
     expect(g.orphans.keys, [bree.myRid]);
     expect(abe.contacts.containsKey(bree.myRid), isFalse);
     expect(abe.messagesByChat.containsKey(bree.myRid), isFalse);
     expect(abe.groupsNaming(bree.myRid).map((g) => g.gid), [gid]);
     final eds = [
       for (final m in (await abe.debugInviteData(gid))['members'] as List)
-        ((m as Map)['b'] as Map)['ed']
+        ((m as Map)['b'] as Map)['ed'],
     ];
     expect(eds, contains(ed), reason: 'a list of mine still names her');
 
@@ -566,8 +680,9 @@ void main() {
     abe.debugPauseGroupFanout = false;
     await settleAll([orla, abe]);
     expect(
-        orla.messagesByChat[gid]!.map((m) => m.body),
-        contains('queued when Bree was deleted'));
+      orla.messagesByChat[gid]!.map((m) => m.body),
+      contains('queued when Bree was deleted'),
+    );
 
     // And, as the dialog says, a change someone else makes to the group
     // adds her back as a contact — as it does any member — and the entry
@@ -575,8 +690,11 @@ void main() {
     await orla.renameGroup(gid, 'Crew, renamed');
     await settleAll([orla, abe]);
     expect(abe.groups[gid]!.name, 'Crew, renamed');
-    expect(abe.contacts.containsKey(bree.myRid), isTrue,
-        reason: "introduced again by Orla's list");
+    expect(
+      abe.contacts.containsKey(bree.myRid),
+      isTrue,
+      reason: "introduced again by Orla's list",
+    );
     expect(abe.groups[gid]!.orphans, isEmpty);
   });
 
@@ -589,16 +707,24 @@ void main() {
     // Abe leaves; his leave to Orla is lost, so she will ask.
     abe.debugPauseGroupFanout = true;
     await abe.leaveGroup(gid);
-    await abe.vault.db
-        .delete('group_fanout', where: 'rid = ?', whereArgs: [orla.myRid]);
+    await abe.vault.db.delete(
+      'group_fanout',
+      where: 'rid = ?',
+      whereArgs: [orla.myRid],
+    );
     abe.debugPauseGroupFanout = false;
 
-    expect(await where(abe.vault, bree.myRid), groupThread,
-        reason: 'her routing id: only in what the thread holds of her');
+    expect(
+      await where(abe.vault, bree.myRid),
+      groupThread,
+      reason: 'her routing id: only in what the thread holds of her',
+    );
     expect(await where(abe.vault, ed), isEmpty, reason: 'her key: nowhere');
-    expect(await where(abe.vault, bree.displayName),
-        {'messages.enc_body(sealed)'},
-        reason: 'her name: only in what she wrote');
+    expect(
+      await where(abe.vault, bree.displayName),
+      {'messages.enc_body(sealed)'},
+      reason: 'her name: only in what she wrote',
+    );
     final g = abe.groups[gid]!;
     expect(g.trimmed, isTrue);
     expect(g.memberRids, {orla.myRid});
@@ -610,9 +736,14 @@ void main() {
     expect(orla.groups[gid]!.memberRids, contains(abe.myRid));
     final listsBefore = orla.debugListsJudgedFrom(gid, abe.myRid);
     await orla.debugSendRawInner(
-        abe.myRid,
-        InnerMessage(
-            kind: 'gsync', mid: newMessageId(), ts: 1, data: {'gid': gid}));
+      abe.myRid,
+      InnerMessage(
+        kind: 'gsync',
+        mid: newMessageId(),
+        ts: 1,
+        data: {'gid': gid},
+      ),
+    );
     await carry(orla, abe);
     // A list would go first, then the leave: once the leave is in, so is
     // anything sent before it.
@@ -620,8 +751,11 @@ void main() {
       await carry(abe, orla);
       return !orla.groups[gid]!.memberRids.contains(abe.myRid);
     }, what: "Abe's answer reaches Orla");
-    expect(orla.debugListsJudgedFrom(gid, abe.myRid), listsBefore,
-        reason: 'no list from a record that has let go of a member');
+    expect(
+      orla.debugListsJudgedFrom(gid, abe.myRid),
+      listsBefore,
+      reason: 'no list from a record that has let go of a member',
+    );
     expect(orla.groups[gid]!.memberRids, contains(bree.myRid));
   });
 
@@ -631,60 +765,86 @@ void main() {
     await abe.deleteContact(bree.myRid);
     await abe.removeGroupMember(gid, bree.myRid);
 
-    expect(await where(abe.vault, bree.myRid), groupThread,
-        reason: 'her routing id: only in what the thread holds of her');
+    expect(
+      await where(abe.vault, bree.myRid),
+      groupThread,
+      reason: 'her routing id: only in what the thread holds of her',
+    );
     expect(await where(abe.vault, ed), isEmpty, reason: 'her key: nowhere');
     expect(await where(abe.vault, laptopRid), isEmpty);
     final g = abe.groups[gid]!;
     expect(g.memberRids, {orla.myRid});
     expect(g.orphans, isEmpty);
-    expect(g.mine?['rm'], isEmpty,
-        reason: 'what my change did does not name her either');
+    expect(
+      g.mine?['rm'],
+      isEmpty,
+      reason: 'what my change did does not name her either',
+    );
     await settleAll([orla, abe]);
-    expect(orla.groups[gid]!.memberRids, isNot(contains(bree.myRid)),
-        reason: 'the list went out, and took her out');
+    expect(
+      orla.groups[gid]!.memberRids,
+      isNot(contains(bree.myRid)),
+      reason: 'the list went out, and took her out',
+    );
   });
 
-  test('9. a group I am out of keeps nothing of a contact I delete later',
-      () async {
-    final (abe, bree, orla, gid, _) = await inGroup('9');
-    await orla.removeGroupMember(gid, abe.myRid);
-    await settleAll([orla, abe]);
-    final g = abe.groups[gid]!;
-    expect(g.left, isTrue);
-    expect(g.memberRids, {orla.myRid, bree.myRid},
-        reason: 'the list that removed him, kept as history');
+  test(
+    '9. a group I am out of keeps nothing of a contact I delete later',
+    () async {
+      final (abe, bree, orla, gid, _) = await inGroup('9');
+      await orla.removeGroupMember(gid, abe.myRid);
+      await settleAll([orla, abe]);
+      final g = abe.groups[gid]!;
+      expect(g.left, isTrue);
+      expect(
+          g.memberRids,
+          {
+            orla.myRid,
+            bree.myRid,
+          },
+          reason: 'the list that removed him, kept as history');
 
-    await abe.deleteContact(bree.myRid);
-    expect(await where(abe.vault, bree.myRid), groupThread,
-        reason: 'her routing id: only in what the thread holds of her');
-    expect(await where(abe.vault, b64(bree.identity.edPub)), isEmpty);
-    expect(g.memberRids, {orla.myRid});
-    expect(g.trimmed, isTrue, reason: 'never sent as a list again');
-  });
+      await abe.deleteContact(bree.myRid);
+      expect(
+        await where(abe.vault, bree.myRid),
+        groupThread,
+        reason: 'her routing id: only in what the thread holds of her',
+      );
+      expect(await where(abe.vault, b64(bree.identity.edPub)), isEmpty);
+      expect(g.memberRids, {orla.myRid});
+      expect(g.trimmed, isTrue, reason: 'never sent as a list again');
+    },
+  );
 
-  test('10. being removed from the group lets go of a contact I deleted, '
+  test(
+      '10. being removed from the group lets go of a contact I deleted, '
       'and does not introduce them again', () async {
     final (abe, bree, orla, gid, _) = await inGroup('10');
     await abe.deleteContact(bree.myRid);
-    expect(await where(abe.vault, b64(bree.identity.edPub)),
-        {'kv[s:groups](sealed)'});
+    expect(await where(abe.vault, b64(bree.identity.edPub)), {
+      'kv[s:groups](sealed)',
+    });
     await orla.removeGroupMember(gid, abe.myRid);
     await settleAll([orla, abe]);
     final g = abe.groups[gid]!;
     expect(g.left, isTrue);
-    expect(abe.contacts.containsKey(bree.myRid), isFalse,
-        reason: 'the list that removed him names her, and it adds nobody '
-            'he deleted back as a contact');
-    expect(await where(abe.vault, bree.myRid), groupThread,
-        reason: 'her routing id: only in what the thread holds of her');
+    expect(
+      abe.contacts.containsKey(bree.myRid),
+      isFalse,
+      reason: 'the list that removed him names her, and it adds nobody '
+          'he deleted back as a contact',
+    );
+    expect(
+      await where(abe.vault, bree.myRid),
+      groupThread,
+      reason: 'her routing id: only in what the thread holds of her',
+    );
     expect(await where(abe.vault, b64(bree.identity.edPub)), isEmpty);
     expect(g.memberRids, {orla.myRid});
     expect(g.trimmed, isTrue);
   });
 
-  test('11. an admin who has left is still named until I leave too',
-      () async {
+  test('11. an admin who has left is still named until I leave too', () async {
     final (abe, bree, orla, gid, _) = await inGroup('11');
     final all = [orla, abe, bree];
     await orla.promoteAdmin(gid, bree.myRid);
@@ -693,16 +853,21 @@ void main() {
     await settleAll(all);
     final g = abe.groups[gid]!;
     expect(g.memberRids, isNot(contains(bree.myRid)));
-    expect(g.adminRids, contains(bree.myRid),
-        reason: 'leaving takes no role away; only the owner does');
+    expect(
+      g.adminRids,
+      contains(bree.myRid),
+      reason: 'leaving takes no role away; only the owner does',
+    );
 
     // Out of the group but an admin in its list: the record must go on
     // naming her — every list at this roles version does — so the dialog
     // names the group, and the record keeps her.
     expect(abe.groupsNaming(bree.myRid).map((g) => g.gid), [gid]);
     await abe.deleteContact(bree.myRid);
-    expect(await where(abe.vault, bree.myRid),
-        {'kv[s:groups](sealed)', ...groupThread});
+    expect(await where(abe.vault, bree.myRid), {
+      'kv[s:groups](sealed)',
+      ...groupThread,
+    });
     expect(g.adminRids, contains(bree.myRid));
 
     // Leaving lets go of that too.
@@ -713,28 +878,40 @@ void main() {
     expect(g.trimmed, isTrue);
   });
 
-  test('12. deleting the owner of a group I have left: the plain dialog, '
+  test(
+      '12. deleting the owner of a group I have left: the plain dialog, '
       'and nothing names them', () async {
     final (abe, _, orla, gid) = await orlasGroup('12');
     await abe.leaveGroup(gid);
     final g = abe.groups[gid]!;
     expect(g.left, isTrue);
     expect(g.trimmed, isFalse, reason: 'nobody in it was deleted yet');
-    expect(await where(abe.vault, orla.myRid), contains('kv[s:groups](sealed)'),
-        reason: 'the record of a group I left names its owner');
+    expect(
+      await where(abe.vault, orla.myRid),
+      contains('kv[s:groups](sealed)'),
+      reason: 'the record of a group I left names its owner',
+    );
 
     // No group I am in names her: the dialog is the plain one, which says
     // the contact is wiped and that a group's chat keeps what it holds.
     expect(abe.groupsNaming(orla.myRid), isEmpty);
     await abe.deleteContact(orla.myRid);
 
-    expect(await where(abe.vault, orla.myRid), isEmpty,
-        reason: 'her routing id: nowhere, the record included');
-    expect(await where(abe.vault, b64(orla.identity.edPub)), isEmpty,
-        reason: 'her key: nowhere');
-    expect(await where(abe.vault, orla.displayName),
-        {'messages.enc_body(sealed)'},
-        reason: "her name: only the chat's line that she added me");
+    expect(
+      await where(abe.vault, orla.myRid),
+      isEmpty,
+      reason: 'her routing id: nowhere, the record included',
+    );
+    expect(
+      await where(abe.vault, b64(orla.identity.edPub)),
+      isEmpty,
+      reason: 'her key: nowhere',
+    );
+    expect(
+      await where(abe.vault, orla.displayName),
+      {'messages.enc_body(sealed)'},
+      reason: "her name: only the chat's line that she added me",
+    );
     expect(g.ownerRid, Group.nobody, reason: 'an owner that names nobody');
     expect(g.by, Group.nobody, reason: 'an issuer that names nobody');
     expect(g.adminRids, {Group.nobody});
@@ -742,28 +919,37 @@ void main() {
     expect(g.trimmed, isTrue, reason: 'never sent as a list again');
   });
 
-  test('13. the owner deleted while I am in the group is kept, and leaving '
+  test(
+      '13. the owner deleted while I am in the group is kept, and leaving '
       'lets go of her', () async {
     final (abe, _, orla, gid) = await orlasGroup('13');
-    expect(abe.groupsNaming(orla.myRid).map((g) => g.gid), [gid],
-        reason: 'the dialog names the group');
+    expect(
+      abe.groupsNaming(orla.myRid).map((g) => g.gid),
+      [gid],
+      reason: 'the dialog names the group',
+    );
     await abe.deleteContact(orla.myRid);
-    expect(await where(abe.vault, orla.myRid), {'kv[s:groups](sealed)'},
-        reason: 'the group I am in still names its owner');
+    expect(
+      await where(abe.vault, orla.myRid),
+      {'kv[s:groups](sealed)'},
+      reason: 'the group I am in still names its owner',
+    );
     final g = abe.groups[gid]!;
     expect(g.ownerRid, orla.myRid);
 
     await abe.leaveGroup(gid);
     expect(await where(abe.vault, orla.myRid), isEmpty);
     expect(await where(abe.vault, b64(orla.identity.edPub)), isEmpty);
-    expect(await where(abe.vault, orla.displayName),
-        {'messages.enc_body(sealed)'});
+    expect(await where(abe.vault, orla.displayName), {
+      'messages.enc_body(sealed)',
+    });
     expect(g.ownerRid, Group.nobody);
     expect(g.by, Group.nobody);
     expect(g.trimmed, isTrue);
   });
 
-  test('14. a group I left whose owner I deleted cannot take me back: a '
+  test(
+      '14. a group I left whose owner I deleted cannot take me back: a '
       'list from an admin is refused', () async {
     final (abe, bree, orla, gid) = await orlasGroup('14', breeAdmin: true);
     final all = [abe, bree, orla];
@@ -782,11 +968,15 @@ void main() {
     expect(bree.groups[gid]!.memberRids, contains(abe.myRid));
     await settleAll(all);
     await pollUntil(
-        () async => abe.debugListsJudgedFrom(gid, bree.myRid) > judged,
-        what: "Abe has judged Bree's list adding him back");
+      () async => abe.debugListsJudgedFrom(gid, bree.myRid) > judged,
+      what: "Abe has judged Bree's list adding him back",
+    );
     expect(abe.groups[gid]!.left, isTrue, reason: 'not taken back');
     expect(abe.groups[gid]!.ownerRid, Group.nobody);
-    expect(abe.contacts.containsKey(orla.myRid), isFalse,
-        reason: 'and the owner is not brought back as a contact through it');
+    expect(
+      abe.contacts.containsKey(orla.myRid),
+      isFalse,
+      reason: 'and the owner is not brought back as a contact through it',
+    );
   });
 }

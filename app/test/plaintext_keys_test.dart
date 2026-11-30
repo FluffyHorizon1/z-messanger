@@ -70,13 +70,17 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -104,27 +108,35 @@ void main() {
     return d;
   }
 
-  Future<ChatService> start(Directory dir, String name,
-      {ZIdentity? identity}) async {
+  Future<ChatService> start(
+    Directory dir,
+    String name, {
+    ZIdentity? identity,
+  }) async {
     final vault = await Vault.open(rootOverride: dir);
     final stored = await vault.kvGet('identity');
     final id = identity ??
         (stored == null
             ? await ZIdentity.generate()
             : await ZIdentity.fromJson(
-                (jsonDecode(stored) as Map).cast<String, Object?>()));
+                (jsonDecode(stored) as Map).cast<String, Object?>(),
+              ));
     await vault.kvPut('identity', jsonEncode(id.toJson()));
     final svc = await ChatService.init(
-        vault: vault,
-        identity: id,
-        displayName: name,
-        transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'));
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'),
+    );
     live.add(svc);
     return svc;
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 25), String what = ''}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 25),
+    String what = '',
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -137,62 +149,84 @@ void main() {
   /// Every key currently stored in the clear.
   Future<List<String>> plainKeysIn(Vault v) async => [
         for (final r in await v.db.query('kv', columns: ['k']))
-          if ((r['k'] as String).startsWith('p:')) (r['k'] as String).substring(2)
+          if ((r['k'] as String).startsWith('p:'))
+            (r['k'] as String).substring(2),
       ];
 
-  String rawDb(Directory dir) => utf8
-      .decode(File('${dir.path}/z.db').readAsBytesSync(), allowMalformed: true);
+  String rawDb(Directory dir) => utf8.decode(
+        File('${dir.path}/z.db').readAsBytesSync(),
+        allowMalformed: true,
+      );
 
-  test('1. an app that has done everything leaves no undeclared plaintext',
-      () async {
-    final aliceDir = await tempDir('a');
-    final alice = await start(aliceDir, 'Alice');
-    final bob = await start(await tempDir('b'), 'Bob');
-    await waitUntil(() => alice.transport.isConnected && bob.transport.isConnected,
-        what: 'connected');
-    await alice.addContactFromCode(await bob.myContactCode());
-    await bob.addContactFromCode(await alice.myContactCode());
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+  test(
+    '1. an app that has done everything leaves no undeclared plaintext',
+    () async {
+      final aliceDir = await tempDir('a');
+      final alice = await start(aliceDir, 'Alice');
+      final bob = await start(await tempDir('b'), 'Bob');
+      await waitUntil(
+        () => alice.transport.isConnected && bob.transport.isConnected,
+        what: 'connected',
+      );
+      await alice.addContactFromCode(await bob.myContactCode());
+      await bob.addContactFromCode(await alice.myContactCode());
+      await Future<void>.delayed(const Duration(milliseconds: 600));
 
-    // Exercise the paths that write to the vault: a message, a reply, a
-    // reaction, an attachment, a group, a relay change, the device id.
-    await alice.sendText(bob.myRid, 'the first one');
-    await waitUntil(() => (bob.messagesByChat[alice.myRid] ?? []).isNotEmpty,
-        what: 'bob has it');
-    final mid = bob.messagesByChat[alice.myRid]!.first.mid;
-    await bob.sendText(alice.myRid, 'and a reply', replyTo: mid);
-    await bob.toggleReaction(alice.myRid, mid, '👍');
-    await alice.sendFile(bob.myRid, 'notes.csv',
-        Uint8List.fromList(List<int>.filled(2048, 3)), 'text/csv');
-    final gid = await alice.createGroup('Field team', [bob.myRid]);
-    await alice.sendGroupText(gid, 'meeting moved');
-    await alice.setDevMode(true);
-    await alice.deviceId();
-    await waitUntil(
-        () => (alice.messagesByChat[gid] ?? []).isNotEmpty, what: 'group row');
-    await Future<void>.delayed(const Duration(seconds: 2));
+      // Exercise the paths that write to the vault: a message, a reply, a
+      // reaction, an attachment, a group, a relay change, the device id.
+      await alice.sendText(bob.myRid, 'the first one');
+      await waitUntil(
+        () => (bob.messagesByChat[alice.myRid] ?? []).isNotEmpty,
+        what: 'bob has it',
+      );
+      final mid = bob.messagesByChat[alice.myRid]!.first.mid;
+      await bob.sendText(alice.myRid, 'and a reply', replyTo: mid);
+      await bob.toggleReaction(alice.myRid, mid, '👍');
+      await alice.sendFile(
+        bob.myRid,
+        'notes.csv',
+        Uint8List.fromList(List<int>.filled(2048, 3)),
+        'text/csv',
+      );
+      final gid = await alice.createGroup('Field team', [bob.myRid]);
+      await alice.sendGroupText(gid, 'meeting moved');
+      await alice.setDevMode(true);
+      await alice.deviceId();
+      await waitUntil(
+        () => (alice.messagesByChat[gid] ?? []).isNotEmpty,
+        what: 'group row',
+      );
+      await Future<void>.delayed(const Duration(seconds: 2));
 
-    for (final v in [alice.vault, bob.vault]) {
-      final plain = await plainKeysIn(v);
-      final undeclared = plain.where((k) => !Vault.mayBePlain(k)).toList();
-      expect(undeclared, isEmpty,
-          reason: 'stored in the clear and on no list: $undeclared');
-      expect(plain, isNotEmpty, reason: 'and the class is in use at all');
-    }
-  });
+      for (final v in [alice.vault, bob.vault]) {
+        final plain = await plainKeysIn(v);
+        final undeclared = plain.where((k) => !Vault.mayBePlain(k)).toList();
+        expect(
+          undeclared,
+          isEmpty,
+          reason: 'stored in the clear and on no list: $undeclared',
+        );
+        expect(plain, isNotEmpty, reason: 'and the class is in use at all');
+      }
+    },
+  );
 
   test('2. the ratchet state is sealed, field by field', () async {
     final aliceDir = await tempDir('r');
     final alice = await start(aliceDir, 'Alice');
     final bob = await start(await tempDir('rb'), 'Bob');
-    await waitUntil(() => alice.transport.isConnected && bob.transport.isConnected,
-        what: 'connected');
+    await waitUntil(
+      () => alice.transport.isConnected && bob.transport.isConnected,
+      what: 'connected',
+    );
     await alice.addContactFromCode(await bob.myContactCode());
     await bob.addContactFromCode(await alice.myContactCode());
     await Future<void>.delayed(const Duration(milliseconds: 600));
     await alice.sendText(bob.myRid, 'establishes a ratchet');
-    await waitUntil(() => (bob.messagesByChat[alice.myRid] ?? []).isNotEmpty,
-        what: 'a session exists');
+    await waitUntil(
+      () => (bob.messagesByChat[alice.myRid] ?? []).isNotEmpty,
+      what: 'a session exists',
+    );
     await Future<void>.delayed(const Duration(seconds: 1));
 
     for (final k in ['sync_session']) {
@@ -204,8 +238,11 @@ void main() {
     // file, a ratchet is in the file.
     final db = rawDb(aliceDir);
     for (final field in ['"rk"', '"dhsSeed"', '"cks"', '"ckr"', '"skipped"']) {
-      expect(db, isNot(contains(field)),
-          reason: 'a ratchet field is in the database in the clear: $field');
+      expect(
+        db,
+        isNot(contains(field)),
+        reason: 'a ratchet field is in the database in the clear: $field',
+      );
     }
   });
 
@@ -218,22 +255,39 @@ void main() {
     const ratchet =
         '{"convs":{"dev1":{"rk":"UkVEQUNURUQ=","dhsSeed":"U0VFRA==","cks":null}}}';
     for (final k in ['p:sync_session', 'p:cextra_somerid', 'p:dev_mode']) {
-      await v.db.insert('kv', {'k': k, 'v': k.startsWith('p:dev') ? '1' : ratchet});
+      await v.db.insert('kv', {
+        'k': k,
+        'v': k.startsWith('p:dev') ? '1' : ratchet,
+      });
     }
     expect(rawDb(dir), contains('dhsSeed'), reason: 'it really was in there');
     await v.db.close();
 
     final again = await Vault.open(rootOverride: dir);
-    expect(await again.kvGet('sync_session'), ratchet,
-        reason: 'the value is still readable');
+    expect(
+      await again.kvGet('sync_session'),
+      ratchet,
+      reason: 'the value is still readable',
+    );
     expect(await again.kvGet('cextra_somerid'), ratchet);
-    expect(await again.kvGet('dev_mode'), '1', reason: 'a declared one is left');
+    expect(
+      await again.kvGet('dev_mode'),
+      '1',
+      reason: 'a declared one is left',
+    );
     final plain = await plainKeysIn(again);
-    expect(plain, ['dev_mode'],
+    expect(
+        plain,
+        [
+          'dev_mode',
+        ],
         reason: 'and only the declared one is still in the clear: $plain');
-    expect(rawDb(dir), isNot(contains('dhsSeed')),
-        reason: 'the cleartext went with the rewrite rather than sitting '
-            'beside the sealed copy');
+    expect(
+      rawDb(dir),
+      isNot(contains('dhsSeed')),
+      reason: 'the cleartext went with the rewrite rather than sitting '
+          'beside the sealed copy',
+    );
     await again.db.close();
   });
 
@@ -248,8 +302,11 @@ void main() {
       'something_new',
       'cdev_', // a prefix with nothing after it is not a member of the family
     ]) {
-      await expectLater(v.kvPut(k, 'x', sensitive: false), throwsArgumentError,
-          reason: k);
+      await expectLater(
+        v.kvPut(k, 'x', sensitive: false),
+        throwsArgumentError,
+        reason: k,
+      );
     }
     // And the declared ones still work, exactly and by family.
     await v.kvPut('server_url', 'wss://example', sensitive: false);
@@ -268,10 +325,14 @@ void main() {
     final constDecl = RegExp(r"static const ([A-Za-z_]\w*) = '([^']*)';");
     var sites = 0;
     final bad = <String>[];
-    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+    for (final f in Directory(
+      'lib',
+    ).listSync(recursive: true).whereType<File>()) {
       if (!f.path.endsWith('.dart')) continue;
       final src = f.readAsStringSync();
-      final consts = {for (final m in constDecl.allMatches(src)) m.group(1)!: m.group(2)!};
+      final consts = {
+        for (final m in constDecl.allMatches(src)) m.group(1)!: m.group(2)!,
+      };
       for (final m in call.allMatches(src)) {
         // The rest of the call, to see whether it opts out.
         final tail = src.substring(m.end, (m.end + 400).clamp(0, src.length));
@@ -291,11 +352,17 @@ void main() {
         if (key == null) {
           bad.add('${f.path}: cannot judge `$expr`');
         } else if (!Vault.mayBePlain(key)) {
-          bad.add('${f.path}: `$expr` opts out of sealing for `$key`, which Vault.plainKeys does not allow — kvPut throws there');
+          bad.add(
+            '${f.path}: `$expr` opts out of sealing for `$key`, which Vault.plainKeys does not allow — kvPut throws there',
+          );
         }
       }
     }
-    expect(sites, greaterThan(30), reason: 'the scan found the opt-outs ($sites)');
+    expect(
+      sites,
+      greaterThan(30),
+      reason: 'the scan found the opt-outs ($sites)',
+    );
     expect(bad, isEmpty, reason: bad.join('\n'));
   });
 }

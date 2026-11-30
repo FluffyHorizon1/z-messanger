@@ -47,15 +47,26 @@ void main() {
   }
 
   Future<int> carry(ChatService from, ChatService to) async {
-    final rows = await from.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [to.myRid], orderBy: 'seq');
-    await from.vault.db.delete('outbox', where: 'rid = ?', whereArgs: [to.myRid]);
+    final rows = await from.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+      orderBy: 'seq',
+    );
+    await from.vault.db.delete(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+    );
     for (final r in rows) {
-      await to.debugInbound(RelayInbound(
+      await to.debugInbound(
+        RelayInbound(
           id: r['id'] as String,
           from: '',
           payload: r['payload'] as String,
-          serverTs: DateTime.now().millisecondsSinceEpoch));
+          serverTs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
     }
     return rows.length;
   }
@@ -66,38 +77,54 @@ void main() {
     }
   }
 
-  test('a retried send keeps its timer, its reply quote and its forwarded flag',
-      () async {
-    final a = await makeClient('a');
-    final b = await makeClient('b');
-    await a.addContactFromCode(await b.myContactCode());
-    await b.addContactFromCode(await a.myContactCode());
-    await settle(a, b);
-    // Something to quote: b sends a, a holds its mid.
-    await b.sendText(a.myRid, 'the original');
-    await settle(a, b);
-    final quoted = a.messagesByChat[b.myRid]!.last.mid;
+  test(
+    'a retried send keeps its timer, its reply quote and its forwarded flag',
+    () async {
+      final a = await makeClient('a');
+      final b = await makeClient('b');
+      await a.addContactFromCode(await b.myContactCode());
+      await b.addContactFromCode(await a.myContactCode());
+      await settle(a, b);
+      // Something to quote: b sends a, a holds its mid.
+      await b.sendText(a.myRid, 'the original');
+      await settle(a, b);
+      final quoted = a.messagesByChat[b.myRid]!.last.mid;
 
-    // A disappearing reply-forward from a to b, that then "permanently fails":
-    // its outbox entry is dropped and its row marked -1, as the flush would.
-    await a.setDisappearingTimer(b.myRid, 60);
-    await settle(a, b);
-    await a.sendText(b.myRid, 'my reply', replyTo: quoted, forwarded: true);
-    final mid = a.messagesByChat[b.myRid]!.last.mid;
-    await a.vault.db.delete('outbox', where: 'rid = ?', whereArgs: [b.myRid]);
-    await a.vault.db.update('messages', {'status': -1},
-        where: 'rid = ? AND mid = ?', whereArgs: [b.myRid, mid]);
+      // A disappearing reply-forward from a to b, that then "permanently fails":
+      // its outbox entry is dropped and its row marked -1, as the flush would.
+      await a.setDisappearingTimer(b.myRid, 60);
+      await settle(a, b);
+      await a.sendText(b.myRid, 'my reply', replyTo: quoted, forwarded: true);
+      final mid = a.messagesByChat[b.myRid]!.last.mid;
+      await a.vault.db.delete('outbox', where: 'rid = ?', whereArgs: [b.myRid]);
+      await a.vault.db.update(
+        'messages',
+        {'status': -1},
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [b.myRid, mid],
+      );
 
-    // b has not seen it. Retry, then deliver.
-    expect(b.messagesByChat[a.myRid]?.any((m) => m.mid == mid) ?? false, isFalse);
-    expect(await a.retryFailedSend(b.myRid, mid), isTrue);
-    await settle(a, b);
+      // b has not seen it. Retry, then deliver.
+      expect(
+        b.messagesByChat[a.myRid]?.any((m) => m.mid == mid) ?? false,
+        isFalse,
+      );
+      expect(await a.retryFailedSend(b.myRid, mid), isTrue);
+      await settle(a, b);
 
-    final got = b.messagesByChat[a.myRid]!.firstWhere((m) => m.mid == mid);
-    expect(got.body, 'my reply');
-    expect(got.expireAtMs, greaterThan(0),
-        reason: 'the disappearing timer survived the retry');
-    expect(got.replyTo, quoted, reason: 'the reply quote survived the retry');
-    expect(got.forwarded, isTrue, reason: 'the forwarded flag survived the retry');
-  });
+      final got = b.messagesByChat[a.myRid]!.firstWhere((m) => m.mid == mid);
+      expect(got.body, 'my reply');
+      expect(
+        got.expireAtMs,
+        greaterThan(0),
+        reason: 'the disappearing timer survived the retry',
+      );
+      expect(got.replyTo, quoted, reason: 'the reply quote survived the retry');
+      expect(
+        got.forwarded,
+        isTrue,
+        reason: 'the forwarded flag survived the retry',
+      );
+    },
+  );
 }

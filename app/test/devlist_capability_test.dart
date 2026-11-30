@@ -112,8 +112,9 @@ Future<int> _freePort() async {
 Future<void> _healthy(int port) async {
   for (var i = 0; i < 100; i++) {
     try {
-      final res = await (await HttpClient()
-              .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+      final res = await (await HttpClient().getUrl(
+        Uri.parse('http://127.0.0.1:$port/health'),
+      ))
           .close();
       await res.drain<void>();
       if (res.statusCode == 200) return;
@@ -144,8 +145,10 @@ bool _isV2OnlyDevlist(Uint8List plaintext) {
 // ticks receipts turn. This suite is about the gate, not about when a tick
 // turns, so its devices answer within 300 ms, as every device did before
 // phase 41.
-const promptReceipts =
-    ReceiptTiming(floor: Duration.zero, ceiling: Duration(milliseconds: 300));
+const promptReceipts = ReceiptTiming(
+  floor: Duration.zero,
+  ceiling: Duration(milliseconds: 300),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -157,8 +160,9 @@ void main() {
   late int relayPort;
   late int logPort;
   late Uint8List logPub;
-  final logSeed =
-      Uint8List.fromList(List<int>.generate(32, (i) => (i * 29 + 3) & 0xff));
+  final logSeed = Uint8List.fromList(
+    List<int>.generate(32, (i) => (i * 29 + 3) & 0xff),
+  );
   final dirs = <String, Directory>{};
   final live = <ChatService>[];
 
@@ -178,26 +182,32 @@ void main() {
   setUpAll(() async {
     HttpOverrides.global = null;
     relayPort = await _freePort();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}server',
-        environment: {'PORT': '$relayPort', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}server',
+      environment: {'PORT': '$relayPort', 'LOG_LEVEL': 'silent'},
+    );
     await _healthy(relayPort);
     logPort = await _freePort();
-    log = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}kt',
-        environment: {
-          'KT_SEED': [
-            for (final b in logSeed) b.toRadixString(16).padLeft(2, '0')
-          ].join(),
-          'KT_EPHEMERAL': '1',
-          'KT_PORT': '$logPort',
-          // One log serves the whole file, so its publish gates are raised
-          // out of the way (kt/test/publish_limits.test.js covers them).
-          'PUBLISH_PER_MIN': '1000000',
-          'PUBLISH_PER_MIN_TOTAL': '1000000',
-          'PUBLISH_PER_ACCT_PER_DAY': '1000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
-        });
+    log = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}kt',
+      environment: {
+        'KT_SEED': [
+          for (final b in logSeed) b.toRadixString(16).padLeft(2, '0'),
+        ].join(),
+        'KT_EPHEMERAL': '1',
+        'KT_PORT': '$logPort',
+        // One log serves the whole file, so its publish gates are raised
+        // out of the way (kt/test/publish_limits.test.js covers them).
+        'PUBLISH_PER_MIN': '1000000',
+        'PUBLISH_PER_MIN_TOTAL': '1000000',
+        'PUBLISH_PER_ACCT_PER_DAY': '1000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
+      },
+    );
     log.stdout.drain<void>();
     log.stderr.drain<void>();
     await _healthy(logPort);
@@ -217,9 +227,11 @@ void main() {
     }
   });
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {required String what,
-      Duration timeout = const Duration(seconds: 30)}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    required String what,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -234,13 +246,16 @@ void main() {
   /// [switchOn] is the build's kill switch for the move; [preAdr0029] runs
   /// it as a build from before the capability existed; [log] is off for a
   /// client with no transparency log; [grace] is its device-list grace.
-  Future<ChatService> start(String name,
-      {bool switchOn = true,
-      bool preAdr0029 = false,
-      bool log = true,
-      Duration grace = const Duration(milliseconds: 700)}) async {
-    final dir =
-        dirs[name] ??= await Directory.systemTemp.createTemp('z_dlcap_$name');
+  Future<ChatService> start(
+    String name, {
+    bool switchOn = true,
+    bool preAdr0029 = false,
+    bool log = true,
+    Duration grace = const Duration(milliseconds: 700),
+  }) async {
+    final dir = dirs[name] ??= await Directory.systemTemp.createTemp(
+      'z_dlcap_$name',
+    );
     final vault = await Vault.open(rootOverride: dir);
     final stored = await vault.kvGet('identity');
     final ZIdentity id;
@@ -249,52 +264,60 @@ void main() {
       await vault.kvPut('identity', jsonEncode(id.toJson()));
     } else {
       id = await ZIdentity.fromJson(
-          (jsonDecode(stored) as Map).cast<String, Object?>());
+        (jsonDecode(stored) as Map).cast<String, Object?>(),
+      );
     }
     final ready = Completer<ChatService>();
     ChatService? made;
-    runZonedGuarded(() async {
-      try {
-        final svc = await ChatService.init(
-          vault: vault,
-          identity: id,
-          displayName: name,
-          transport:
-              Transport(identity: id, serverUrl: 'ws://127.0.0.1:$relayPort'),
-          ktConfig: log
-              ? KtConfig(
-                  logUrl: 'http://127.0.0.1:$logPort', logPubB64: b64(logPub))
-              : KtConfig.off,
-          signDevlistV2Only: switchOn,
-          receiptTiming: promptReceipts,
-          debugPreAdr0029: preAdr0029,
-        );
-        made = svc;
-        // A contact checks the log only when this test says so.
-        svc.kt.scheduled = false;
-        // Hours in production; not what is under test here.
-        svc.pqListDelay = const Duration(milliseconds: 150);
-        svc.pqSendDebounce = const Duration(milliseconds: 50);
-        // Eight seconds in production. Short here; zero for a client whose
-        // alarms a test asserts are never raised, so that one that would be
-        // raised is raised the moment its message is read — not after a
-        // grace the test would have to wait out.
-        svc.devlistGrace = grace;
-        live.add(svc);
-        ready.complete(svc);
-      } catch (e, st) {
-        ready.completeError(e, st);
-      }
-    }, (e, st) {
-      final svc = made;
-      if (svc != null &&
-          stopped.contains(svc) &&
-          e is DatabaseException &&
-          e.isDatabaseClosedError()) {
-        return;
-      }
-      strays.add('$name: $e\n$st');
-    });
+    runZonedGuarded(
+      () async {
+        try {
+          final svc = await ChatService.init(
+            vault: vault,
+            identity: id,
+            displayName: name,
+            transport: Transport(
+              identity: id,
+              serverUrl: 'ws://127.0.0.1:$relayPort',
+            ),
+            ktConfig: log
+                ? KtConfig(
+                    logUrl: 'http://127.0.0.1:$logPort',
+                    logPubB64: b64(logPub),
+                  )
+                : KtConfig.off,
+            signDevlistV2Only: switchOn,
+            receiptTiming: promptReceipts,
+            debugPreAdr0029: preAdr0029,
+          );
+          made = svc;
+          // A contact checks the log only when this test says so.
+          svc.kt.scheduled = false;
+          // Hours in production; not what is under test here.
+          svc.pqListDelay = const Duration(milliseconds: 150);
+          svc.pqSendDebounce = const Duration(milliseconds: 50);
+          // Eight seconds in production. Short here; zero for a client whose
+          // alarms a test asserts are never raised, so that one that would be
+          // raised is raised the moment its message is read — not after a
+          // grace the test would have to wait out.
+          svc.devlistGrace = grace;
+          live.add(svc);
+          ready.complete(svc);
+        } catch (e, st) {
+          ready.completeError(e, st);
+        }
+      },
+      (e, st) {
+        final svc = made;
+        if (svc != null &&
+            stopped.contains(svc) &&
+            e is DatabaseException &&
+            e.isDatabaseClosedError()) {
+          return;
+        }
+        strays.add('$name: $e\n$st');
+      },
+    );
     return ready.future;
   }
 
@@ -314,19 +337,26 @@ void main() {
   /// and named [name] so [start] can bring it back. [preAdr0029], [log] and
   /// [grace] are [start]'s; [parsesV2Only] false makes it a build from before
   /// 3.9.9, which drops every v2-only list that reaches it, from the start.
-  Future<ChatService> startLinked(String name, ChatService host,
-      {bool preAdr0029 = false,
-      bool log = true,
-      Duration grace = const Duration(milliseconds: 700),
-      bool parsesV2Only = true}) async {
-    final dir =
-        dirs[name] ??= await Directory.systemTemp.createTemp('z_dlcap_$name');
+  Future<ChatService> startLinked(
+    String name,
+    ChatService host, {
+    bool preAdr0029 = false,
+    bool log = true,
+    Duration grace = const Duration(milliseconds: 700),
+    bool parsesV2Only = true,
+  }) async {
+    final dir = dirs[name] ??= await Directory.systemTemp.createTemp(
+      'z_dlcap_$name',
+    );
     final vault = await Vault.open(rootOverride: dir);
     final id = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(id.toJson()));
     final account = await host.accountIdentity();
     final cert = await account.signDeviceCert(
-        deviceEdPub: id.edPub, deviceXPub: id.xPub, deviceId: name);
+      deviceEdPub: id.edPub,
+      deviceXPub: id.xPub,
+      deviceId: name,
+    );
     final enrolled = await AccountIdentity.fromEnrollment(
       accountEdPub: account.accountEdPub,
       deviceEdSeed: id.edSeed,
@@ -335,22 +365,33 @@ void main() {
       deviceCert: cert,
     );
     await vault.kvPut('account', jsonEncode(enrolled.toJson()));
-    await vault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([account.deviceCert.toJson()]),
+      sensitive: false,
+    );
     await vault.db.close();
-    final svc =
-        await start(name, preAdr0029: preAdr0029, log: log, grace: grace);
+    final svc = await start(
+      name,
+      preAdr0029: preAdr0029,
+      log: log,
+      grace: grace,
+    );
     if (!parsesV2Only) {
       svc.debugOnDecrypted =
           (path, from, dec) => _isV2OnlyDevlist(dec.plaintext);
     }
-    await waitUntil(() => up(host) && up(svc),
-        what: '$name and its host each up on both links');
+    await waitUntil(
+      () => up(host) && up(svc),
+      what: '$name and its host each up on both links',
+    );
     // As the app's pairing links one (`hostDeviceLink`): the version waits for
     // the device's proof of possession before it goes to the log (ADR 0022).
     await host.addMyDevice(cert, awaitProof: true);
-    await waitUntil(() async => await svc.ownDeviceListVersion() >= 2,
-        what: '$name holds its account\'s list');
+    await waitUntil(
+      () async => await svc.ownDeviceListVersion() >= 2,
+      what: '$name holds its account\'s list',
+    );
     return svc;
   }
 
@@ -373,10 +414,11 @@ void main() {
     await a.sendText(b.myRid, 'hello ${b.displayName}');
     await b.sendText(a.myRid, 'hello ${a.displayName}');
     await waitUntil(
-        () =>
-            received(a, b.myRid, 'hello ${a.displayName}') &&
-            received(b, a.myRid, 'hello ${b.displayName}'),
-        what: '${a.displayName} and ${b.displayName} have spoken');
+      () =>
+          received(a, b.myRid, 'hello ${a.displayName}') &&
+          received(b, a.myRid, 'hello ${b.displayName}'),
+      what: '${a.displayName} and ${b.displayName} have spoken',
+    );
   }
 
   /// The traffic among [group] has run its course: every text confirmed
@@ -385,44 +427,48 @@ void main() {
   Future<void> quiet(List<ChatService> group) async {
     var why = '';
     try {
-      await waitUntil(() async {
-        for (final s in group) {
-          // A linked device's copy of a message its phone sent is marked
-          // delivered only by a receipt that reached it, and the receipt for
-          // a message sent before the contact knew the laptop never does: the
-          // phone's copy is the one that says.
-          if (!await s.holdsAccountRoot()) continue;
-          for (final o in group) {
-            if (identical(s, o) || s.contacts[o.myRid] == null) continue;
-            final open = (s.messagesByChat[o.myRid] ?? const <ChatMessage>[])
-                .where((m) =>
-                    m.outgoing &&
-                    m.kind == 'text' &&
-                    m.status < MsgStatus.delivered)
-                .toList();
-            if (open.isNotEmpty) {
-              why = '${s.displayName} → ${o.displayName}: '
-                  '"${open.first.body}" at status ${open.first.status}';
+      await waitUntil(
+        () async {
+          for (final s in group) {
+            // A linked device's copy of a message its phone sent is marked
+            // delivered only by a receipt that reached it, and the receipt for
+            // a message sent before the contact knew the laptop never does: the
+            // phone's copy is the one that says.
+            if (!await s.holdsAccountRoot()) continue;
+            for (final o in group) {
+              if (identical(s, o) || s.contacts[o.myRid] == null) continue;
+              final open = (s.messagesByChat[o.myRid] ?? const <ChatMessage>[])
+                  .where(
+                    (m) =>
+                        m.outgoing &&
+                        m.kind == 'text' &&
+                        m.status < MsgStatus.delivered,
+                  )
+                  .toList();
+              if (open.isNotEmpty) {
+                why = '${s.displayName} → ${o.displayName}: '
+                    '"${open.first.body}" at status ${open.first.status}';
+                return false;
+              }
+            }
+          }
+          for (final s in group) {
+            if (s.pqSendPending) {
+              why = '${s.displayName}: a post-quantum send is pending';
+              return false;
+            }
+            final rows = await s.vault.db.query('outbox', limit: 3);
+            if (rows.isNotEmpty) {
+              why = '${s.displayName}: outbox holds ${rows.length}+ rows, to '
+                  '${rows.map((r) => (r['rid'] as String).substring(0, 6)).join(', ')}';
               return false;
             }
           }
-        }
-        for (final s in group) {
-          if (s.pqSendPending) {
-            why = '${s.displayName}: a post-quantum send is pending';
-            return false;
-          }
-          final rows = await s.vault.db.query('outbox', limit: 3);
-          if (rows.isNotEmpty) {
-            why = '${s.displayName}: outbox holds ${rows.length}+ rows, to '
-                '${rows.map((r) => (r['rid'] as String).substring(0, 6)).join(', ')}';
-            return false;
-          }
-        }
-        return true;
-      },
-          what: 'the traffic among '
-              '${group.map((s) => s.displayName).join(', ')} has settled');
+          return true;
+        },
+        what: 'the traffic among '
+            '${group.map((s) => s.displayName).join(', ')} has settled',
+      );
     } on TimeoutException catch (e) {
       throw TimeoutException('${e.message} — still: $why');
     }
@@ -433,7 +479,8 @@ void main() {
     return j == null
         ? null
         : SignedDeviceList.fromJson(
-            (jsonDecode(j) as Map).cast<String, Object?>());
+            (jsonDecode(j) as Map).cast<String, Object?>(),
+          );
   }
 
   Future<SignedDeviceList?> own(ChatService svc) =>
@@ -446,16 +493,19 @@ void main() {
       (await own(svc))?.isV2Only ?? false;
 
   Future<void> holdsVersion(ChatService svc, String rid, int v) => waitUntil(
-      () async => await svc.heldContactListVersion(rid) >= v,
-      what: '${svc.displayName} holds v$v of the list');
+        () async => await svc.heldContactListVersion(rid) >= v,
+        what: '${svc.displayName} holds v$v of the list',
+      );
 
   /// What the log serves as [svc]'s account's latest entry: (version, fp).
   Future<(int, String)?> logLatest(ChatService svc) async {
     final label = await ktLabel((await svc.accountIdentity()).accountEdPub);
-    final hex = [for (final b in label) b.toRadixString(16).padLeft(2, '0')]
-        .join();
+    final hex = [
+      for (final b in label) b.toRadixString(16).padLeft(2, '0'),
+    ].join();
     final res = await (await HttpClient().getUrl(
-            Uri.parse('http://127.0.0.1:$logPort/kt/v1/lookup/$hex')))
+      Uri.parse('http://127.0.0.1:$logPort/kt/v1/lookup/$hex'),
+    ))
         .close();
     final j = (jsonDecode(await res.transform(utf8.decoder).join()) as Map)
         .cast<String, Object?>();
@@ -464,40 +514,60 @@ void main() {
     return ((e['v'] as num).toInt(), e['fp'] as String);
   }
 
-  Future<void> logHas(ChatService svc, int v, String fp) => waitUntil(
-      () async {
+  Future<void> logHas(ChatService svc, int v, String fp) => waitUntil(() async {
         final l = await logLatest(svc);
         return l != null && l.$1 == v && l.$2 == fp;
-      },
-      what: 'the log holds ${svc.displayName} v$v with that fingerprint');
+      }, what: 'the log holds ${svc.displayName} v$v with that fingerprint');
 
   /// One explicit check of the log by [svc]; a conflict is never right here.
   Future<KtContactStatus?> checkLog(ChatService svc, String rid) async {
     await svc.kt.check();
     final s = svc.kt.statusOf(rid);
-    expect(s?.state, isNot(KtContactState.conflict),
-        reason: 'nothing in this file gives the log grounds for a conflict');
+    expect(
+      s?.state,
+      isNot(KtContactState.conflict),
+      reason: 'nothing in this file gives the log grounds for a conflict',
+    );
     return s;
   }
 
   /// No alert of any kind on [svc]: about a contact's list, about its own
   /// account from the gossip, or from the log.
   void noAlerts(ChatService svc) {
-    expect(svc.contactDevlistAlerts, isEmpty,
-        reason: '${svc.displayName}: no contact device-list alert');
-    expect(svc.ownAccountAlert, isNull,
-        reason: '${svc.displayName}: no own-account alert');
-    expect(svc.removedDeviceAlert, isNull,
-        reason: '${svc.displayName}: no removed-device alert');
-    expect(svc.kt.ownAlert, isNull,
-        reason: '${svc.displayName}: no alert from its own log check');
+    expect(
+      svc.contactDevlistAlerts,
+      isEmpty,
+      reason: '${svc.displayName}: no contact device-list alert',
+    );
+    expect(
+      svc.ownAccountAlert,
+      isNull,
+      reason: '${svc.displayName}: no own-account alert',
+    );
+    expect(
+      svc.removedDeviceAlert,
+      isNull,
+      reason: '${svc.displayName}: no removed-device alert',
+    );
+    expect(
+      svc.kt.ownAlert,
+      isNull,
+      reason: '${svc.displayName}: no alert from its own log check',
+    );
   }
 
   /// [svc]'s record of what [rid]'s device [deviceRid] said it reads.
-  Future<void> says(ChatService svc, String rid, String deviceRid, int level,
-          String who) =>
-      waitUntil(() => svc.debugReaderLevel(rid, deviceRid) == level,
-          what: '${svc.displayName} has recorded $who at $level');
+  Future<void> says(
+    ChatService svc,
+    String rid,
+    String deviceRid,
+    int level,
+    String who,
+  ) =>
+      waitUntil(
+        () => svc.debugReaderLevel(rid, deviceRid) == level,
+        what: '${svc.displayName} has recorded $who at $level',
+      );
 
   test(
       '1. every device says what it reads, and each receiver records it per '
@@ -519,30 +589,42 @@ void main() {
     // to her from the laptop itself — then a message of its own, on the
     // session her message opened.
     await holdsVersion(alice, ben.myRid, 2);
-    await waitUntil(() => benLaptop.contacts.containsKey(alice.myRid),
-        what: 'Ben\'s laptop holds Alice, mirrored from Ben\'s phone');
+    await waitUntil(
+      () => benLaptop.contacts.containsKey(alice.myRid),
+      what: 'Ben\'s laptop holds Alice, mirrored from Ben\'s phone',
+    );
     await alice.sendText(ben.myRid, 'to both of Ben\'s devices');
     await waitUntil(
-        () => received(benLaptop, alice.myRid, 'to both of Ben\'s devices'),
-        what: 'Ben\'s laptop has Alice\'s message');
+      () => received(benLaptop, alice.myRid, 'to both of Ben\'s devices'),
+      what: 'Ben\'s laptop has Alice\'s message',
+    );
     await benLaptop.sendText(alice.myRid, 'from Ben\'s laptop');
-    await waitUntil(() => received(alice, ben.myRid, 'from Ben\'s laptop'),
-        what: 'Alice has the laptop\'s message, in Ben\'s chat');
+    await waitUntil(
+      () => received(alice, ben.myRid, 'from Ben\'s laptop'),
+      what: 'Alice has the laptop\'s message, in Ben\'s chat',
+    );
 
     // Each of a contact's devices under its own routing id.
     await says(alice, ben.myRid, ben.myRid, devlistReaderLevel, 'Ben\'s phone');
-    await says(alice, ben.myRid, benLaptop.myRid, devlistReaderLevel,
-        'Ben\'s laptop');
+    await says(
+      alice,
+      ben.myRid,
+      benLaptop.myRid,
+      devlistReaderLevel,
+      'Ben\'s laptop',
+    );
     // A build from before ADR 0029 decorates what it sends (7.7a's `dl`) and
     // says nothing about what it reads: 0.
     await says(alice, dan.myRid, dan.myRid, 0, 'Dan');
     // The account's own devices, from the self-sync channel, both ways.
     await waitUntil(
-        () => alice.debugOwnReaderLevel(laptop.myRid) == devlistReaderLevel,
-        what: 'Alice has recorded her laptop');
+      () => alice.debugOwnReaderLevel(laptop.myRid) == devlistReaderLevel,
+      what: 'Alice has recorded her laptop',
+    );
     await waitUntil(
-        () => laptop.debugOwnReaderLevel(alice.myRid) == devlistReaderLevel,
-        what: 'the laptop has recorded its root');
+      () => laptop.debugOwnReaderLevel(alice.myRid) == devlistReaderLevel,
+      what: 'the laptop has recorded its root',
+    );
 
     // What Alice's gate sees: Ben's two devices and Dan's one; one behind.
     final g = alice.devlistGate;
@@ -553,16 +635,21 @@ void main() {
     expect(g.ownDevices, 1);
     expect(g.ownDevicesBehind, 0);
     expect(g.open, isFalse);
-    expect(laptop.devlistGate.decides, isFalse,
-        reason: 'the root decides; a linked device shows what it sees');
+    expect(
+      laptop.devlistGate.decides,
+      isFalse,
+      reason: 'the root decides; a linked device shows what it sees',
+    );
 
     // Kept across a restart: the records are in the vault.
     await quiet([alice, ben, dan]);
     await stop(alice);
     alice = await start('alice1');
     expect(alice.debugReaderLevel(ben.myRid, ben.myRid), devlistReaderLevel);
-    expect(alice.debugReaderLevel(ben.myRid, benLaptop.myRid),
-        devlistReaderLevel);
+    expect(
+      alice.debugReaderLevel(ben.myRid, benLaptop.myRid),
+      devlistReaderLevel,
+    );
     expect(alice.debugReaderLevel(dan.myRid, dan.myRid), 0);
     expect(alice.debugOwnReaderLevel(laptop.myRid), devlistReaderLevel);
     expect(alice.devlistGate.contactDevicesBehind, 1);
@@ -579,15 +666,19 @@ void main() {
     // Cara is held before Ben speaks: from then on she is a reader Alice
     // has not heard say she reads a v2-only list.
     await hold(alice, cara);
-    expect(alice.devlistGate.contactDevicesBehind, 1,
-        reason: 'a contact not yet heard from counts as behind');
+    expect(
+      alice.devlistGate.contactDevicesBehind,
+      1,
+      reason: 'a contact not yet heard from counts as behind',
+    );
     await introduce(alice, ben);
     await introduce(alice, cara);
     await says(alice, ben.myRid, ben.myRid, devlistReaderLevel, 'Ben');
     await says(alice, cara.myRid, cara.myRid, 0, 'Cara');
     await waitUntil(
-        () => alice.debugOwnReaderLevel(laptop.myRid) == devlistReaderLevel,
-        what: 'Alice has recorded her laptop');
+      () => alice.debugOwnReaderLevel(laptop.myRid) == devlistReaderLevel,
+      what: 'Alice has recorded her laptop',
+    );
 
     // 2. Held: one device behind, and only that one.
     expect(alice.devlistGate.contactDevicesBehind, 1);
@@ -601,8 +692,11 @@ void main() {
     // Nor at a restart, where the gate is read again.
     await stop(alice);
     alice = await start('alice2');
-    expect((await own(alice))!.toJson(), before.toJson(),
-        reason: 'not at a restart');
+    expect(
+      (await own(alice))!.toJson(),
+      before.toJson(),
+      reason: 'not at a restart',
+    );
     expect(await alice.vault.kvGet('devlist_v2only_migrated'), isNull);
 
     // 3. Cara's app updates, and her next message says she reads it.
@@ -611,20 +705,29 @@ void main() {
     cara = await start('cara2');
     await waitUntil(() => up(cara), what: 'Cara back');
     await cara.sendText(alice.myRid, 'updated');
-    await waitUntil(() => moved(alice),
-        what: 'Alice has moved, without a restart');
+    await waitUntil(
+      () => moved(alice),
+      what: 'Alice has moved, without a restart',
+    );
     final mine = (await own(alice))!;
     expect(mine.version, before.version + 1, reason: 'the next version');
     expect(mine.isV2Only, isTrue);
     expect(mine.toJson().containsKey('sig'), isFalse);
     expect(mine.toJson().containsKey('sig2'), isFalse);
-    expect([for (final d in mine.devices) b64(d.deviceEdPub)],
-        [for (final d in before.devices) b64(d.deviceEdPub)],
-        reason: 'the same devices: only the signing moved');
-    final soleFp = b64(await deviceListFingerprintV3(mine.version, mine.devices));
+    expect(
+      [for (final d in mine.devices) b64(d.deviceEdPub)],
+      [for (final d in before.devices) b64(d.deviceEdPub)],
+      reason: 'the same devices: only the signing moved',
+    );
+    final soleFp = b64(
+      await deviceListFingerprintV3(mine.version, mine.devices),
+    );
     expect(b64(await mine.fingerprint()), soleFp);
-    expect(await alice.vault.kvGet('own_list_h'), soleFp,
-        reason: 'the claim Alice now makes on every message');
+    expect(
+      await alice.vault.kvGet('own_list_h'),
+      soleFp,
+      reason: 'the claim Alice now makes on every message',
+    );
     expect(alice.devlistGate.moved, isTrue);
 
     // 4. Every reader takes it.
@@ -632,14 +735,17 @@ void main() {
       await holdsVersion(c, alice.myRid, mine.version);
       final got = (await held(c, alice.myRid))!;
       expect(got.isV2Only, isTrue, reason: '${c.displayName} holds sig3 alone');
-      expect(b64(await got.fingerprint()), soleFp,
-          reason: '${c.displayName} computes what Alice claims');
+      expect(
+        b64(await got.fingerprint()),
+        soleFp,
+        reason: '${c.displayName} computes what Alice claims',
+      );
     }
     await waitUntil(
-        () async =>
-            (await own(laptop))?.version == mine.version &&
-            await moved(laptop),
-        what: 'the laptop has learned the v2-only list');
+      () async =>
+          (await own(laptop))?.version == mine.version && await moved(laptop),
+      what: 'the laptop has learned the v2-only list',
+    );
     await logHas(alice, mine.version, soleFp);
     for (final c in [ben, cara]) {
       final s = await checkLog(c, alice.myRid);
@@ -652,14 +758,15 @@ void main() {
       await alice.sendText(c.myRid, 'after the move');
       await c.sendText(alice.myRid, 'after the move too');
       await waitUntil(
-          () =>
-              received(c, alice.myRid, 'after the move') &&
-              received(alice, c.myRid, 'after the move too'),
-          what: 'messages both ways with ${c.displayName}');
+        () =>
+            received(c, alice.myRid, 'after the move') &&
+            received(alice, c.myRid, 'after the move too'),
+        what: 'messages both ways with ${c.displayName}',
+      );
     }
     await quiet([alice, ben, cara, laptop]);
     await Future.wait([
-      for (final s in [alice, laptop, ben, cara]) s.kt.check()
+      for (final s in [alice, laptop, ben, cara]) s.kt.check(),
     ]);
     for (final s in [alice, laptop, ben, cara]) {
       noAlerts(s);
@@ -686,8 +793,12 @@ void main() {
     // Eve: from before 3.9.9 — cannot parse a v2-only list at all (each one
     // that reaches her is dropped, as her parser would throw on it), and
     // here with no log, whose check would otherwise install it.
-    final eve = await start('eve5',
-        preAdr0029: true, log: false, grace: Duration.zero);
+    final eve = await start(
+      'eve5',
+      preAdr0029: true,
+      log: false,
+      grace: Duration.zero,
+    );
     eve.debugOnDecrypted = (path, from, dec) => _isV2OnlyDevlist(dec.plaintext);
     await introduce(alice, dan);
     await introduce(alice, eve);
@@ -699,8 +810,7 @@ void main() {
     final atDan = (await held(dan, alice.myRid))!;
     expect(atDan.isV2Only, isTrue);
     expect(b64(await atDan.fingerprint()), claim);
-    expect((await checkLog(dan, alice.myRid))?.state,
-        KtContactState.confirmed);
+    expect((await checkLog(dan, alice.myRid))?.state, KtContactState.confirmed);
     // Eve cannot: she holds Alice's one-device baseline, version 1, while
     // Alice's own devices hold a later version.
     expect(await eve.heldContactListVersion(alice.myRid), 1);
@@ -710,10 +820,11 @@ void main() {
       await alice.sendText(c.myRid, 'to an older app');
       await c.sendText(alice.myRid, 'from an older app');
       await waitUntil(
-          () =>
-              received(c, alice.myRid, 'to an older app') &&
-              received(alice, c.myRid, 'from an older app'),
-          what: 'messages both ways with ${c.displayName}');
+        () =>
+            received(c, alice.myRid, 'to an older app') &&
+            received(alice, c.myRid, 'from an older app'),
+        what: 'messages both ways with ${c.displayName}',
+      );
     }
     await quiet([alice, dan, eve, laptop]);
     // With no grace, a claim above the list held would have been judged an
@@ -750,8 +861,10 @@ void main() {
     await says(alice, dan.myRid, dan.myRid, devlistReaderLevel, 'Dan');
     expect(alice.readerBehind(dan.myRid), isFalse);
     await alice.sendText(dan.myRid, 'with a claim');
-    await waitUntil(() => received(dan, alice.myRid, 'with a claim'),
-        what: 'Dan has Alice\'s next message');
+    await waitUntil(
+      () => received(dan, alice.myRid, 'with a claim'),
+      what: 'Dan has Alice\'s next message',
+    );
     await waitUntil(() async {
       final raw = await dan.vault.kvGet('cdl_claims_${alice.myRid}');
       if (raw == null) return false;
@@ -773,16 +886,20 @@ void main() {
     await introduce(alice, ben);
     await says(alice, ben.myRid, ben.myRid, devlistReaderLevel, 'Ben');
     await waitUntil(
-        () => alice.debugOwnReaderLevel(laptop.myRid) == devlistReaderLevel,
-        what: 'Alice has recorded her laptop');
+      () => alice.debugOwnReaderLevel(laptop.myRid) == devlistReaderLevel,
+      what: 'Alice has recorded her laptop',
+    );
     final g = alice.devlistGate;
     expect(g.contactDevicesBehind, 0);
     expect(g.ownDevicesBehind, 0);
     expect(g.moveAllowed, isFalse, reason: 'and the view says why');
     expect(g.open, isFalse);
     await quiet([alice, ben, laptop]);
-    expect(await moved(alice), isFalse,
-        reason: 'every reader is ready and the switch holds it');
+    expect(
+      await moved(alice),
+      isFalse,
+      reason: 'every reader is ready and the switch holds it',
+    );
 
     // The next start is a build with the switch on: it moves as it starts.
     await stop(alice);
@@ -797,12 +914,17 @@ void main() {
     alice = await start('alice6', switchOn: false);
     expect((await own(alice))!.toJson(), after.toJson());
     await alice.broadcastMyDeviceList();
-    expect((await own(alice))!.toJson(), after.toJson(),
-        reason: 'its version re-signed comes out exactly as it was');
+    expect(
+      (await own(alice))!.toJson(),
+      after.toJson(),
+      reason: 'its version re-signed comes out exactly as it was',
+    );
     expect(alice.devlistGate.moved, isTrue);
     await alice.sendText(ben.myRid, 'still moved');
-    await waitUntil(() => received(ben, alice.myRid, 'still moved'),
-        what: 'Ben has the message');
+    await waitUntil(
+      () => received(ben, alice.myRid, 'still moved'),
+      what: 'Ben has the message',
+    );
     await quiet([alice, ben, laptop]);
     expect((await held(ben, alice.myRid))!.toJson(), after.toJson());
     await ben.debugEvaluateContact(alice.myRid);
@@ -818,8 +940,10 @@ void main() {
     final ben = await start('ben7');
     await introduce(alice, ben);
     await says(alice, ben.myRid, ben.myRid, devlistReaderLevel, 'Ben');
-    await waitUntil(() => alice.debugOwnReaderLevel(laptop.myRid) == 0,
-        what: 'Alice has recorded her laptop as an older build');
+    await waitUntil(
+      () => alice.debugOwnReaderLevel(laptop.myRid) == 0,
+      what: 'Alice has recorded her laptop as an older build',
+    );
     expect(alice.devlistGate.ownDevicesBehind, 1);
     expect(alice.devlistGate.contactDevicesBehind, 0);
     await quiet([alice, ben, laptop]);
@@ -851,46 +975,60 @@ void main() {
   });
 
   test(
-      '10. after the move, a list the account key signed and its devices '
-      'never issued still raises the alarm on the root and on the laptop',
-      () async {
-    final phone = await start('phone10');
-    final laptop = await startLinked('phone10-laptop', phone);
-    final carol = await start('carol10');
-    await introduce(phone, carol);
-    await waitUntil(() => moved(phone), what: 'the phone has moved');
-    final mine = (await own(phone))!;
-    await holdsVersion(carol, phone.myRid, mine.version);
-    await waitUntil(
+    '10. after the move, a list the account key signed and its devices '
+    'never issued still raises the alarm on the root and on the laptop',
+    () async {
+      final phone = await start('phone10');
+      final laptop = await startLinked('phone10-laptop', phone);
+      final carol = await start('carol10');
+      await introduce(phone, carol);
+      await waitUntil(() => moved(phone), what: 'the phone has moved');
+      final mine = (await own(phone))!;
+      await holdsVersion(carol, phone.myRid, mine.version);
+      await waitUntil(
         () async => (await own(laptop))?.version == mine.version,
-        what: 'the laptop has the moved list');
-    await quiet([phone, carol, laptop]);
-    noAlerts(phone);
-    noAlerts(laptop);
+        what: 'the laptop has the moved list',
+      );
+      await quiet([phone, carol, laptop]);
+      noAlerts(phone);
+      noAlerts(laptop);
 
-    // Whoever holds the account seed signs — in the shape the account signs
-    // now — a list adding a device of theirs, and shows it to Carol alone.
-    final account = await phone.accountIdentity();
-    final x = await ZIdentity.generate();
-    final rogue = await account.signDeviceCert(
-        deviceEdPub: x.edPub, deviceXPub: x.xPub, deviceId: 'rogue');
-    final split = await account.signDeviceList(
-        [...mine.devices, rogue], mine.version + 1,
-        v2Only: true);
-    expect(await carol.ktInstallFromLog(phone.myRid, split), isTrue,
-        reason: 'a v2-only list above the held one, signed by the account');
-    expect(await carol.heldContactListVersion(phone.myRid), mine.version + 1);
+      // Whoever holds the account seed signs — in the shape the account signs
+      // now — a list adding a device of theirs, and shows it to Carol alone.
+      final account = await phone.accountIdentity();
+      final x = await ZIdentity.generate();
+      final rogue = await account.signDeviceCert(
+        deviceEdPub: x.edPub,
+        deviceXPub: x.xPub,
+        deviceId: 'rogue',
+      );
+      final split = await account.signDeviceList(
+        [...mine.devices, rogue],
+        mine.version + 1,
+        v2Only: true,
+      );
+      expect(
+        await carol.ktInstallFromLog(phone.myRid, split),
+        isTrue,
+        reason: 'a v2-only list above the held one, signed by the account',
+      );
+      expect(await carol.heldContactListVersion(phone.myRid), mine.version + 1);
 
-    // Carol's next message carries her echo of it, to both of the
-    // account's devices.
-    await carol.sendText(phone.myRid, 'after the split');
-    await waitUntil(() => phone.ownAccountAlert != null,
-        what: 'the root\'s alarm on a list it never signed');
-    expect(jsonDecode(phone.ownAccountAlert!)['k'], OwnAlertKind.unissued);
-    await waitUntil(() => laptop.ownAccountAlert != null,
-        what: 'the laptop\'s alarm on a list its root never sent it');
-    expect(jsonDecode(laptop.ownAccountAlert!)['k'], OwnAlertKind.unissued);
-  });
+      // Carol's next message carries her echo of it, to both of the
+      // account's devices.
+      await carol.sendText(phone.myRid, 'after the split');
+      await waitUntil(
+        () => phone.ownAccountAlert != null,
+        what: 'the root\'s alarm on a list it never signed',
+      );
+      expect(jsonDecode(phone.ownAccountAlert!)['k'], OwnAlertKind.unissued);
+      await waitUntil(
+        () => laptop.ownAccountAlert != null,
+        what: 'the laptop\'s alarm on a list its root never sent it',
+      );
+      expect(jsonDecode(laptop.ownAccountAlert!)['k'], OwnAlertKind.unissued);
+    },
+  );
 
   test(
       '11. a contact whose devices differ — one reads a v2-only list, one '
@@ -902,8 +1040,11 @@ void main() {
     // not know the laptop is there (that is in Alice's list, which it cannot
     // read), and Carol's laptop sends its list on only once a minute. That
     // is not what this test is about either, so this grace outlasts it.
-    final laptop = await startLinked('alice11-laptop', alice,
-        grace: const Duration(minutes: 10));
+    final laptop = await startLinked(
+      'alice11-laptop',
+      alice,
+      grace: const Duration(minutes: 10),
+    );
     final dave = await start('dave11');
     await introduce(alice, dave);
     await waitUntil(() => moved(alice), what: 'Alice has moved');
@@ -917,15 +1058,22 @@ void main() {
     // its parser would throw on one — with no log, whose check would
     // otherwise install it, and judging a claim the moment it reads one.
     final ben = await start('ben11');
-    final benOld = await startLinked('ben11-old', ben,
-        preAdr0029: true,
-        log: false,
-        grace: Duration.zero,
-        parsesV2Only: false);
+    final benOld = await startLinked(
+      'ben11-old',
+      ben,
+      preAdr0029: true,
+      log: false,
+      grace: Duration.zero,
+      parsesV2Only: false,
+    );
     // Carol is the other way round: her phone is that build, and the laptop
     // she has linked reads v2-only lists.
-    final carol = await start('carol11',
-        preAdr0029: true, log: false, grace: Duration.zero);
+    final carol = await start(
+      'carol11',
+      preAdr0029: true,
+      log: false,
+      grace: Duration.zero,
+    );
     carol.debugOnDecrypted =
         (path, from, dec) => _isV2OnlyDevlist(dec.plaintext);
     // The updated laptop is sent the claim, and the list it names comes to
@@ -933,8 +1081,11 @@ void main() {
     // list to one contact once a minute. A late list is not what this test is
     // about, so its grace outlasts the test, and it reads the list from the
     // log below.
-    final carolNew = await startLinked('carol11-new', carol,
-        grace: const Duration(minutes: 10));
+    final carolNew = await startLinked(
+      'carol11-new',
+      carol,
+      grace: const Duration(minutes: 10),
+    );
     await introduce(alice, ben);
     await introduce(alice, carol);
 
@@ -946,22 +1097,35 @@ void main() {
       (carol, carolNew, 'Carol\'s laptop'),
     ]) {
       await holdsVersion(alice, c.myRid, 2);
-      await waitUntil(() => second.contacts.containsKey(alice.myRid),
-          what: '$what holds Alice, mirrored from its phone');
+      await waitUntil(
+        () => second.contacts.containsKey(alice.myRid),
+        what: '$what holds Alice, mirrored from its phone',
+      );
       await alice.sendText(c.myRid, 'to both of ${c.displayName}\'s devices');
       await waitUntil(
-          () => received(
-              second, alice.myRid, 'to both of ${c.displayName}\'s devices'),
-          what: '$what has Alice\'s message');
+        () => received(
+          second,
+          alice.myRid,
+          'to both of ${c.displayName}\'s devices',
+        ),
+        what: '$what has Alice\'s message',
+      );
       await second.sendText(alice.myRid, 'from $what');
-      await waitUntil(() => received(alice, c.myRid, 'from $what'),
-          what: 'Alice has the message from $what');
+      await waitUntil(
+        () => received(alice, c.myRid, 'from $what'),
+        what: 'Alice has the message from $what',
+      );
     }
     await says(alice, ben.myRid, ben.myRid, devlistReaderLevel, 'Ben\'s phone');
     await says(alice, ben.myRid, benOld.myRid, 0, 'Ben\'s old laptop');
     await says(alice, carol.myRid, carol.myRid, 0, 'Carol\'s phone');
-    await says(alice, carol.myRid, carolNew.myRid, devlistReaderLevel,
-        'Carol\'s laptop');
+    await says(
+      alice,
+      carol.myRid,
+      carolNew.myRid,
+      devlistReaderLevel,
+      'Carol\'s laptop',
+    );
 
     // Now what each device is sent: a message to each contact, on a timer.
     for (final c in [ben, carol]) {
@@ -975,8 +1139,9 @@ void main() {
       (carolNew, carol),
     ]) {
       await waitUntil(
-          () => received(s, alice.myRid, 'timed, to ${c.displayName}'),
-          what: '${s.displayName} has Alice\'s timed message');
+        () => received(s, alice.myRid, 'timed, to ${c.displayName}'),
+        what: '${s.displayName} has Alice\'s timed message',
+      );
     }
     await quiet([alice, laptop, dave, ben, benOld, carol, carolNew]);
     // With no grace, a claim above the list held would have been judged an
@@ -989,17 +1154,26 @@ void main() {
     // too. Carol's phone is the one that shows it: what it holds is the copy
     // Alice sent it, there before any its laptop could pass on.
     for (final s in [benOld, carol]) {
-      expect(await s.vault.kvGet('cdl_claims_${alice.myRid}'), isNull,
-          reason: '${s.displayName} was sent no claim');
-      expect(await s.heldContactListVersion(alice.myRid),
-          lessThan(mine.version));
+      expect(
+        await s.vault.kvGet('cdl_claims_${alice.myRid}'),
+        isNull,
+        reason: '${s.displayName} was sent no claim',
+      );
+      expect(
+        await s.heldContactListVersion(alice.myRid),
+        lessThan(mine.version),
+      );
     }
     for (final (s, c) in [(carol, carol), (benOld, ben)]) {
       final timed = s.messagesByChat[alice.myRid]!.firstWhere(
-          (m) => !m.outgoing && m.body == 'timed, to ${c.displayName}');
-      expect(timed.expireAtMs, greaterThan(0),
-          reason: '${s.displayName}: a message its sender set to go does '
-              'not keep on one device');
+        (m) => !m.outgoing && m.body == 'timed, to ${c.displayName}',
+      );
+      expect(
+        timed.expireAtMs,
+        greaterThan(0),
+        reason: '${s.displayName}: a message its sender set to go does '
+            'not keep on one device',
+      );
     }
 
     // The device that reads v2-only lists was sent the claim, and holds —
@@ -1048,8 +1222,9 @@ void main() {
       await introduce(alice, ben);
       await says(alice, ben.myRid, ben.myRid, 0, 'Ben');
       await waitUntil(
-          () => alice.debugOwnReaderLevel(laptop.myRid) == devlistReaderLevel,
-          what: 'Alice has recorded her laptop');
+        () => alice.debugOwnReaderLevel(laptop.myRid) == devlistReaderLevel,
+        what: 'Alice has recorded her laptop',
+      );
       await alice.setDevMode(true);
       side = await Directory.systemTemp.createTemp('z_dlcap_side');
       dirs['side8'] = side;
@@ -1080,10 +1255,14 @@ void main() {
     await t.pump(const Duration(milliseconds: 50));
     expect(find.text(en.stDevlistSigning), findsOneWidget);
     expect(find.textContaining(en.stDevlistDual), findsOneWidget);
-    expect(find.textContaining('Contacts\' devices not yet capable: 1'),
-        findsOneWidget);
-    expect(find.textContaining('Your other devices not yet capable: 0'),
-        findsOneWidget);
+    expect(
+      find.textContaining('Contacts\' devices not yet capable: 1'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Your other devices not yet capable: 0'),
+      findsOneWidget,
+    );
     expect(find.textContaining(en.stDevlistWaiting), findsOneWidget);
 
     // Ben updates; Alice moves; the view says so.
@@ -1097,8 +1276,10 @@ void main() {
     });
     await t.pump(const Duration(milliseconds: 50));
     expect(find.textContaining(en.stDevlistMoved), findsOneWidget);
-    expect(find.textContaining('Contacts\' devices not yet capable: 0'),
-        findsOneWidget);
+    expect(
+      find.textContaining('Contacts\' devices not yet capable: 0'),
+      findsOneWidget,
+    );
 
     // 9. Dan, on an older app, is added after the move: his screen says so.
     await t.runAsync(() async {
@@ -1106,30 +1287,34 @@ void main() {
       await introduce(alice, dan);
       await says(alice, dan.myRid, dan.myRid, 0, 'Dan');
     });
-    await t.pumpWidget(ChangeNotifierProvider<ChatService>.value(
-      value: alice,
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: ZTheme.light(),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: ContactInfoScreen(rid: dan.myRid),
+    await t.pumpWidget(
+      ChangeNotifierProvider<ChatService>.value(
+        value: alice,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ZTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ContactInfoScreen(rid: dan.myRid),
+        ),
       ),
-    ));
+    );
     await t.pump(const Duration(milliseconds: 50));
     expect(find.text(en.ciReaderBehind), findsOneWidget);
     expect(find.textContaining('older than 3.9.9'), findsOneWidget);
     // Not on the screen of a contact who has said he reads it.
-    await t.pumpWidget(ChangeNotifierProvider<ChatService>.value(
-      value: alice,
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: ZTheme.light(),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: ContactInfoScreen(rid: ben.myRid),
+    await t.pumpWidget(
+      ChangeNotifierProvider<ChatService>.value(
+        value: alice,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ZTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ContactInfoScreen(rid: ben.myRid),
+        ),
       ),
-    ));
+    );
     await t.pump(const Duration(milliseconds: 50));
     expect(find.text(en.ciReaderBehind), findsNothing);
     // Opening a contact's screen can arm a post-quantum identity nudge on
@@ -1142,14 +1327,16 @@ void main() {
       }
       await t.pump(const Duration(seconds: 1));
       await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
     }
     // Unmount, and let the screens' own async work finish against the live
     // vault, moving the fake clock as it does.
     await t.pumpWidget(const SizedBox());
     for (var i = 0; i < 10; i++) {
       await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
       await t.pump(const Duration(milliseconds: 100));
     }
     await t.runAsync(() async {

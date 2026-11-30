@@ -46,13 +46,22 @@ void main() {
     // that cannot reach a relay renders exactly the same.
     final transport = Transport(identity: me, serverUrl: 'ws://127.0.0.1:1');
     svc = await ChatService.init(
-        vault: vault, identity: me, displayName: 'Finn', transport: transport);
+      vault: vault,
+      identity: me,
+      displayName: 'Finn',
+      transport: transport,
+    );
 
     final alice = await ZIdentity.generate();
     alicePq = await HybridKeyPair.fromSeeds(
-        edSeed: alice.edSeed, mlSeed: randomBytes(32));
-    final code = await ContactBundleV3.forIdentity(alice, alicePq.publicKey,
-        displayName: 'Alice');
+      edSeed: alice.edSeed,
+      mlSeed: randomBytes(32),
+    );
+    final code = await ContactBundleV3.forIdentity(
+      alice,
+      alicePq.publicKey,
+      displayName: 'Alice',
+    );
     rid = (await svc.addContactFromCode(code.encode(), alias: 'Alice')).rid;
   });
 
@@ -75,9 +84,12 @@ void main() {
   /// widget test — the acceptance path itself is covered in
   /// `pq_identity_test.dart`.
   Future<void> upgradeToHybrid() async {
-    await vault.db.update('contacts',
-        {'enc_pq_pub': await vault.seal(b64(alicePq.publicKey.mlPub))},
-        where: 'rid = ?', whereArgs: [rid]);
+    await vault.db.update(
+      'contacts',
+      {'enc_pq_pub': await vault.seal(b64(alicePq.publicKey.mlPub))},
+      where: 'rid = ?',
+      whereArgs: [rid],
+    );
     await svc.reloadContacts();
   }
 
@@ -102,13 +114,15 @@ void main() {
   Future<void> show(WidgetTester tester) async {
     await tester.pumpWidget(wrap(ContactInfoScreen(rid: rid)));
     await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
     await tester.pump();
     await tester.pump();
   }
 
-  testWidgets('a pending identity says so, and warns the number will move',
-      (tester) async {
+  testWidgets('a pending identity says so, and warns the number will move', (
+    tester,
+  ) async {
     // The hazard §18.3 names: the classical view of a v3 code works
     // perfectly, so it is easy to show an identity as post-quantum when all
     // that has happened is a scan. It has not been verified post-quantum, and
@@ -117,24 +131,34 @@ void main() {
     await show(tester);
 
     expect(find.text('Post-quantum pending'), findsOneWidget);
-    expect(find.textContaining('changes ONCE'), findsOneWidget,
-        reason: 'the user is warned BEFORE the number moves, not after');
-    expect(find.text('Post-quantum'), findsNothing,
-        reason: 'a promise is not an arrival');
+    expect(
+      find.textContaining('changes ONCE'),
+      findsOneWidget,
+      reason: 'the user is warned BEFORE the number moves, not after',
+    );
+    expect(
+      find.text('Post-quantum'),
+      findsNothing,
+      reason: 'a promise is not an arrival',
+    );
   });
 
-  testWidgets('a verified tick that still covers the number shown',
-      (tester) async {
+  testWidgets('a verified tick that still covers the number shown', (
+    tester,
+  ) async {
     await real(tester, () => svc.setVerified(rid, true));
     await show(tester);
     expect(svc.verificationWith(rid), VerificationState.verified);
     expect(find.text('Verified'), findsWidgets);
     expect(
-        find.textContaining('This is the number you compared'), findsOneWidget);
+      find.textContaining('This is the number you compared'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('when the number moves, the screen explains why and asks again',
-      (tester) async {
+  testWidgets('when the number moves, the screen explains why and asks again', (
+    tester,
+  ) async {
     await real(tester, () async {
       await svc.setVerified(rid, true);
       await upgradeToHybrid();
@@ -153,7 +177,9 @@ void main() {
     expect(find.text('The number changed — here is why'), findsOneWidget);
     expect(find.textContaining('gained a post-quantum key'), findsOneWidget);
     expect(
-        find.textContaining('not a sign that anyone tampered'), findsOneWidget);
+      find.textContaining('not a sign that anyone tampered'),
+      findsOneWidget,
+    );
     expect(find.textContaining('compare it again'), findsOneWidget);
 
     // And the tick is not left standing against a number nobody read.
@@ -173,32 +199,49 @@ void main() {
     await show(tester);
     expect(find.text('The number changed — here is why'), findsNothing);
     expect(
-        find.textContaining('This is the number you compared'), findsOneWidget);
+      find.textContaining('This is the number you compared'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('a device list that is only classically signed says so',
-      (tester) async {
+  testWidgets('a device list that is only classically signed says so', (
+    tester,
+  ) async {
     // §18.9. The identity is post-quantum verified; the DEVICE LIST behind it
     // may not be yet, and those are different claims. Collapsing them would
     // let a suppressed signature hide behind a hybrid identity.
     await real(tester, upgradeToHybrid);
     await show(tester);
     expect(svc.contacts[rid]!.assurance, IdentityAssurance.hybrid);
-    expect(find.text('Device link classical'), findsOneWidget,
-        reason: 'added on this build, its device not linked (decision 3)');
-    expect(find.textContaining('signed classically only'), findsOneWidget,
-        reason: 'the list is a separate claim from the identity');
-    expect(find.textContaining('may not have arrived yet'), findsOneWidget,
-        reason: 'and its absence is normal at first, not an accusation');
+    expect(
+      find.text('Device link classical'),
+      findsOneWidget,
+      reason: 'added on this build, its device not linked (decision 3)',
+    );
+    expect(
+      find.textContaining('signed classically only'),
+      findsOneWidget,
+      reason: 'the list is a separate claim from the identity',
+    );
+    expect(
+      find.textContaining('may not have arrived yet'),
+      findsOneWidget,
+      reason: 'and its absence is normal at first, not an accusation',
+    );
   });
 
-  testWidgets('a refused post-quantum key is stated plainly, at the top',
-      (tester) async {
+  testWidgets('a refused post-quantum key is stated plainly, at the top', (
+    tester,
+  ) async {
     // The one case where the app knows something is wrong. It must not be a
     // line buried in the transcript that scrolls away.
     await real(tester, () async {
-      await vault.db.update('contacts', {'pq_mismatch': 1},
-          where: 'rid = ?', whereArgs: [rid]);
+      await vault.db.update(
+        'contacts',
+        {'pq_mismatch': 1},
+        where: 'rid = ?',
+        whereArgs: [rid],
+      );
       await svc.reloadContacts();
     });
 
@@ -213,13 +256,20 @@ void main() {
     // banner about substituted keys the screen also said the key "has not
     // arrived yet" and that the change to come "is the upgrade, not
     // tampering" — the opposite of the warning, in the same card.
-    expect(find.text('Key refused'), findsOneWidget,
-        reason: 'the pill labels the refusal rather than borrowing "pending"');
-    expect(find.textContaining('that is the upgrade, not tampering'),
-        findsNothing,
-        reason: 'the pending blurb must not appear under a refusal');
-    expect(find.textContaining('the only number left that means anything'),
-        findsOneWidget,
-        reason: 'the refusal has words of its own about what the number is');
+    expect(
+      find.text('Key refused'),
+      findsOneWidget,
+      reason: 'the pill labels the refusal rather than borrowing "pending"',
+    );
+    expect(
+      find.textContaining('that is the upgrade, not tampering'),
+      findsNothing,
+      reason: 'the pending blurb must not appear under a refusal',
+    );
+    expect(
+      find.textContaining('the only number left that means anything'),
+      findsOneWidget,
+      reason: 'the refusal has words of its own about what the number is',
+    );
   });
 }

@@ -144,7 +144,10 @@ class ContactBundleV3 {
     if (sig == null || sig.length != 64) return false;
     try {
       return ed25519VerifyStrict(
-          edPub, pqCommitSigningInput(accountEdPub, pqCommit), sig);
+        edPub,
+        pqCommitSigningInput(accountEdPub, pqCommit),
+        sig,
+      );
     } catch (_) {
       return false;
     }
@@ -161,10 +164,11 @@ class ContactBundleV3 {
   /// The classical view of this identity — what every existing code path
   /// (routing, sessions, safety numbers) already consumes.
   ContactBundle get classical => ContactBundle(
-      edPub: edPub,
-      xPub: xPub,
-      bindingSig: bindingSig,
-      displayName: displayName);
+        edPub: edPub,
+        xPub: xPub,
+        bindingSig: bindingSig,
+        displayName: displayName,
+      );
 
   Future<String> routingId() => classical.routingId();
 
@@ -201,8 +205,9 @@ class ContactBundleV3 {
       // nothing. Refusing here means no caller can build the shape the
       // decoder would have to reject.
       throw const FormatException(
-          'an account-anchored code needs both the account key and a '
-          'certificate for this device');
+        'an account-anchored code needs both the account key and a '
+        'certificate for this device',
+      );
     }
     final anchor = accountEdPub ?? me.edPub;
     if (!constantTimeEquals(anchor, pqPublic.edPub)) {
@@ -211,25 +216,31 @@ class ContactBundleV3 {
       // different identity — the exact substitution the commitment exists to
       // prevent, self-inflicted.
       throw const FormatException(
-          'the hybrid key does not belong to this identity');
+        'the hybrid key does not belong to this identity',
+      );
     }
     if (cert != null) {
       if (!constantTimeEquals(cert.deviceEdPub, me.edPub) ||
           !constantTimeEquals(cert.deviceXPub, me.xPub)) {
         throw const FormatException(
-            'the certificate is not for the device in this code');
+          'the certificate is not for the device in this code',
+        );
       }
       if (!await cert.verify(anchor)) {
         throw const FormatException(
-            'the certificate is not signed by that account');
+          'the certificate is not signed by that account',
+        );
       }
     }
     final commit = await pqPublic.pqCommitment();
     final Uint8List? commitSig = signCommitment
-        ? Uint8List.fromList((await Ed25519().sign(
-                pqCommitSigningInput(anchor, commit),
-                keyPair: me.edKeyPair))
-            .bytes)
+        ? Uint8List.fromList(
+            (await Ed25519().sign(
+              pqCommitSigningInput(anchor, commit),
+              keyPair: me.edKeyPair,
+            ))
+                .bytes,
+          )
         : null;
     return ContactBundleV3(
       edPub: me.edPub,
@@ -326,15 +337,17 @@ class ContactBundleV3 {
     final sk = j['sk'];
     if (sk != null && pqc is! String) {
       throw const FormatException(
-          'a sealing-key commitment (sk) needs the post-quantum commitment '
-          '(pqc) beside it');
+        'a sealing-key commitment (sk) needs the post-quantum commitment '
+        '(pqc) beside it',
+      );
     }
     if (pqc is! String) {
       // For a zc3. code this is a downgrade attempt: it announced a version
       // that requires one. For a zc1. code it simply means a classical
       // identity, which `scanContactCode` sorts out before reaching here.
       throw const FormatException(
-          'this contact code carries no post-quantum commitment');
+        'this contact code carries no post-quantum commitment',
+      );
     }
     // §18.7: a code may name the ACCOUNT it belongs to and prove that the
     // device it describes is one of that account's, so scanning someone's
@@ -344,8 +357,9 @@ class ContactBundleV3 {
     final acct = j['acct'], cert = j['cert'];
     if ((acct == null) != (cert == null)) {
       throw const FormatException(
-          'an account-anchored contact code needs both the account key and a '
-          'certificate');
+        'an account-anchored contact code needs both the account key and a '
+        'certificate',
+      );
     }
     Uint8List? acctEd;
     DeviceCertificate? deviceCert;
@@ -362,7 +376,8 @@ class ContactBundleV3 {
       // spelling of a key is not the key.
       if (!handleStrongEdKey(acctEd)) {
         throw const FormatException(
-            'contact code account key refused: not a strong Ed25519 key');
+          'contact code account key refused: not a strong Ed25519 key',
+        );
       }
       try {
         deviceCert = DeviceCertificate.fromJson(cert.cast<String, Object?>());
@@ -375,7 +390,8 @@ class ContactBundleV3 {
         // would let a v1 binding signature stand in for an account's
         // endorsement of a device it never signed for.
         throw const FormatException(
-            'a legacy record cannot anchor a code to an account');
+          'a legacy record cannot anchor a code to an account',
+        );
       }
     }
     // A member of the wrong TYPE must be a malformed code, not a `TypeError`.
@@ -444,15 +460,18 @@ class ContactBundleV3 {
     // and a signature under an Ed25519 key of small order anyone's to make).
     if (!handleStrongEdKey(b.edPub)) {
       throw const FormatException(
-          'contact code key refused: not a strong Ed25519 key');
+        'contact code key refused: not a strong Ed25519 key',
+      );
     }
     if (!handleStrongXKey(b.xPub)) {
       throw const FormatException(
-          'contact code key refused: not a strong X25519 key');
+        'contact code key refused: not a strong X25519 key',
+      );
     }
     if (!await b.classical.verify()) {
       throw const FormatException(
-          'contact code signature invalid (possible tampering)');
+        'contact code signature invalid (possible tampering)',
+      );
     }
     if (deviceCert != null) {
       // The certificate must be FOR the device in this code, not merely a
@@ -462,11 +481,13 @@ class ContactBundleV3 {
       if (!constantTimeEquals(deviceCert.deviceEdPub, b.edPub) ||
           !constantTimeEquals(deviceCert.deviceXPub, b.xPub)) {
         throw const FormatException(
-            'the certificate in this code is for a different device');
+          'the certificate in this code is for a different device',
+        );
       }
       if (!await deviceCert.verify(acctEd!)) {
         throw const FormatException(
-            'this device is not certified by the account it claims');
+          'this device is not certified by the account it claims',
+        );
       }
     }
     // Last, so the account the input names has already been proven: the
@@ -474,8 +495,9 @@ class ContactBundleV3 {
     // certificate above is what lets the device speak for that account.
     if (b.pqCommitSig != null && !await b.commitSignatureValid()) {
       throw const FormatException(
-          'the post-quantum commitment in this code is not the one its owner '
-          'signed (possible tampering)');
+        'the post-quantum commitment in this code is not the one its owner '
+        'signed (possible tampering)',
+      );
     }
     return b;
   }
@@ -582,8 +604,11 @@ Future<ScannedIdentity> scanContactCode(
   final t = code.trim();
   if (t.startsWith(contactCodePrefixV3)) {
     final b = await ContactBundleV3.decode(t);
-    return ScannedIdentity(b.classical, IdentityAssurance.pendingPostQuantum,
-        v3: b);
+    return ScannedIdentity(
+      b.classical,
+      IdentityAssurance.pendingPostQuantum,
+      v3: b,
+    );
   }
   if (t.startsWith(contactCodePrefix)) {
     // A v1 code may carry a post-quantum commitment as an extra member
@@ -592,15 +617,22 @@ Future<ScannedIdentity> scanContactCode(
     // v1 identity and nothing post-quantum was promised.
     if (_carriesV3Members(t)) {
       final b = await ContactBundleV3.decode(t);
-      return ScannedIdentity(b.classical, IdentityAssurance.pendingPostQuantum,
-          v3: b);
+      return ScannedIdentity(
+        b.classical,
+        IdentityAssurance.pendingPostQuantum,
+        v3: b,
+      );
     }
     return ScannedIdentity(
-        await ContactBundle.decode(t), IdentityAssurance.classical);
+      await ContactBundle.decode(t),
+      IdentityAssurance.classical,
+    );
   }
   if (accountFallback != null && t.startsWith('zc2.')) {
     return ScannedIdentity(
-        await accountFallback(t), IdentityAssurance.classical);
+      await accountFallback(t),
+      IdentityAssurance.classical,
+    );
   }
   throw const FormatException('not a Z contact code');
 }
@@ -684,7 +716,8 @@ class HybridDeviceListSignature {
     }
     if (mlSig.length != mlDsaSignatureBytes) {
       throw HybridFormatException(
-          'ML-DSA-65 signature must be $mlDsaSignatureBytes bytes');
+        'ML-DSA-65 signature must be $mlDsaSignatureBytes bytes',
+      );
     }
   }
 
@@ -697,10 +730,13 @@ class HybridDeviceListSignature {
   }) async {
     if (!constantTimeEquals(accountKey.publicKey.edPub, list.accountEdPub)) {
       throw const HybridFormatException(
-          'that hybrid key does not belong to this account');
+        'that hybrid key does not belong to this account',
+      );
     }
-    final both = await accountKey.sign(_devlistSigningInputFor(list),
-        deterministic: deterministic);
+    final both = await accountKey.sign(
+      _devlistSigningInputFor(list),
+      deterministic: deterministic,
+    );
     return HybridDeviceListSignature(
       accountEdPub: list.accountEdPub,
       version: list.version,
@@ -743,7 +779,8 @@ class HybridDeviceListSignature {
     final acct = j['acct'], ver = j['ver'], sig = j['mlsig'];
     if (acct is! String || ver is! num || sig is! String) {
       throw const HybridFormatException(
-          'a device-list signature needs an account, a version and a signature');
+        'a device-list signature needs an account, a version and a signature',
+      );
     }
     return HybridDeviceListSignature(
       accountEdPub: unb64(acct),
@@ -771,8 +808,9 @@ Future<String> safetyNumberV3(HybridPublicKey a, HybridPublicKey b) async {
   final lo = aFirst ? a : b;
   final hi = aFirst ? b : a;
   return safetyNumberFromMaterial(
-      concatBytes([lo.edPub, lo.mlPub, hi.edPub, hi.mlPub]),
-      context: safetyContextV3);
+    concatBytes([lo.edPub, lo.mlPub, hi.edPub, hi.mlPub]),
+    context: safetyContextV3,
+  );
 }
 
 const String safetyContextV3 = 'z-safety-v2';
@@ -803,8 +841,8 @@ bool _lexLessBytes(Uint8List a, Uint8List b) {
 bool _carriesV3Members(String code) {
   try {
     final j = jsonDecode(
-            utf8.decode(unb64url(code.substring(contactCodePrefix.length))))
-        as Map<String, Object?>;
+      utf8.decode(unb64url(code.substring(contactCodePrefix.length))),
+    ) as Map<String, Object?>;
     return j['pqc'] is String ||
         j['acct'] is String ||
         j['pqcs'] != null ||

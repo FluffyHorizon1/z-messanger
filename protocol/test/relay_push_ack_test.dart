@@ -38,11 +38,13 @@ class ScriptedRelay {
     server.listen((req) async {
       final ws = await WebSocketTransformer.upgrade(req);
       relay.socket = ws;
-      ws.add(jsonEncode({
-        't': 'challenge',
-        'nonce': base64Encode(List<int>.filled(32, 7)),
-        'auth': 2,
-      }));
+      ws.add(
+        jsonEncode({
+          't': 'challenge',
+          'nonce': base64Encode(List<int>.filled(32, 7)),
+          'auth': 2,
+        }),
+      );
       ws.listen((d) {
         final f = (jsonDecode(d as String) as Map).cast<String, Object?>();
         if (f['t'] == 'auth') {
@@ -78,7 +80,9 @@ void main() {
   setUp(() async {
     relay = await ScriptedRelay.start();
     client = await RelayClient.connect(
-        'ws://127.0.0.1:${relay.port}', await ZIdentity.generate());
+      'ws://127.0.0.1:${relay.port}',
+      await ZIdentity.generate(),
+    );
   });
 
   tearDown(() async {
@@ -88,19 +92,20 @@ void main() {
 
   test('1. one push frame at a time, each done on its push-ok', () async {
     var registered = false, withdrawn = false;
-    final reg = client
-        .registerPushAcked(token: 'tok')
-        .then((_) => registered = true);
-    final unreg =
-        client.unregisterPushAcked().then((_) => withdrawn = true);
+    final reg =
+        client.registerPushAcked(token: 'tok').then((_) => registered = true);
+    final unreg = client.unregisterPushAcked().then((_) => withdrawn = true);
     await relay.frame('push-register');
     // A barrier on the same socket: frames leave in order, so had the
     // withdrawal gone out with the registration it would be here first.
     client.ackReceived(id: 'barrier', from: '');
     await relay.frame('recv');
-    expect(relay.frames.map((f) => f['t']), ['push-register', 'recv'],
-        reason: 'the withdrawal went out before the registration was '
-            'answered');
+    expect(
+      relay.frames.map((f) => f['t']),
+      ['push-register', 'recv'],
+      reason: 'the withdrawal went out before the registration was '
+          'answered',
+    );
     expect(registered, isFalse, reason: 'done before the relay said so');
 
     relay.answer({'t': 'push-ok'});
@@ -113,31 +118,51 @@ void main() {
     expect(withdrawn, isTrue);
   });
 
-  test('2. a refusal fails the frame with its code; the next still goes',
-      () async {
-    final refused = client.registerPushAcked(token: 'tok');
-    final next = client.unregisterPushAcked();
-    await relay.frame('push-register');
-    relay.answer({'t': 'error', 'code': 'push_refused'});
-    await expectLater(
+  test(
+    '2. a refusal fails the frame with its code; the next still goes',
+    () async {
+      final refused = client.registerPushAcked(token: 'tok');
+      final next = client.unregisterPushAcked();
+      await relay.frame('push-register');
+      relay.answer({'t': 'error', 'code': 'push_refused'});
+      await expectLater(
         refused,
-        throwsA(isA<RelayException>()
-            .having((e) => e.message, 'message', 'push_refused')));
-    await relay.frame('push-unregister');
-    relay.answer({'t': 'error', 'code': 'unknown_frame'});
-    await expectLater(
+        throwsA(
+          isA<RelayException>().having(
+            (e) => e.message,
+            'message',
+            'push_refused',
+          ),
+        ),
+      );
+      await relay.frame('push-unregister');
+      relay.answer({'t': 'error', 'code': 'unknown_frame'});
+      await expectLater(
         next,
-        throwsA(isA<RelayException>()
-            .having((e) => e.message, 'message', 'unknown_frame')));
-  });
+        throwsA(
+          isA<RelayException>().having(
+            (e) => e.message,
+            'message',
+            'unknown_frame',
+          ),
+        ),
+      );
+    },
+  );
 
   test('3. a connection that closes fails the waiting frame', () async {
     final waiting = client.unregisterPushAcked();
     await relay.frame('push-unregister');
     await relay.socket!.close();
     await expectLater(
-        waiting,
-        throwsA(isA<RelayException>()
-            .having((e) => e.message, 'message', 'connection closed')));
+      waiting,
+      throwsA(
+        isA<RelayException>().having(
+          (e) => e.message,
+          'message',
+          'connection closed',
+        ),
+      ),
+    );
   });
 }

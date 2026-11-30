@@ -34,6 +34,7 @@ String relayAuthority(String url) {
   if (!u.hasPort || u.port == 80 || u.port == 443) return host;
   return '$host:${u.port}';
 }
+
 const String contactCodePrefix = 'zc1.';
 
 /// A user's full identity: an Ed25519 signing key pair and an X25519
@@ -46,8 +47,14 @@ class ZIdentity {
   final Uint8List edPub;
   final Uint8List xPub;
 
-  ZIdentity._(this.edKeyPair, this.xKeyPair, this.edSeed, this.xSeed,
-      this.edPub, this.xPub);
+  ZIdentity._(
+    this.edKeyPair,
+    this.xKeyPair,
+    this.edSeed,
+    this.xSeed,
+    this.edPub,
+    this.xPub,
+  );
 
   static Future<ZIdentity> generate() async {
     final edSeed = randomBytes(32);
@@ -55,8 +62,10 @@ class ZIdentity {
     return fromSeeds(edSeed: edSeed, xSeed: xSeed);
   }
 
-  static Future<ZIdentity> fromSeeds(
-      {required Uint8List edSeed, required Uint8List xSeed}) async {
+  static Future<ZIdentity> fromSeeds({
+    required Uint8List edSeed,
+    required Uint8List xSeed,
+  }) async {
     final ed = Ed25519();
     final x = X25519();
     final edKp = await ed.newKeyPairFromSeed(edSeed);
@@ -90,7 +99,9 @@ class ZIdentity {
   /// Only the frozen vectors call this now; see [authContext].
   Future<Uint8List> signAuthChallenge(Uint8List nonce) async {
     if (nonce.length != _nonceLen) {
-      throw ArgumentError('a relay challenge nonce is $_nonceLen bytes, not ${nonce.length}');
+      throw ArgumentError(
+        'a relay challenge nonce is $_nonceLen bytes, not ${nonce.length}',
+      );
     }
     final sig = await Ed25519().sign(
       concatBytes([utf8.encode(authContext), nonce]),
@@ -101,9 +112,14 @@ class ZIdentity {
 
   /// Sign a relay authentication challenge for the relay at [authority] and
   /// no other ([relayAuthority] of the URL that was dialled).
-  Future<Uint8List> signAuthChallengeV2(Uint8List nonce, String authority) async {
+  Future<Uint8List> signAuthChallengeV2(
+    Uint8List nonce,
+    String authority,
+  ) async {
     if (nonce.length != _nonceLen) {
-      throw ArgumentError('a relay challenge nonce is $_nonceLen bytes, not ${nonce.length}');
+      throw ArgumentError(
+        'a relay challenge nonce is $_nonceLen bytes, not ${nonce.length}',
+      );
     }
     final sig = await Ed25519().sign(
       concatBytes([utf8.encode(authContextV2), utf8.encode(authority), nonce]),
@@ -121,10 +137,7 @@ class ZIdentity {
     );
   }
 
-  Map<String, Object?> toJson() => {
-        'edSeed': b64(edSeed),
-        'xSeed': b64(xSeed),
-      };
+  Map<String, Object?> toJson() => {'edSeed': b64(edSeed), 'xSeed': b64(xSeed)};
 
   static Future<ZIdentity> fromJson(Map<String, Object?> j) => fromSeeds(
         edSeed: unb64(j['edSeed'] as String),
@@ -165,7 +178,10 @@ class ContactBundle {
   Future<bool> verify() async {
     if (!handleStrongEdKey(edPub) || !handleStrongXKey(xPub)) return false;
     return ed25519VerifyStrict(
-        edPub, concatBytes([utf8.encode(bindContext), xPub]), bindingSig);
+      edPub,
+      concatBytes([utf8.encode(bindContext), xPub]),
+      bindingSig,
+    );
   }
 
   /// Encodes as a compact shareable string: `zc1.<base64url(json)>`.
@@ -192,8 +208,10 @@ class ContactBundle {
     final Map<String, Object?> j;
     try {
       j = jsonDecode(
-              utf8.decode(unb64url(trimmed.substring(contactCodePrefix.length))))
-          as Map<String, Object?>;
+        utf8.decode(
+          unb64url(trimmed.substring(contactCodePrefix.length)),
+        ),
+      ) as Map<String, Object?>;
     } catch (_) {
       throw const FormatException('corrupt contact code');
     }
@@ -218,15 +236,18 @@ class ContactBundle {
     // it as (§2.4, §21.4).
     if (!handleStrongEdKey(bundle.edPub)) {
       throw const FormatException(
-          'contact code key refused: not a strong Ed25519 key');
+        'contact code key refused: not a strong Ed25519 key',
+      );
     }
     if (!handleStrongXKey(bundle.xPub)) {
       throw const FormatException(
-          'contact code key refused: not a strong X25519 key');
+        'contact code key refused: not a strong X25519 key',
+      );
     }
     if (!await bundle.verify()) {
       throw const FormatException(
-          'contact code signature invalid (possible tampering)');
+        'contact code signature invalid (possible tampering)',
+      );
     }
     return bundle;
   }
@@ -252,8 +273,10 @@ class ContactBundle {
 Future<String> safetyNumber(Uint8List edPubA, Uint8List edPubB) async {
   final lo = _lexLess(edPubA, edPubB) ? edPubA : edPubB;
   final hi = identical(lo, edPubA) ? edPubB : edPubA;
-  return safetyNumberFromMaterial(concatBytes([lo, hi]),
-      context: safetyContext);
+  return safetyNumberFromMaterial(
+    concatBytes([lo, hi]),
+    context: safetyContext,
+  );
 }
 
 /// The display derivation shared by every version of the safety number: HKDF
@@ -263,8 +286,10 @@ Future<String> safetyNumber(Uint8List edPubA, Uint8List edPubB) async {
 /// v3 number for the same pair of people can never coincide, which matters
 /// because the v3 change is visible to every user exactly once and must not
 /// be mistakable for a key substitution.
-Future<String> safetyNumberFromMaterial(Uint8List ikm,
-    {required String context}) async {
+Future<String> safetyNumberFromMaterial(
+  Uint8List ikm, {
+  required String context,
+}) async {
   final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 60);
   final key = await hkdf.deriveKey(
     secretKey: SecretKey(ikm),

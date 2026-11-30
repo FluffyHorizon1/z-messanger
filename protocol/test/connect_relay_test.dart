@@ -138,9 +138,12 @@ void main() {
     final portProbe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final port = portProbe.port;
     await portProbe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     relay.stderr
         .transform(utf8.decoder)
         .listen((s) => print('[relay-err] ${s.trimRight()}'));
@@ -148,8 +151,9 @@ void main() {
     var up = false;
     for (var i = 0; i < 50 && !up; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         up = res.statusCode == 200;
@@ -177,8 +181,10 @@ void main() {
       // is given. A tap that presented its own upstream address would be the
       // machine-in-the-middle that binding exists to refuse — and was, when
       // this test first ran against it.
-      final upstream = await WebSocket.connect('ws://127.0.0.1:$port',
-          headers: {'host': req.headers.value('host') ?? ''});
+      final upstream = await WebSocket.connect(
+        'ws://127.0.0.1:$port',
+        headers: {'host': req.headers.value('host') ?? ''},
+      );
       void note(dynamic d) {
         if (d is! String) return;
         raw.add(d);
@@ -209,63 +215,72 @@ void main() {
         if (!gone.isCompleted) gone.complete();
       }
 
-      down.listen((d) {
-        inOrder = inOrder.then((_) async {
+      down.listen(
+        (d) {
+          inOrder = inOrder.then((_) async {
+            if (dead) return;
+            note(d);
+            final m = mitm;
+            Map<String, Object?>? f;
+            try {
+              final j = jsonDecode(d as String);
+              if (j is Map) f = j.cast<String, Object?>();
+            } catch (_) {}
+            final cutAt = drop;
+            if (cutAt != null &&
+                f != null &&
+                f['t'] == 'send' &&
+                f['id'] == cutAt.id) {
+              drop = null;
+              if (!cutAt.relayTakes) {
+                cut();
+                return;
+              }
+              answerLost = cutAt.id;
+            }
+            final payload = f?['payload'];
+            if (m != null &&
+                f != null &&
+                f['t'] == 'send' &&
+                '${f['id']}'.startsWith('z-connect-c') &&
+                payload is String) {
+              upstream.add(
+                jsonEncode({...f, 'payload': await m.rewrite(payload)}),
+              );
+            } else {
+              upstream.add(d);
+            }
+          });
+        },
+        onDone: () {
+          over();
+          inOrder = inOrder.then((_) => upstream.close());
+        },
+        onError: (_) {
+          over();
+          inOrder = inOrder.then((_) => upstream.close());
+        },
+      );
+      upstream.listen(
+        (d) {
           if (dead) return;
           note(d);
-          final m = mitm;
-          Map<String, Object?>? f;
-          try {
-            final j = jsonDecode(d as String);
-            if (j is Map) f = j.cast<String, Object?>();
-          } catch (_) {}
-          final cutAt = drop;
-          if (cutAt != null &&
-              f != null &&
-              f['t'] == 'send' &&
-              f['id'] == cutAt.id) {
-            drop = null;
-            if (!cutAt.relayTakes) {
-              cut();
-              return;
-            }
-            answerLost = cutAt.id;
+          final lost = answerLost;
+          if (lost != null && d is String) {
+            try {
+              final j = jsonDecode(d);
+              if (j is Map && j['t'] == 'sent' && j['id'] == lost) {
+                answerLost = null;
+                cut();
+                return;
+              }
+            } catch (_) {}
           }
-          final payload = f?['payload'];
-          if (m != null &&
-              f != null &&
-              f['t'] == 'send' &&
-              '${f['id']}'.startsWith('z-connect-c') &&
-              payload is String) {
-            upstream
-                .add(jsonEncode({...f, 'payload': await m.rewrite(payload)}));
-          } else {
-            upstream.add(d);
-          }
-        });
-      }, onDone: () {
-        over();
-        inOrder = inOrder.then((_) => upstream.close());
-      }, onError: (_) {
-        over();
-        inOrder = inOrder.then((_) => upstream.close());
-      });
-      upstream.listen((d) {
-        if (dead) return;
-        note(d);
-        final lost = answerLost;
-        if (lost != null && d is String) {
-          try {
-            final j = jsonDecode(d);
-            if (j is Map && j['t'] == 'sent' && j['id'] == lost) {
-              answerLost = null;
-              cut();
-              return;
-            }
-          } catch (_) {}
-        }
-        down.add(d);
-      }, onDone: () => down.close(), onError: (_) => down.close());
+          down.add(d);
+        },
+        onDone: () => down.close(),
+        onError: (_) => down.close(),
+      );
     });
     url = 'ws://127.0.0.1:${tap.port}';
   });
@@ -288,21 +303,29 @@ void main() {
   /// alongside the device identity whose routing id the relay must never see.
   Future<(ConnectIdentity, ZIdentity)> person(String name) async {
     final edSeed = randomBytes(32);
-    final id =
-        await ZIdentity.fromSeeds(edSeed: edSeed, xSeed: randomBytes(32));
-    final pq =
-        await HybridKeyPair.fromSeeds(edSeed: edSeed, mlSeed: randomBytes(32));
-    final code =
-        await ContactBundleV3.forIdentity(id, pq.publicKey, displayName: name);
+    final id = await ZIdentity.fromSeeds(
+      edSeed: edSeed,
+      xSeed: randomBytes(32),
+    );
+    final pq = await HybridKeyPair.fromSeeds(
+      edSeed: edSeed,
+      mlSeed: randomBytes(32),
+    );
+    final code = await ContactBundleV3.forIdentity(
+      id,
+      pq.publicKey,
+      displayName: name,
+    );
     return (
       await ConnectIdentity.fromCode(code.encode(), displayName: name),
-      id
+      id,
     );
   }
 
   /// Through storage and back — the app closing and reopening.
   Future<ConnectRun> reopen(ConnectRun r) async => ConnectRun.fromJson(
-      jsonDecode(jsonEncode(r.toJson())) as Map<String, Object?>);
+        jsonDecode(jsonEncode(r.toJson())) as Map<String, Object?>,
+      );
 
   /// How many envelopes with this id the relay was asked to carry.
   int sends(String id) =>
@@ -346,428 +369,580 @@ void main() {
     }
     return [
       for (final e in got)
-        if (e.id != marker) e
+        if (e.id != marker) e,
     ];
   }
 
-  test('1. the acceptor completes against a rendezvous the inviter left behind',
-      () async {
-    final (alice, _) = await person('Alice');
-    final (bob, _) = await person('Bob');
+  test(
+    '1. the acceptor completes against a rendezvous the inviter left behind',
+    () async {
+      final (alice, _) = await person('Alice');
+      final (bob, _) = await person('Bob');
 
-    // Alice makes an invite over lunch, posts it, and closes the app.
-    final inv = await ConnectRun.invite(me: alice);
-    final link = inv.code.link();
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      // Alice makes an invite over lunch, posts it, and closes the app.
+      final inv = await ConnectRun.invite(me: alice);
+      final link = inv.code.link();
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
 
-    // Midnight. Bob opens the link. Alice is not online, and never will be
-    // at the same moment as Bob in this test: each step below is a whole
-    // connect-act-disconnect, one side at a time.
-    final code = ConnectCode.fromLink(link);
-    expect(code, isNotNull, reason: 'the link round-trips to the code');
-    final acc = ConnectRun.accept(me: bob, code: code!);
+      // Midnight. Bob opens the link. Alice is not online, and never will be
+      // at the same moment as Bob in this test: each step below is a whole
+      // connect-act-disconnect, one side at a time.
+      final code = ConnectCode.fromLink(link);
+      expect(code, isNotNull, reason: 'the link round-trips to the code');
+      final acc = ConnectRun.accept(me: bob, code: code!);
 
-    expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.confirm);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.confirm);
+      expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.confirm);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.confirm);
 
-    // Both screens show the same eight digits, over the same channel.
-    expect(inv.session!.sas, matches(RegExp(r'^\d{4} \d{4}$')));
-    expect(acc.session!.sas, inv.session!.sas);
-    expect(b64(acc.session!.channelKey), b64(inv.session!.channelKey));
+      // Both screens show the same eight digits, over the same channel.
+      expect(inv.session!.sas, matches(RegExp(r'^\d{4} \d{4}$')));
+      expect(acc.session!.sas, inv.session!.sas);
+      expect(b64(acc.session!.channelKey), b64(inv.session!.channelKey));
 
-    // One ceremony added both people, and each ends holding something its
-    // existing scan path accepts.
-    expect(inv.session!.peer.displayName, 'Bob');
-    expect(acc.session!.peer.displayName, 'Alice');
-    expect(
-        b64((await ContactBundleV3.decode(inv.session!.peer.contactCode))
-            .accountEdPub),
-        b64(bob.accountEdPub));
-    expect(
-        b64((await ContactBundleV3.decode(acc.session!.peer.contactCode))
-            .accountEdPub),
-        b64(alice.accountEdPub));
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      // One ceremony added both people, and each ends holding something its
+      // existing scan path accepts.
+      expect(inv.session!.peer.displayName, 'Bob');
+      expect(acc.session!.peer.displayName, 'Alice');
+      expect(
+        b64(
+          (await ContactBundleV3.decode(
+            inv.session!.peer.contactCode,
+          ))
+              .accountEdPub,
+        ),
+        b64(bob.accountEdPub),
+      );
+      expect(
+        b64(
+          (await ContactBundleV3.decode(
+            acc.session!.peer.contactCode,
+          ))
+              .accountEdPub,
+        ),
+        b64(alice.accountEdPub),
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
-  test('2. both sides resume after a restart and the ceremony still finishes',
-      () async {
-    final (alice, _) = await person('Alice');
-    final (bob, _) = await person('Bob');
+  test(
+    '2. both sides resume after a restart and the ceremony still finishes',
+    () async {
+      final (alice, _) = await person('Alice');
+      final (bob, _) = await person('Bob');
 
-    // Written to storage before anything is posted, and re-read after every
-    // step: nothing below ever holds a run in memory across two steps.
-    var inv = await reopen(await ConnectRun.invite(me: alice));
-    final code = inv.code;
+      // Written to storage before anything is posted, and re-read after every
+      // step: nothing below ever holds a run in memory across two steps.
+      var inv = await reopen(await ConnectRun.invite(me: alice));
+      final code = inv.code;
 
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    inv = await reopen(inv);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      inv = await reopen(inv);
 
-    var acc = await reopen(ConnectRun.accept(me: bob, code: code));
-    expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    acc = await reopen(acc);
+      var acc = await reopen(ConnectRun.accept(me: bob, code: code));
+      expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      acc = await reopen(acc);
 
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    inv = await reopen(inv);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      inv = await reopen(inv);
 
-    expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.confirm);
-    acc = await reopen(acc);
+      expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.confirm);
+      acc = await reopen(acc);
 
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.confirm);
-    inv = await reopen(inv);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.confirm);
+      inv = await reopen(inv);
 
-    expect(inv.session, isNotNull);
-    expect(acc.session!.sas, inv.session!.sas);
-    expect(b64(acc.session!.channelKey), b64(inv.session!.channelKey));
-    expect(inv.session!.peer.displayName, 'Bob');
-    expect(acc.session!.peer.displayName, 'Alice');
-    expect(b64(inv.code.secret), b64(code.secret),
-        reason: 'the reopened run is the same invite, not a new one');
+      expect(inv.session, isNotNull);
+      expect(acc.session!.sas, inv.session!.sas);
+      expect(b64(acc.session!.channelKey), b64(inv.session!.channelKey));
+      expect(inv.session!.peer.displayName, 'Bob');
+      expect(acc.session!.peer.displayName, 'Alice');
+      expect(
+        b64(inv.code.secret),
+        b64(code.secret),
+        reason: 'the reopened run is the same invite, not a new one',
+      );
 
-    // Durable means the resumed side knows where it got to. A run that had
-    // forgotten it was already open would re-post its commitment; the relay
-    // was asked to carry each of the four exactly once.
-    for (final id in const [
-      'z-connect-c1',
-      'z-connect-c2',
-      'z-connect-c3',
-      'z-connect-c4'
-    ]) {
-      expect(sends(id), 1, reason: '$id posted once, by a run read from JSON');
-    }
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      // Durable means the resumed side knows where it got to. A run that had
+      // forgotten it was already open would re-post its commitment; the relay
+      // was asked to carry each of the four exactly once.
+      for (final id in const [
+        'z-connect-c1',
+        'z-connect-c2',
+        'z-connect-c3',
+        'z-connect-c4',
+      ]) {
+        expect(
+          sends(id),
+          1,
+          reason: '$id posted once, by a run read from JSON',
+        );
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
-  test('3. an invite past its lifetime is refused while the mailbox still '
+  test(
+      '3. an invite past its lifetime is refused while the mailbox still '
       'holds the envelope', () async {
     final (alice, _) = await person('Alice');
     final (bob, _) = await person('Bob');
 
     final t0 = DateTime.now().millisecondsSinceEpoch;
     final inv = await ConnectRun.invite(me: alice, nowMs: t0);
-    expect(await inv.step(relayUrl: url, nowMs: t0, poll: p),
-        ConnectProgress.waiting);
+    expect(
+      await inv.step(relayUrl: url, nowMs: t0, poll: p),
+      ConnectProgress.waiting,
+    );
 
     // Bob opens the link a day and a half later.
     final late = t0 + connectInviteLifetime.inMilliseconds + 1;
     final acc = ConnectRun.accept(me: bob, code: inv.code, nowMs: t0);
-    expect(await acc.step(relayUrl: url, nowMs: late, poll: p),
-        ConnectProgress.expired);
+    expect(
+      await acc.step(relayUrl: url, nowMs: late, poll: p),
+      ConnectProgress.expired,
+    );
     expect(acc.session, isNull);
-    expect(sends('z-connect-c2'), 0,
-        reason: 'a refused invite posts nothing: the step never connects');
+    expect(
+      sends('z-connect-c2'),
+      0,
+      reason: 'a refused invite posts nothing: the step never connects',
+    );
 
     // The relay was never told the lifetime, and enforces nothing: the
     // envelope Bob refused to act on is still sitting in his mailbox.
     final held = await peek(inv.code, 'r');
-    expect(held.map((e) => e.id), contains('z-connect-c1'),
-        reason: 'the refusal is the client keeping a rule, not the store');
+    expect(
+      held.map((e) => e.id),
+      contains('z-connect-c1'),
+      reason: 'the refusal is the client keeping a rule, not the store',
+    );
 
     // And the inviter refuses too, once its own clock is past the lifetime.
-    expect(await inv.step(relayUrl: url, nowMs: late, poll: p),
-        ConnectProgress.expired);
+    expect(
+      await inv.step(relayUrl: url, nowMs: late, poll: p),
+      ConnectProgress.expired,
+    );
 
     // One millisecond earlier it would still have worked, which is what
     // makes the boundary the lifetime rather than an accident.
     expect(
-        await inv.step(
-            relayUrl: url,
-            nowMs: t0 + connectInviteLifetime.inMilliseconds,
-            poll: p),
-        ConnectProgress.waiting);
+      await inv.step(
+        relayUrl: url,
+        nowMs: t0 + connectInviteLifetime.inMilliseconds,
+        poll: p,
+      ),
+      ConnectProgress.waiting,
+    );
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('4. a second attempt on a spent invite is refused', () async {
-    final (alice, _) = await person('Alice');
-    final (bob, _) = await person('Bob');
+  test(
+    '4. a second attempt on a spent invite is refused',
+    () async {
+      final (alice, _) = await person('Alice');
+      final (bob, _) = await person('Bob');
 
-    final inv = await ConnectRun.invite(me: alice);
-    final acc = ConnectRun.accept(me: bob, code: inv.code);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.confirm);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.confirm);
-
-    // Before the two humans have compared the digits the run is complete but
-    // not yet spent; confirming (or abandoning) spends it.
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.done);
-    inv.confirmed();
-    acc.confirmed();
-    expect(inv.finished, isTrue);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.spent);
-
-    // Somebody else who got hold of the same link gets nowhere: the inviter
-    // will not answer a second ceremony on a spent invite.
-    final (mallory, _) = await person('Mallory');
-    final second = ConnectRun.accept(me: mallory, code: inv.code);
-    expect(await second.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.spent);
-    expect(await second.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(second.session, isNull);
-
-    // Nor is there a transcript left in relay RAM for it to replay: the
-    // finished ceremony acknowledged its mailboxes empty.
-    for (final role in const ['i', 'r']) {
-      final left = await peek(inv.code, role);
-      expect(left.where((e) => e.id.startsWith('z-connect-c')), isEmpty,
-          reason: 'mailbox $role was left empty');
-    }
-  }, timeout: const Timeout(Duration(minutes: 3)));
-
-  test('5. the relay sees two throwaway mailboxes and nothing else', () async {
-    // Two-word names on purpose: a space cannot occur inside base64, so the
-    // sweep below cannot pass by luck and cannot fail by coincidence either.
-    final (alice, aliceDev) = await person('Alice Quartermain');
-    final (bob, bobDev) = await person('Bob Wickersham');
-
-    final inv = await ConnectRun.invite(me: alice);
-    final acc = ConnectRun.accept(me: bob, code: inv.code);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.confirm);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.confirm);
-    expect(inv.session!.sas, acc.session!.sas);
-
-    final mailboxes = {
-      for (final role in const ['i', 'r'])
-        await (await mailboxIdentity(inv.code, role)).routingId()
-    };
-    expect(mailboxes.length, 2);
-
-    // Every routing id the relay handled, in any direction, in any frame.
-    final handled = <String>{};
-    for (final f in seen) {
-      switch (f['t']) {
-        case 'ready':
-          handled.add(f['id'] as String);
-        case 'send':
-        case 'delivered':
-          final to = f['to'];
-          if (to is String) handled.add(to);
-        case 'msg':
-          final from = f['from'];
-          if (from is String && from.isNotEmpty) handled.add(from);
-      }
-    }
-    expect(handled, mailboxes,
-        reason: 'the exchange names the two mailboxes and nobody else');
-
-    // Every key the relay was asked to authenticate belongs to a mailbox.
-    final authed = {
-      for (final f in seen.where((f) => f['t'] == 'auth')) f['pub'] as String
-    };
-    final mailboxKeys = {
-      for (final role in const ['i', 'r'])
-        b64((await mailboxIdentity(inv.code, role)).edPub)
-    };
-    expect(authed, mailboxKeys);
-
-    // And nothing about either real identity crossed the wire in any form:
-    // the reveals travel sealed under the channel the ephemerals derive.
-    final wire = raw.join('\n');
-    expect(wire, isNotEmpty);
-    final forbidden = <String, String>{
-      "Alice's routing id": await aliceDev.routingId(),
-      "Bob's routing id": await bobDev.routingId(),
-      "Alice's account key": b64(alice.accountEdPub),
-      "Bob's account key": b64(bob.accountEdPub),
-      "Alice's account key (url)": b64url(alice.accountEdPub),
-      "Bob's account key (url)": b64url(bob.accountEdPub),
-      "Alice's contact code": alice.contactCode,
-      "Bob's contact code": bob.contactCode,
-      "Alice's display name": 'Alice Quartermain',
-      "Bob's display name": 'Bob Wickersham',
-    };
-    forbidden.forEach((what, needle) {
-      expect(wire.contains(needle), isFalse, reason: '$what reached the relay');
-    });
-
-    // Belt and braces: a mailbox is not a real routing id.
-    expect(mailboxes, isNot(contains(await aliceDev.routingId())));
-    expect(mailboxes, isNot(contains(await bobDev.routingId())));
-  }, timeout: const Timeout(Duration(minutes: 2)));
-
-  test('6. the group bit rides the same four frames, read or ignored',
-      () async {
-    final (alice, _) = await person('Alice');
-    final (bob, _) = await person('Bob');
-
-    /// One whole ceremony through the tap, each side through storage after
-    /// every step. Returns both runs and message 3 as the relay carried it.
-    Future<(ConnectRun, ConnectRun, String)> through(
-        bool? group, bool aware) async {
-      seen.clear();
-      var inv = await reopen(await ConnectRun.invite(me: alice, group: group));
-      var acc = await reopen(
-          ConnectRun.accept(me: bob, code: inv.code, groupAware: aware));
+      final inv = await ConnectRun.invite(me: alice);
+      final acc = ConnectRun.accept(me: bob, code: inv.code);
       expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-      inv = await reopen(inv);
       expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-      acc = await reopen(acc);
       expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-      inv = await reopen(inv);
       expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.confirm);
-      acc = await reopen(acc);
       expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.confirm);
-      inv = await reopen(inv);
-      expect(acc.session!.sas, inv.session!.sas);
-      final x3 = seen
-          .where((f) => f['t'] == 'send' && f['id'] == 'z-connect-c3')
-          .single['payload'] as String;
-      for (final id in const [
-        'z-connect-c1',
-        'z-connect-c2',
-        'z-connect-c3',
-        'z-connect-c4'
-      ]) {
-        expect(sends(id), 1, reason: 'the same four frames, $id once');
+
+      // Before the two humans have compared the digits the run is complete but
+      // not yet spent; confirming (or abandoning) spends it.
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.done);
+      inv.confirmed();
+      acc.confirmed();
+      expect(inv.finished, isTrue);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.spent);
+
+      // Somebody else who got hold of the same link gets nowhere: the inviter
+      // will not answer a second ceremony on a spent invite.
+      final (mallory, _) = await person('Mallory');
+      final second = ConnectRun.accept(me: mallory, code: inv.code);
+      expect(
+        await second.step(relayUrl: url, poll: p),
+        ConnectProgress.waiting,
+      );
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.spent);
+      expect(
+        await second.step(relayUrl: url, poll: p),
+        ConnectProgress.waiting,
+      );
+      expect(second.session, isNull);
+
+      // Nor is there a transcript left in relay RAM for it to replay: the
+      // finished ceremony acknowledged its mailboxes empty.
+      for (final role in const ['i', 'r']) {
+        final left = await peek(inv.code, role);
+        expect(
+          left.where((e) => e.id.startsWith('z-connect-c')),
+          isEmpty,
+          reason: 'mailbox $role was left empty',
+        );
       }
-      return (inv, acc, x3);
-    }
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-    // Both sides know the bit, and it came through storage on both.
-    final (inv, acc, x3Set) = await through(true, true);
-    expect(acc.session!.group, isTrue,
-        reason: 'the acceptor read that a group is attached');
-    expect(inv.session!.group, isTrue,
-        reason: 'and the inviter read it back');
-    expect((jsonDecode(x3Set) as Map).keys.toSet(), {'k', 'ephx', 'blob'},
-        reason: 'nothing outside the seal');
+  test(
+    '5. the relay sees two throwaway mailboxes and nothing else',
+    () async {
+      // Two-word names on purpose: a space cannot occur inside base64, so the
+      // sweep below cannot pass by luck and cannot fail by coincidence either.
+      final (alice, aliceDev) = await person('Alice Quartermain');
+      final (bob, bobDev) = await person('Bob Wickersham');
 
-    // An acceptor from before the bit: the same ceremony, completed, and
-    // neither side's session claims anything about a group.
-    final (invOld, accOld, _) = await through(true, false);
-    expect(accOld.session!.group, isNull);
-    expect(invOld.session!.group, isNull,
-        reason: 'no repetition came back: that client knows of no group');
+      final inv = await ConnectRun.invite(me: alice);
+      final acc = ConnectRun.accept(me: bob, code: inv.code);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.confirm);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.confirm);
+      expect(inv.session!.sas, acc.session!.sas);
 
-    // The same inviter's plain invite: message 3 is the same length at the
-    // relay, so the relay cannot tell the two kinds of invite apart by size.
-    final (_, accPlain, x3Clear) = await through(false, true);
-    expect(accPlain.session!.group, isFalse);
-    expect(x3Clear.length, x3Set.length,
-        reason: 'message 3 as the relay received it: one length, bit or no');
-    print('message 3 at the relay: bit set ${x3Set.length} bytes, '
-        'bit clear ${x3Clear.length} bytes');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      final mailboxes = {
+        for (final role in const ['i', 'r'])
+          await (await mailboxIdentity(inv.code, role)).routingId(),
+      };
+      expect(mailboxes.length, 2);
 
-  test('7. a relay in the middle cannot complete an invite made now',
-      () async {
-    final (alice, _) = await person('Alice');
-    final (bob, _) = await person('Bob');
-    final (m1, _) = await person('Bob');
-    final (m2, _) = await person('Alice');
-    final middle = RelayInTheMiddle(
+      // Every routing id the relay handled, in any direction, in any frame.
+      final handled = <String>{};
+      for (final f in seen) {
+        switch (f['t']) {
+          case 'ready':
+            handled.add(f['id'] as String);
+          case 'send':
+          case 'delivered':
+            final to = f['to'];
+            if (to is String) handled.add(to);
+          case 'msg':
+            final from = f['from'];
+            if (from is String && from.isNotEmpty) handled.add(from);
+        }
+      }
+      expect(
+        handled,
+        mailboxes,
+        reason: 'the exchange names the two mailboxes and nobody else',
+      );
+
+      // Every key the relay was asked to authenticate belongs to a mailbox.
+      final authed = {
+        for (final f in seen.where((f) => f['t'] == 'auth')) f['pub'] as String,
+      };
+      final mailboxKeys = {
+        for (final role in const ['i', 'r'])
+          b64((await mailboxIdentity(inv.code, role)).edPub),
+      };
+      expect(authed, mailboxKeys);
+
+      // And nothing about either real identity crossed the wire in any form:
+      // the reveals travel sealed under the channel the ephemerals derive.
+      final wire = raw.join('\n');
+      expect(wire, isNotEmpty);
+      final forbidden = <String, String>{
+        "Alice's routing id": await aliceDev.routingId(),
+        "Bob's routing id": await bobDev.routingId(),
+        "Alice's account key": b64(alice.accountEdPub),
+        "Bob's account key": b64(bob.accountEdPub),
+        "Alice's account key (url)": b64url(alice.accountEdPub),
+        "Bob's account key (url)": b64url(bob.accountEdPub),
+        "Alice's contact code": alice.contactCode,
+        "Bob's contact code": bob.contactCode,
+        "Alice's display name": 'Alice Quartermain',
+        "Bob's display name": 'Bob Wickersham',
+      };
+      forbidden.forEach((what, needle) {
+        expect(
+          wire.contains(needle),
+          isFalse,
+          reason: '$what reached the relay',
+        );
+      });
+
+      // Belt and braces: a mailbox is not a real routing id.
+      expect(mailboxes, isNot(contains(await aliceDev.routingId())));
+      expect(mailboxes, isNot(contains(await bobDev.routingId())));
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    '6. the group bit rides the same four frames, read or ignored',
+    () async {
+      final (alice, _) = await person('Alice');
+      final (bob, _) = await person('Bob');
+
+      /// One whole ceremony through the tap, each side through storage after
+      /// every step. Returns both runs and message 3 as the relay carried it.
+      Future<(ConnectRun, ConnectRun, String)> through(
+        bool? group,
+        bool aware,
+      ) async {
+        seen.clear();
+        var inv = await reopen(
+          await ConnectRun.invite(me: alice, group: group),
+        );
+        var acc = await reopen(
+          ConnectRun.accept(me: bob, code: inv.code, groupAware: aware),
+        );
+        expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+        inv = await reopen(inv);
+        expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+        acc = await reopen(acc);
+        expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+        inv = await reopen(inv);
+        expect(await acc.step(relayUrl: url, poll: p), ConnectProgress.confirm);
+        acc = await reopen(acc);
+        expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.confirm);
+        inv = await reopen(inv);
+        expect(acc.session!.sas, inv.session!.sas);
+        final x3 = seen
+            .where((f) => f['t'] == 'send' && f['id'] == 'z-connect-c3')
+            .single['payload'] as String;
+        for (final id in const [
+          'z-connect-c1',
+          'z-connect-c2',
+          'z-connect-c3',
+          'z-connect-c4',
+        ]) {
+          expect(sends(id), 1, reason: 'the same four frames, $id once');
+        }
+        return (inv, acc, x3);
+      }
+
+      // Both sides know the bit, and it came through storage on both.
+      final (inv, acc, x3Set) = await through(true, true);
+      expect(
+        acc.session!.group,
+        isTrue,
+        reason: 'the acceptor read that a group is attached',
+      );
+      expect(
+        inv.session!.group,
+        isTrue,
+        reason: 'and the inviter read it back',
+      );
+      expect(
+          (jsonDecode(x3Set) as Map).keys.toSet(),
+          {
+            'k',
+            'ephx',
+            'blob',
+          },
+          reason: 'nothing outside the seal');
+
+      // An acceptor from before the bit: the same ceremony, completed, and
+      // neither side's session claims anything about a group.
+      final (invOld, accOld, _) = await through(true, false);
+      expect(accOld.session!.group, isNull);
+      expect(
+        invOld.session!.group,
+        isNull,
+        reason: 'no repetition came back: that client knows of no group',
+      );
+
+      // The same inviter's plain invite: message 3 is the same length at the
+      // relay, so the relay cannot tell the two kinds of invite apart by size.
+      final (_, accPlain, x3Clear) = await through(false, true);
+      expect(accPlain.session!.group, isFalse);
+      expect(
+        x3Clear.length,
+        x3Set.length,
+        reason: 'message 3 as the relay received it: one length, bit or no',
+      );
+      print(
+        'message 3 at the relay: bit set ${x3Set.length} bytes, '
+        'bit clear ${x3Clear.length} bytes',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    '7. a relay in the middle cannot complete an invite made now',
+    () async {
+      final (alice, _) = await person('Alice');
+      final (bob, _) = await person('Bob');
+      final (m1, _) = await person('Bob');
+      final (m2, _) = await person('Alice');
+      final middle = RelayInTheMiddle(
         asInviter: (code: m2.contactCode, name: 'Alice'),
-        asAcceptor: (code: m1.contactCode, name: 'Bob'));
-    mitm = middle;
+        asAcceptor: (code: m1.contactCode, name: 'Bob'),
+      );
+      mitm = middle;
 
-    final inv = await ConnectRun.invite(me: alice);
-    final acc = ConnectRun.accept(me: bob, code: inv.code);
-    final progress = <ConnectProgress>[];
-    for (var i = 0; i < 3; i++) {
-      progress.add(await inv.step(relayUrl: url, poll: p));
-      progress.add(await acc.step(relayUrl: url, poll: p));
-    }
+      final inv = await ConnectRun.invite(me: alice);
+      final acc = ConnectRun.accept(me: bob, code: inv.code);
+      final progress = <ConnectProgress>[];
+      for (var i = 0; i < 3; i++) {
+        progress.add(await inv.step(relayUrl: url, poll: p));
+        progress.add(await acc.step(relayUrl: url, poll: p));
+      }
 
-    expect(middle.replaced, containsAll(['x1', 'x2', 'x3']),
-        reason: 'the relay rewrote what it carried');
-    expect(acc.session, isNull, reason: 'the acceptor never had a peer');
-    expect(acc.abortReason, isNotNull,
-        reason: 'it stopped at the opening it could not open');
-    expect(acc.finished, isTrue, reason: 'and the invite is spent');
-    expect(inv.session, isNull, reason: 'nor did the inviter');
-    expect(sends('z-connect-c4'), 0,
-        reason: 'the acceptor revealed itself to nobody');
-    expect(middle.readFromInviter, isNull,
-        reason: "the relay could not open the inviter's reveal");
-    expect(middle.readFromAcceptor, isNull);
-    print('relay in the middle, an invite made now: $progress');
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      expect(
+        middle.replaced,
+        containsAll(['x1', 'x2', 'x3']),
+        reason: 'the relay rewrote what it carried',
+      );
+      expect(acc.session, isNull, reason: 'the acceptor never had a peer');
+      expect(
+        acc.abortReason,
+        isNotNull,
+        reason: 'it stopped at the opening it could not open',
+      );
+      expect(acc.finished, isTrue, reason: 'and the invite is spent');
+      expect(inv.session, isNull, reason: 'nor did the inviter');
+      expect(
+        sends('z-connect-c4'),
+        0,
+        reason: 'the acceptor revealed itself to nobody',
+      );
+      expect(
+        middle.readFromInviter,
+        isNull,
+        reason: "the relay could not open the inviter's reveal",
+      );
+      expect(middle.readFromAcceptor, isNull);
+      print('relay in the middle, an invite made now: $progress');
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
-  test('8. the same relay completes an invite of version 1', () async {
-    final (alice, _) = await person('Alice');
-    final (bob, _) = await person('Bob');
-    final (m1, _) = await person('Bob');
-    final (m2, _) = await person('Alice');
-    final middle = RelayInTheMiddle(
+  test(
+    '8. the same relay completes an invite of version 1',
+    () async {
+      final (alice, _) = await person('Alice');
+      final (bob, _) = await person('Bob');
+      final (m1, _) = await person('Bob');
+      final (m2, _) = await person('Alice');
+      final middle = RelayInTheMiddle(
         asInviter: (code: m2.contactCode, name: 'Alice'),
-        asAcceptor: (code: m1.contactCode, name: 'Bob'));
-    mitm = middle;
+        asAcceptor: (code: m1.contactCode, name: 'Bob'),
+      );
+      mitm = middle;
 
-    // An inviter from before ADR 0024 makes version 1; this client opens it.
-    final inv = await ConnectRun.invite(
-        me: alice, code: ConnectCode.generate(version: 1));
-    final acc = ConnectRun.accept(
-        me: bob, code: ConnectCode.parse(inv.code.text), groupAware: true);
-    expect(acc.code.version, 1);
-    for (var i = 0; i < 3 && (inv.session == null || acc.session == null); i++) {
-      await inv.step(relayUrl: url, poll: p);
-      await acc.step(relayUrl: url, poll: p);
-    }
+      // An inviter from before ADR 0024 makes version 1; this client opens it.
+      final inv = await ConnectRun.invite(
+        me: alice,
+        code: ConnectCode.generate(version: 1),
+      );
+      final acc = ConnectRun.accept(
+        me: bob,
+        code: ConnectCode.parse(inv.code.text),
+        groupAware: true,
+      );
+      expect(acc.code.version, 1);
+      for (var i = 0;
+          i < 3 && (inv.session == null || acc.session == null);
+          i++) {
+        await inv.step(relayUrl: url, poll: p);
+        await acc.step(relayUrl: url, poll: p);
+      }
 
-    expect(middle.replaced, ['x1', 'x2', 'x3', 'x4']);
-    expect(inv.session, isNotNull, reason: 'the inviter reached the digits');
-    expect(acc.session, isNotNull, reason: 'and so did the acceptor');
-    expect(inv.session!.peer.displayName, 'Bob');
-    expect(acc.session!.peer.displayName, 'Alice');
-    expect(b64(inv.session!.peer.accountEdPub), b64(m1.accountEdPub),
-        reason: "the inviter's \"Bob\" is the relay");
-    expect(b64(acc.session!.peer.accountEdPub), b64(m2.accountEdPub),
-        reason: "the acceptor's \"Alice\" is the relay");
-    expect(middle.readFromInviter?['code'], alice.contactCode,
-        reason: "the relay read the inviter's reveal");
-    expect(middle.readFromAcceptor?['code'], bob.contactCode,
-        reason: "and the acceptor's");
-    expect(acc.session!.sas, isNot(inv.session!.sas),
-        reason: 'what a comparison of the digits would have caught');
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      expect(middle.replaced, ['x1', 'x2', 'x3', 'x4']);
+      expect(inv.session, isNotNull, reason: 'the inviter reached the digits');
+      expect(acc.session, isNotNull, reason: 'and so did the acceptor');
+      expect(inv.session!.peer.displayName, 'Bob');
+      expect(acc.session!.peer.displayName, 'Alice');
+      expect(
+        b64(inv.session!.peer.accountEdPub),
+        b64(m1.accountEdPub),
+        reason: "the inviter's \"Bob\" is the relay",
+      );
+      expect(
+        b64(acc.session!.peer.accountEdPub),
+        b64(m2.accountEdPub),
+        reason: "the acceptor's \"Alice\" is the relay",
+      );
+      expect(
+        middle.readFromInviter?['code'],
+        alice.contactCode,
+        reason: "the relay read the inviter's reveal",
+      );
+      expect(
+        middle.readFromAcceptor?['code'],
+        bob.contactCode,
+        reason: "and the acceptor's",
+      );
+      expect(
+        acc.session!.sas,
+        isNot(inv.session!.sas),
+        reason: 'what a comparison of the digits would have caught',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
-  test('9. a side that refuses whom the other revealed ends it there',
-      () async {
-    final (alice, _) = await person('Alice');
-    final (bob, _) = await person('Bob');
-    Future<bool> isAlice(ConnectIdentity p) async =>
-        b64(p.accountEdPub) == b64(alice.accountEdPub);
-    Future<bool> isBob(ConnectIdentity p) async =>
-        b64(p.accountEdPub) == b64(bob.accountEdPub);
+  test(
+    '9. a side that refuses whom the other revealed ends it there',
+    () async {
+      final (alice, _) = await person('Alice');
+      final (bob, _) = await person('Bob');
+      Future<bool> isAlice(ConnectIdentity p) async =>
+          b64(p.accountEdPub) == b64(alice.accountEdPub);
+      Future<bool> isBob(ConnectIdentity p) async =>
+          b64(p.accountEdPub) == b64(bob.accountEdPub);
 
-    // Bob refuses Alice the moment her reveal opens: no message 4.
-    final inv = await ConnectRun.invite(me: alice);
-    final acc = ConnectRun.accept(me: bob, code: inv.code);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await acc.step(relayUrl: url, poll: p, refusePeer: isAlice),
-        ConnectProgress.waiting);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await acc.step(relayUrl: url, poll: p, refusePeer: isAlice),
-        ConnectProgress.aborted);
-    expect(acc.session, isNull);
-    expect(acc.finished, isTrue, reason: 'the invite is spent');
-    expect(sends('z-connect-c4'), 0, reason: 'Bob never revealed himself');
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting,
-        reason: 'Alice is left waiting, and is told nothing');
+      // Bob refuses Alice the moment her reveal opens: no message 4.
+      final inv = await ConnectRun.invite(me: alice);
+      final acc = ConnectRun.accept(me: bob, code: inv.code);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      expect(
+        await acc.step(relayUrl: url, poll: p, refusePeer: isAlice),
+        ConnectProgress.waiting,
+      );
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      expect(
+        await acc.step(relayUrl: url, poll: p, refusePeer: isAlice),
+        ConnectProgress.aborted,
+      );
+      expect(acc.session, isNull);
+      expect(acc.finished, isTrue, reason: 'the invite is spent');
+      expect(sends('z-connect-c4'), 0, reason: 'Bob never revealed himself');
+      expect(
+        await inv.step(relayUrl: url, poll: p),
+        ConnectProgress.waiting,
+        reason: 'Alice is left waiting, and is told nothing',
+      );
 
-    // Alice refuses Bob the moment his reveal opens: no session.
-    final inv2 = await ConnectRun.invite(me: alice);
-    final acc2 = ConnectRun.accept(me: bob, code: inv2.code);
-    expect(await inv2.step(relayUrl: url, poll: p, refusePeer: isBob),
-        ConnectProgress.waiting);
-    expect(await acc2.step(relayUrl: url, poll: p), ConnectProgress.waiting);
-    expect(await inv2.step(relayUrl: url, poll: p, refusePeer: isBob),
-        ConnectProgress.waiting);
-    expect(await acc2.step(relayUrl: url, poll: p), ConnectProgress.confirm);
-    expect(await inv2.step(relayUrl: url, poll: p, refusePeer: isBob),
-        ConnectProgress.aborted);
-    expect(inv2.session, isNull);
-    expect(inv2.finished, isTrue);
-    // And the refusal outlives the app: read back, the run is spent.
-    expect(await (await reopen(inv2)).step(relayUrl: url, poll: p),
-        ConnectProgress.spent);
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      // Alice refuses Bob the moment his reveal opens: no session.
+      final inv2 = await ConnectRun.invite(me: alice);
+      final acc2 = ConnectRun.accept(me: bob, code: inv2.code);
+      expect(
+        await inv2.step(relayUrl: url, poll: p, refusePeer: isBob),
+        ConnectProgress.waiting,
+      );
+      expect(await acc2.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+      expect(
+        await inv2.step(relayUrl: url, poll: p, refusePeer: isBob),
+        ConnectProgress.waiting,
+      );
+      expect(await acc2.step(relayUrl: url, poll: p), ConnectProgress.confirm);
+      expect(
+        await inv2.step(relayUrl: url, poll: p, refusePeer: isBob),
+        ConnectProgress.aborted,
+      );
+      expect(inv2.session, isNull);
+      expect(inv2.finished, isTrue);
+      // And the refusal outlives the app: read back, the run is spent.
+      expect(
+        await (await reopen(inv2)).step(relayUrl: url, poll: p),
+        ConnectProgress.spent,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
-  test('10. a message 2 or 3 whose post the link drops is posted again, as '
+  test(
+      '10. a message 2 or 3 whose post the link drops is posted again, as '
       'it was, and the ceremony completes', () async {
     // One invite for each place the link drops — the acceptor's message 2,
     // the inviter's message 3, before the relay has it or after, its answer
@@ -806,15 +981,21 @@ void main() {
         expect(await stepOf(true), ConnectProgress.waiting); // message 2
       }
       drop = (id: at, relayTakes: relayTakes);
-      await expectLater(stepOf(acceptorDrops), throwsA(isA<RelayException>()),
-          reason: 'a post that fails is thrown, not returned');
+      await expectLater(
+        stepOf(acceptorDrops),
+        throwsA(isA<RelayException>()),
+        reason: 'a post that fails is thrown, not returned',
+      );
       expect(drop, isNull, reason: 'the link dropped at $at');
       // Each step's run is read back from storage, so what goes next is
       // what the record held.
       // The same side's next step comes before the other has answered, and
       // posts the message again.
       expect(await stepOf(acceptorDrops), ConnectProgress.waiting);
-      final copies = (await held(code, acceptorDrops ? 'i' : 'r'))
+      final copies = (await held(
+        code,
+        acceptorDrops ? 'i' : 'r',
+      ))
           .where((e) => e.id == at)
           .length;
       for (var i = 0;
@@ -825,25 +1006,30 @@ void main() {
       }
       final posts = [
         for (final f in seen)
-          if (f['t'] == 'send' && f['id'] == at) f['payload']
+          if (f['t'] == 'send' && f['id'] == at) f['payload'],
       ];
-      final left = [...await held(code, 'i'), ...await held(code, 'r')]
-          .where((e) => e.id.startsWith('z-connect-c'));
+      final left = [
+        ...await held(code, 'i'),
+        ...await held(code, 'r'),
+      ].where((e) => e.id.startsWith('z-connect-c'));
       final both = inv.session != null &&
           acc.session != null &&
           inv.session!.sas == acc.session!.sas;
-      ended.add('${both ? 'one string' : 'no string'}; $at posts: '
-          '${posts.length}, messages: ${posts.toSet().length}, held: $copies, '
-          'left: ${left.length}');
+      ended.add(
+        '${both ? 'one string' : 'no string'}; $at posts: '
+        '${posts.length}, messages: ${posts.toSet().length}, held: $copies, '
+        'left: ${left.length}',
+      );
     }
     expect(ended, [
       for (final at in const ['z-connect-c2', 'z-connect-c3'])
         for (var i = 0; i < 2; i++)
-          'one string; $at posts: 2, messages: 1, held: 1, left: 0'
+          'one string; $at posts: 2, messages: 1, held: 1, left: 0',
     ]);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('11. a run written down where step asks comes back from any of those '
+  test(
+      '11. a run written down where step asks comes back from any of those '
       'writes to the same ceremony', () async {
     // A ceremony, the two sides taking turns — Alice's round first — each
     // through storage: the record an app holds is the last write [persist]
@@ -853,8 +1039,10 @@ void main() {
     // [after] too, it dies just after that write, and comes back from it.
     // What was written, where it ended, and what the relay was asked to
     // carry and still holds, by mailbox.
-    Future<(List<String>, String)> ceremony(
-        {int? dieAt, bool after = false}) async {
+    Future<(List<String>, String)> ceremony({
+      int? dieAt,
+      bool after = false,
+    }) async {
       seen.clear();
       final (alice, _) = await person('Alice');
       final (bob, _) = await person('Bob');
@@ -865,7 +1053,8 @@ void main() {
         'r': jsonEncode(ConnectRun.accept(me: bob, code: code).toJson()),
       };
       Future<ConnectRun> back(String side) => ConnectRun.fromJson(
-          jsonDecode(record[side]!) as Map<String, Object?>);
+            jsonDecode(record[side]!) as Map<String, Object?>,
+          );
       final run = {'i': await back('i'), 'r': await back('r')};
       final writes = <String>[];
       for (var turn = 0;
@@ -876,9 +1065,11 @@ void main() {
         if (r.session != null) continue;
         Future<void> persist() async {
           final held = r.toJson()['unposted'];
-          writes.add(held is Map
-              ? '$side before posting ${held['id']}'
-              : '$side before acknowledging');
+          writes.add(
+            held is Map
+                ? '$side before posting ${held['id']}'
+                : '$side before acknowledging',
+          );
           final dies = writes.length - 1 == dieAt;
           if (dies && !after) throw StateError('the app died here');
           record[side] = jsonEncode(r.toJson());
@@ -896,12 +1087,12 @@ void main() {
       final inv = run['i']!, acc = run['r']!;
       Set<Object?> messages(String id) => {
             for (final f in seen)
-              if (f['t'] == 'send' && f['id'] == id) f['payload']
+              if (f['t'] == 'send' && f['id'] == id) f['payload'],
           };
       final left = [
         for (final role in const ['i', 'r'])
           for (final e in await held(code, role))
-            if (e.id.startsWith('z-connect-c')) '$role:${e.id}'
+            if (e.id.startsWith('z-connect-c')) '$role:${e.id}',
       ];
       final both = inv.session != null &&
           acc.session != null &&
@@ -910,7 +1101,7 @@ void main() {
         writes,
         '${both ? 'one string' : 'no string'}; messages 2: '
             '${messages('z-connect-c2').length}, 3: '
-            '${messages('z-connect-c3').length}; left: $left'
+            '${messages('z-connect-c3').length}; left: $left',
       );
     }
 
@@ -924,33 +1115,41 @@ void main() {
       'i before acknowledging',
     ]);
     expect(whole, 'one string; messages 2: 1, 3: 1; left: []');
-    expect([
-      for (var at = 0; at < writes.length; at++) (await ceremony(dieAt: at)).$2
-    ], [
-      for (var at = 0; at < writes.length; at++)
-        // Killed at the write before acknowledging message 3, the acceptor
-        // has posted its message 4 and does the round again from message 3,
-        // which the relay still holds: the same digits, and a second message
-        // 4 the inviter, already finished, never reads (§20.5).
-        'one string; messages 2: 1, 3: 1; left: '
-            '${at == 4 ? '[i:z-connect-c4]' : '[]'}'
-    ]);
+    expect(
+      [
+        for (var at = 0; at < writes.length; at++)
+          (await ceremony(dieAt: at)).$2,
+      ],
+      [
+        for (var at = 0; at < writes.length; at++)
+          // Killed at the write before acknowledging message 3, the acceptor
+          // has posted its message 4 and does the round again from message 3,
+          // which the relay still holds: the same digits, and a second message
+          // 4 the inviter, already finished, never reads (§20.5).
+          'one string; messages 2: 1, 3: 1; left: '
+              '${at == 4 ? '[i:z-connect-c4]' : '[]'}',
+      ],
+    );
     // Killed just after the write that the round reaching the digits makes
     // before acknowledging what it read, the app comes back to a run that
     // holds its session, and that never connects again: what the round read
     // stays at the relay unacknowledged — message 3 in the acceptor's
     // mailbox, message 4 in the inviter's (§20.5).
     const leftAfter = {4: '[r:z-connect-c3]', 5: '[i:z-connect-c4]'};
-    expect([
-      for (var at = 0; at < writes.length; at++)
-        (await ceremony(dieAt: at, after: true)).$2
-    ], [
-      for (var at = 0; at < writes.length; at++)
-        'one string; messages 2: 1, 3: 1; left: ${leftAfter[at] ?? '[]'}'
-    ]);
+    expect(
+      [
+        for (var at = 0; at < writes.length; at++)
+          (await ceremony(dieAt: at, after: true)).$2,
+      ],
+      [
+        for (var at = 0; at < writes.length; at++)
+          'one string; messages 2: 1, 3: 1; left: ${leftAfter[at] ?? '[]'}',
+      ],
+    );
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('12. a message 2 or 3 its app could not write down before its post is '
+  test(
+      '12. a message 2 or 3 its app could not write down before its post is '
       'written down before it is posted again', () async {
     // One invite for each side whose vault refuses every write of the round
     // that draws its message — Bob's message 2, Alice's message 3: the
@@ -972,16 +1171,18 @@ void main() {
         'r': jsonEncode(ConnectRun.accept(me: bob, code: code).toJson()),
       };
       Future<ConnectRun> back(String side) => ConnectRun.fromJson(
-          jsonDecode(record[side]!) as Map<String, Object?>);
+            jsonDecode(record[side]!) as Map<String, Object?>,
+          );
       final run = {'i': await back('i'), 'r': await back('r')};
       // A round as the app runs it: written down where the step asks, and
       // once it is over.
       Future<ConnectProgress> round(String side) async {
         final r = run[side]!;
         final progress = await r.step(
-            relayUrl: url,
-            poll: p,
-            persist: () async => record[side] = jsonEncode(r.toJson()));
+          relayUrl: url,
+          poll: p,
+          persist: () async => record[side] = jsonEncode(r.toJson()),
+        );
         record[side] = jsonEncode(r.toJson());
         return progress;
       }
@@ -993,19 +1194,23 @@ void main() {
       }
       final r = run[side]!;
       await expectLater(
-          r.step(
-              relayUrl: url,
-              poll: p,
-              persist: () async => throw StateError('database is locked')),
-          throwsStateError,
-          reason: 'a refused write ends the round');
+        r.step(
+          relayUrl: url,
+          poll: p,
+          persist: () async => throw StateError('database is locked'),
+        ),
+        throwsStateError,
+        reason: 'a refused write ends the round',
+      );
       expect(sends(at), 0, reason: 'before the post');
       expect(
-          await r.step(
-              relayUrl: url,
-              poll: p,
-              persist: () async => record[side] = jsonEncode(r.toJson())),
-          ConnectProgress.waiting);
+        await r.step(
+          relayUrl: url,
+          poll: p,
+          persist: () async => record[side] = jsonEncode(r.toJson()),
+        ),
+        ConnectProgress.waiting,
+      );
       expect(sends(at), 1, reason: 'the next round posted it');
       run[side] = await back(side); // the app died; it comes back
 
@@ -1020,14 +1225,16 @@ void main() {
       final inv = run['i']!, acc = run['r']!;
       final messages = {
         for (final f in seen)
-          if (f['t'] == 'send' && f['id'] == at) f['payload']
+          if (f['t'] == 'send' && f['id'] == at) f['payload'],
       };
       final both = inv.session != null &&
           acc.session != null &&
           inv.session!.sas == acc.session!.sas;
       final why = acc.abortReason == null ? '' : ' (${acc.abortReason})';
-      ended.add('${both ? 'one string' : 'no string$why'}; '
-          '$at messages: ${messages.length}');
+      ended.add(
+        '${both ? 'one string' : 'no string$why'}; '
+        '$at messages: ${messages.length}',
+      );
     }
     expect(ended, [
       'one string; z-connect-c2 messages: 1',
@@ -1035,7 +1242,8 @@ void main() {
     ]);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('13. an inviter whose round aborts leaves its mailbox empty once the '
+  test(
+      '13. an inviter whose round aborts leaves its mailbox empty once the '
       'run is written down spent; an acceptor whose round aborts tells the '
       'inviter nothing', () async {
     final (alice, _) = await person('Alice');
@@ -1096,7 +1304,11 @@ void main() {
       final inv = made('i', await ConnectRun.invite(me: alice));
       final acc = made('r', ConnectRun.accept(me: bob, code: inv.code));
       Future<ConnectProgress> alices() => inv.step(
-          relayUrl: url, poll: p, refusePeer: isBob, persist: writes('i', inv));
+            relayUrl: url,
+            poll: p,
+            refusePeer: isBob,
+            persist: writes('i', inv),
+          );
       Future<ConnectProgress> bobs() =>
           acc.step(relayUrl: url, poll: p, persist: writes('r', acc));
       final rounds = [
@@ -1111,11 +1323,16 @@ void main() {
       final atInviter = await left(inv.code, 'i');
       final atAcceptor = await left(inv.code, 'r');
       // Read back and stepped as the app steps it, after a restart.
-      final readBack =
-          await again.step(relayUrl: url, poll: p, refusePeer: isBob);
-      ended.add('the inviter refusing at message 4: ${rounds.last.name}, its '
-          'last write spent $written, read back ${readBack.name}; left at the '
-          'inviter $atInviter, at the acceptor $atAcceptor');
+      final readBack = await again.step(
+        relayUrl: url,
+        poll: p,
+        refusePeer: isBob,
+      );
+      ended.add(
+        'the inviter refusing at message 4: ${rounds.last.name}, its '
+        'last write spent $written, read back ${readBack.name}; left at the '
+        'inviter $atInviter, at the acceptor $atAcceptor',
+      );
     }
 
     // The same, and Alice's link drops once that round has written the run
@@ -1134,8 +1351,9 @@ void main() {
           l.cut();
         }
         try {
-          await Future.wait(now.map((l) => l.gone))
-              .timeout(const Duration(seconds: 20));
+          await Future.wait(
+            now.map((l) => l.gone),
+          ).timeout(const Duration(seconds: 20));
           link = 'cut and gone';
         } on TimeoutException {
           link = 'cut, and still open after 20 s';
@@ -1143,7 +1361,11 @@ void main() {
       }
 
       Future<ConnectProgress> alices() => inv.step(
-          relayUrl: url, poll: p, refusePeer: isBob, persist: alicesWrites);
+            relayUrl: url,
+            poll: p,
+            refusePeer: isBob,
+            persist: alicesWrites,
+          );
       Future<ConnectProgress> bobs() =>
           acc.step(relayUrl: url, poll: p, persist: writes('r4', acc));
       await alices();
@@ -1157,11 +1379,13 @@ void main() {
         last = 'threw "${e.message}"';
       }
       final again = await back('i4');
-      ended.add('the inviter refusing at message 4, its link dropping as the '
-          'run is written down: $last, its last write spent '
-          '${again.finished && again.abortReason != null}, its link $link; '
-          'left at the inviter ${await left(inv.code, 'i')}, at the acceptor '
-          '${await left(inv.code, 'r')}');
+      ended.add(
+        'the inviter refusing at message 4, its link dropping as the '
+        'run is written down: $last, its last write spent '
+        '${again.finished && again.abortReason != null}, its link $link; '
+        'left at the inviter ${await left(inv.code, 'i')}, at the acceptor '
+        '${await left(inv.code, 'r')}',
+      );
     }
 
     // A message 2 that does not open, from anyone holding the code — who
@@ -1169,22 +1393,32 @@ void main() {
     {
       final inv = made('i2', await ConnectRun.invite(me: alice));
       await inv.step(relayUrl: url, poll: p, persist: writes('i2', inv));
-      final impostor =
-          await RelayClient.connect(url, await mailboxIdentity(inv.code, 'r'));
+      final impostor = await RelayClient.connect(
+        url,
+        await mailboxIdentity(inv.code, 'r'),
+      );
       await impostor.send(
         to: await (await mailboxIdentity(inv.code, 'i')).routingId(),
         id: 'z-connect-c2',
-        payload: jsonEncode(
-            {'k': 'x2', 'ephx': b64(Uint8List(8)), 'c': b64(Uint8List(32))}),
+        payload: jsonEncode({
+          'k': 'x2',
+          'ephx': b64(Uint8List(8)),
+          'c': b64(Uint8List(32)),
+        }),
       );
       await impostor.close();
-      final progress =
-          await inv.step(relayUrl: url, poll: p, persist: writes('i2', inv));
+      final progress = await inv.step(
+        relayUrl: url,
+        poll: p,
+        persist: writes('i2', inv),
+      );
       final again = await back('i2');
-      ended.add('the inviter at a message 2 that does not open: '
-          '${progress.name}, its last write spent '
-          '${again.finished && again.abortReason != null}; left at the '
-          'inviter ${await left(inv.code, 'i')}');
+      ended.add(
+        'the inviter at a message 2 that does not open: '
+        '${progress.name}, its last write spent '
+        '${again.finished && again.abortReason != null}; left at the '
+        'inviter ${await left(inv.code, 'i')}',
+      );
     }
 
     // Bob refuses Alice at message 3: his round reads her reveal and ends,
@@ -1194,19 +1428,23 @@ void main() {
       final acc = made('r3', ConnectRun.accept(me: bob, code: inv.code));
       await inv.step(relayUrl: url, poll: p, persist: writes('i3', inv));
       await acc.step(
-          relayUrl: url,
-          poll: p,
-          refusePeer: isAlice,
-          persist: writes('r3', acc));
+        relayUrl: url,
+        poll: p,
+        refusePeer: isAlice,
+        persist: writes('r3', acc),
+      );
       await inv.step(relayUrl: url, poll: p, persist: writes('i3', inv));
       final progress = await acc.step(
-          relayUrl: url,
-          poll: p,
-          refusePeer: isAlice,
-          persist: writes('r3', acc));
-      ended.add('the acceptor refusing at message 3: ${progress.name}; left '
-          'at the acceptor ${await left(inv.code, 'r')}, at the inviter '
-          '${await left(inv.code, 'i')}');
+        relayUrl: url,
+        poll: p,
+        refusePeer: isAlice,
+        persist: writes('r3', acc),
+      );
+      ended.add(
+        'the acceptor refusing at message 3: ${progress.name}; left '
+        'at the acceptor ${await left(inv.code, 'r')}, at the inviter '
+        '${await left(inv.code, 'i')}',
+      );
     }
 
     expect(ended, [
@@ -1228,35 +1466,43 @@ void main() {
     ]);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('a refused frame spends the invite, and the refusal is durable',
-      () async {
-    final (alice, _) = await person('Alice');
-    var inv = await ConnectRun.invite(me: alice);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
+  test(
+    'a refused frame spends the invite, and the refusal is durable',
+    () async {
+      final (alice, _) = await person('Alice');
+      var inv = await ConnectRun.invite(me: alice);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.waiting);
 
-    // Anyone holding the code holds BOTH mailbox keys — that is what makes an
-    // invite a bearer token, and why it is one-time and short-lived. So post
-    // rubbish into the inviter's mailbox from the acceptor's.
-    final impostor =
-        await RelayClient.connect(url, await mailboxIdentity(inv.code, 'r'));
-    await impostor.send(
-      to: await (await mailboxIdentity(inv.code, 'i')).routingId(),
-      id: 'z-connect-c2',
-      payload: jsonEncode(
-          {'k': 'x2', 'ephx': b64(Uint8List(8)), 'c': b64(Uint8List(32))}),
-    );
-    await impostor.close();
+      // Anyone holding the code holds BOTH mailbox keys — that is what makes an
+      // invite a bearer token, and why it is one-time and short-lived. So post
+      // rubbish into the inviter's mailbox from the acceptor's.
+      final impostor = await RelayClient.connect(
+        url,
+        await mailboxIdentity(inv.code, 'r'),
+      );
+      await impostor.send(
+        to: await (await mailboxIdentity(inv.code, 'i')).routingId(),
+        id: 'z-connect-c2',
+        payload: jsonEncode({
+          'k': 'x2',
+          'ephx': b64(Uint8List(8)),
+          'c': b64(Uint8List(32)),
+        }),
+      );
+      await impostor.close();
 
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.aborted);
-    expect(inv.abortReason, isNotNull);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.aborted);
+      expect(inv.abortReason, isNotNull);
 
-    // And the refusal outlives the app: a reopened run does not walk back
-    // into the same rubbish, or into whoever posted it.
-    inv = await reopen(inv);
-    expect(inv.abortReason, isNotNull);
-    expect(inv.finished, isTrue);
-    expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.spent);
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      // And the refusal outlives the app: a reopened run does not walk back
+      // into the same rubbish, or into whoever posted it.
+      inv = await reopen(inv);
+      expect(inv.abortReason, isNotNull);
+      expect(inv.finished, isTrue);
+      expect(await inv.step(relayUrl: url, poll: p), ConnectProgress.spent);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }
 
 /// The relay in the middle of a ceremony: it rewrites the four frames as
@@ -1294,34 +1540,42 @@ class RelayInTheMiddle {
 
   Future<Uint8List> _commit(Uint8List eph, String code, String name) async {
     final c = utf8.encode(code);
-    return Uint8List.fromList((await Sha256().hash([
-      ...utf8.encode('z-connect-commit-v1:'),
-      ...eph,
-      (c.length >> 8) & 0xff,
-      c.length & 0xff,
-      ...c,
-      ...utf8.encode(name),
-    ]))
-        .bytes);
+    return Uint8List.fromList(
+      (await Sha256().hash([
+        ...utf8.encode('z-connect-commit-v1:'),
+        ...eph,
+        (c.length >> 8) & 0xff,
+        c.length & 0xff,
+        ...c,
+        ...utf8.encode(name),
+      ]))
+          .bytes,
+    );
   }
 
   Future<Uint8List> _channel(SimpleKeyPair mine, Uint8List theirs) async {
     final dh = await _x.sharedSecretKey(
-        keyPair: mine,
-        remotePublicKey: SimplePublicKey(theirs, type: KeyPairType.x25519));
+      keyPair: mine,
+      remotePublicKey: SimplePublicKey(theirs, type: KeyPairType.x25519),
+    );
     final k = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
-        secretKey: SecretKey(await dh.extractBytes()),
-        nonce: Uint8List(32),
-        info: utf8.encode('z-connect-channel-v1'));
+      secretKey: SecretKey(await dh.extractBytes()),
+      nonce: Uint8List(32),
+      info: utf8.encode('z-connect-channel-v1'),
+    );
     return Uint8List.fromList(await k.extractBytes());
   }
 
   Future<Map<String, Object?>?> _open(Uint8List key, String blob) async {
     try {
       final clear = await _aead.decrypt(
-          SecretBox.fromConcatenation(base64Decode(blob),
-              nonceLength: 12, macLength: 16),
-          secretKey: SecretKey(key));
+        SecretBox.fromConcatenation(
+          base64Decode(blob),
+          nonceLength: 12,
+          macLength: 16,
+        ),
+        secretKey: SecretKey(key),
+      );
       return (jsonDecode(utf8.decode(clear)) as Map).cast<String, Object?>();
     } catch (_) {
       return null;
@@ -1329,8 +1583,11 @@ class RelayInTheMiddle {
   }
 
   Future<String> _seal(Uint8List key, Map<String, Object?> m) async {
-    final box = await _aead.encrypt(utf8.encode(jsonEncode(m)),
-        secretKey: SecretKey(key), nonce: _aead.newNonce());
+    final box = await _aead.encrypt(
+      utf8.encode(jsonEncode(m)),
+      secretKey: SecretKey(key),
+      nonce: _aead.newNonce(),
+    );
     return base64Encode(box.concatenation());
   }
 
@@ -1345,8 +1602,13 @@ class RelayInTheMiddle {
         replaced.add('x1');
         return jsonEncode({
           'k': 'x1',
-          'c': base64Encode(await _commit(await _pub(_towardAcceptor!),
-              asInviter.code, asInviter.name)),
+          'c': base64Encode(
+            await _commit(
+              await _pub(_towardAcceptor!),
+              asInviter.code,
+              asInviter.name,
+            ),
+          ),
         });
       case 'x2':
         _acceptorEph = base64Decode(j['ephx'] as String);
@@ -1357,11 +1619,14 @@ class RelayInTheMiddle {
           'k': 'x2',
           'ephx': base64Encode(eph),
           'c': base64Encode(
-              await _commit(eph, asAcceptor.code, asAcceptor.name)),
+            await _commit(eph, asAcceptor.code, asAcceptor.name),
+          ),
         });
       case 'x3':
         _keyWithInviter = await _channel(
-            _towardInviter!, base64Decode(j['ephx'] as String));
+          _towardInviter!,
+          base64Decode(j['ephx'] as String),
+        );
         readFromInviter = await _open(_keyWithInviter!, j['blob'] as String);
         final grp = readFromInviter?['grp'];
         _inviterGroup = grp is int ? grp : 0;
@@ -1377,8 +1642,7 @@ class RelayInTheMiddle {
           }),
         });
       case 'x4':
-        readFromAcceptor =
-            await _open(_keyWithAcceptor!, j['blob'] as String);
+        readFromAcceptor = await _open(_keyWithAcceptor!, j['blob'] as String);
         replaced.add('x4');
         return jsonEncode({
           'k': 'x4',

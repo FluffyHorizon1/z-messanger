@@ -69,8 +69,9 @@ final Expando<Uint8List> _hashes = Expando<Uint8List>('sha256');
 /// (`dlink_`'s `sk`), and the account key a `pqdc` came with
 /// ([DeviceSeal.pqdcAccount]) — on every build of the contact screen, where
 /// a [Future] will not do.
-Uint8List keyHash(Uint8List bytes) => _hashes[bytes] ??=
-    Uint8List.fromList(const DartSha256().hashSync(bytes).bytes);
+Uint8List keyHash(Uint8List bytes) => _hashes[bytes] ??= Uint8List.fromList(
+      const DartSha256().hashSync(bytes).bytes,
+    );
 
 /// What this device holds about one other device's sealing key, and what it
 /// has told that device about its own.
@@ -158,18 +159,19 @@ class DeviceSeal {
   /// do.
   bool pqdcSent;
 
-  DeviceSeal(
-      {this.ek,
-      this.pqdc,
-      this.holdsMine = false,
-      this.announcedMs = 0,
-      this.byCeremony = false,
-      this.ekSid,
-      this.pqdcSid,
-      this.pqdcBound = false,
-      this.pqdcAfterKey = false,
-      this.pqdcAccount,
-      this.pqdcSent = false});
+  DeviceSeal({
+    this.ek,
+    this.pqdc,
+    this.holdsMine = false,
+    this.announcedMs = 0,
+    this.byCeremony = false,
+    this.ekSid,
+    this.pqdcSid,
+    this.pqdcBound = false,
+    this.pqdcAfterKey = false,
+    this.pqdcAccount,
+    this.pqdcSent = false,
+  });
 
   /// Whether that device has shown it runs 44.3 or later, which keeps a
   /// `pqdc` it is sent: it announced its sealing key, its own `pqid` carried
@@ -217,9 +219,8 @@ class DeviceSeal {
     // Only beside what they are said of. A record from 4.8.1 or before has
     // none of them, so nothing it holds is taken as evidence against a
     // device, nor as of another account key.
-    String? sid(Object? v) => v is String && v.isNotEmpty && v.length <= 64
-        ? v
-        : null;
+    String? sid(Object? v) =>
+        v is String && v.isNotEmpty && v.length <= 64 ? v : null;
     if (out.ek != null) out.ekSid = sid(raw['es']);
     if (out.pqdc != null) {
       out.pqdcSid = sid(raw['ds']);
@@ -270,7 +271,8 @@ class SealRecord {
         devices: {
           if (d is Map)
             for (final e in d.entries)
-              if (e.key is String) e.key as String: DeviceSeal.fromJson(e.value)
+              if (e.key is String)
+                e.key as String: DeviceSeal.fromJson(e.value),
         },
       );
     } on FormatException {

@@ -56,8 +56,9 @@ void startApp({String? operatingSystem, MediaKitLoader? loadAudio}) {
   // It cannot stop the app from starting: a backend that fails to load leaves
   // playback off and the app says so (VoicePlaybackNotice, below).
   initDesktopAudio(
-      operatingSystem ?? (kIsWeb ? '' : Platform.operatingSystem),
-      load: loadAudio);
+    operatingSystem ?? (kIsWeb ? '' : Platform.operatingSystem),
+    load: loadAudio,
+  );
   if (!kIsWeb && Platform.isAndroid) {
     // Register the background wake-ping handler (desktop has no FCM).
     FirebaseMessaging.onBackgroundMessage(zPushBackgroundHandler);
@@ -106,11 +107,12 @@ class ZApp extends StatelessWidget {
 /// (P1-18) is the one there is — and sits under the lock like everything
 /// else. The column that holds it is always there, so the Navigator keeps
 /// its place when the banner is dismissed too.
-MaterialApp _shell(
-        {required Widget home,
-        Widget? overlay,
-        Widget? banner,
-        required ThemeMode mode}) =>
+MaterialApp _shell({
+  required Widget home,
+  Widget? overlay,
+  Widget? banner,
+  required ThemeMode mode,
+}) =>
     MaterialApp(
       title: 'Z',
       debugShowCheckedModeBanner: false,
@@ -200,7 +202,8 @@ class _BootstrapperState extends State<Bootstrapper>
   Widget? get _banner =>
       voicePlayback == VoicePlayback.unavailable && !_voiceNoticeDismissed
           ? VoicePlaybackNotice(
-              onDismiss: () => setState(() => _voiceNoticeDismissed = true))
+              onDismiss: () => setState(() => _voiceNoticeDismissed = true),
+            )
           : null;
 
   @override
@@ -395,7 +398,8 @@ class _BootstrapperState extends State<Bootstrapper>
 
   Future<void> _startService(Vault vault, String idJson) async {
     final identity = await ZIdentity.fromJson(
-        (jsonDecode(idJson) as Map).cast<String, Object?>());
+      (jsonDecode(idJson) as Map).cast<String, Object?>(),
+    );
     final name = await vault.kvGet('display_name') ?? 'Me';
     final serverUrl = await relayUrlFor(vault);
     final transport = Transport(identity: identity, serverUrl: serverUrl);
@@ -420,8 +424,11 @@ class _BootstrapperState extends State<Bootstrapper>
     // the screen lock on, or as the app comes back after its time — waits
     // for it, rather than writing an invite into the vault and pushing its
     // screen under the lock's.
-    final links = DeepLinks(invites,
-        introLinks: () => service.handles.linksEnabled, lock: _appLock);
+    final links = DeepLinks(
+      invites,
+      introLinks: () => service.handles.linksEnabled,
+      lock: _appLock,
+    );
     unawaited(links.start());
     // The app is in front when this runs: start carrying whatever survived
     // the restart, and keep doing so until it leaves the foreground.
@@ -515,11 +522,14 @@ class _BootstrapperState extends State<Bootstrapper>
         home: Builder(
           builder: (ctx) => Scaffold(
             body: Center(
-              child: Text('Z',
-                  style: TextStyle(
-                      fontSize: 64,
-                      fontWeight: FontWeight.w900,
-                      color: ctx.z.accent)),
+              child: Text(
+                'Z',
+                style: TextStyle(
+                  fontSize: 64,
+                  fontWeight: FontWeight.w900,
+                  color: ctx.z.accent,
+                ),
+              ),
             ),
           ),
         ),
@@ -541,10 +551,11 @@ class _BootstrapperState extends State<Bootstrapper>
         Provider<DeepLinks>.value(value: _links!),
       ],
       child: _shell(
-          mode: mode,
-          banner: _banner,
-          home: const InviteLinkWatcher(child: HomeScreen()),
-          overlay: overlay),
+        mode: mode,
+        banner: _banner,
+        home: const InviteLinkWatcher(child: HomeScreen()),
+        overlay: overlay,
+      ),
     );
   }
 }

@@ -120,9 +120,16 @@ void main() {
   /// outbox; the buckets go on [seen] so a test can count what the relay
   /// would have carried.
   Future<List<RelayInbound>> drain(
-      ChatService a, String toRid, List<int> seen) async {
-    final rows = await a.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [toRid], orderBy: 'created_ms ASC');
+    ChatService a,
+    String toRid,
+    List<int> seen,
+  ) async {
+    final rows = await a.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [toRid],
+      orderBy: 'created_ms ASC',
+    );
     await a.vault.db.delete('outbox', where: 'rid = ?', whereArgs: [toRid]);
     for (final r in rows) {
       seen.add(bucketOf(r['payload'] as String));
@@ -130,10 +137,11 @@ void main() {
     return [
       for (final r in rows)
         RelayInbound(
-            id: r['id'] as String,
-            from: '',
-            payload: r['payload'] as String,
-            serverTs: DateTime.now().millisecondsSinceEpoch)
+          id: r['id'] as String,
+          from: '',
+          payload: r['payload'] as String,
+          serverTs: DateTime.now().millisecondsSinceEpoch,
+        ),
     ];
   }
 
@@ -141,8 +149,13 @@ void main() {
   /// [reverse] delivers each batch newest-first, the order a relay does not
   /// promise not to produce. Waits out the debounce between rounds.
   Future<void> settle(
-      ChatService a, ChatService b, List<int> aToB, List<int> bToA,
-      {int rounds = 16, bool reverse = false}) async {
+    ChatService a,
+    ChatService b,
+    List<int> aToB,
+    List<int> bToA, {
+    int rounds = 16,
+    bool reverse = false,
+  }) async {
     for (var i = 0; i < rounds; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 150));
       final ab = await drain(a, b.myRid, aToB);
@@ -177,8 +190,7 @@ void main() {
   /// that work, and costs nothing for it: `settle` returns as soon as both
   /// sides are quiet, so a longer debounce buys a few more polling rounds and
   /// no wall-clock. The tests whose arithmetic needs the short one keep it.
-  void quick(ChatService s,
-          {Duration d = const Duration(milliseconds: 100)}) =>
+  void quick(ChatService s, {Duration d = const Duration(milliseconds: 100)}) =>
       s.pqSendDebounce = d;
 
   /// Long enough that the answer always wins the cancellation race above.
@@ -226,8 +238,11 @@ void main() {
       await settle(a, b, aToB, bToA, reverse: reverse);
 
       expect(a.contacts[b.myRid]!.pqPub, isNotNull);
-      expect(b.contacts[a.myRid]!.pqPub, isNotNull,
-          reason: 'the key a lost with its opening send was offered again');
+      expect(
+        b.contacts[a.myRid]!.pqPub,
+        isNotNull,
+        reason: 'the key a lost with its opening send was offered again',
+      );
       // b asked once, a answered once — and a's own nudge, scheduled by
       // b's first traffic, found the key already there and stayed quiet.
       expect(big(bToA), 1, reason: 'B→A: $bToA');
@@ -280,14 +295,19 @@ void main() {
 
   /// A client over the vault in [dir]: the identity it holds, or a new one.
   /// [before] starts it as a build from before 44.3.
-  Future<ChatService> clientAt(Directory dir, String name,
-      {bool before = false, bool resends = false}) async {
+  Future<ChatService> clientAt(
+    Directory dir,
+    String name, {
+    bool before = false,
+    bool resends = false,
+  }) async {
     final vault = await Vault.open(rootOverride: dir);
     final stored = await vault.kvGet('identity');
     final identity = stored == null
         ? await ZIdentity.generate()
         : await ZIdentity.fromJson(
-            (jsonDecode(stored) as Map).cast<String, Object?>());
+            (jsonDecode(stored) as Map).cast<String, Object?>(),
+          );
     if (stored == null) {
       await vault.kvPut('identity', jsonEncode(identity.toJson()));
     }
@@ -319,8 +339,11 @@ void main() {
   }
 
   /// Polls [cond] until it holds, every 40 ms, for at most [timeout].
-  Future<void> waitFor(FutureOr<bool> Function() cond, String what,
-      {Duration timeout = const Duration(seconds: 30)}) async {
+  Future<void> waitFor(
+    FutureOr<bool> Function() cond,
+    String what, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -335,13 +358,25 @@ void main() {
   /// the ratchet header it carries, and handed to [to] unless [hold] says to
   /// keep it back (it goes on [held] then). Each is recorded on [log] with
   /// the kind [to] read in it ([watch]).
-  Future<int> carry(ChatService from, ChatService to, List<Carried> log,
-      {bool Function(Carried c)? hold, List<Carried>? held}) async {
-    final rows = await from.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [to.myRid], orderBy: 'seq');
+  Future<int> carry(
+    ChatService from,
+    ChatService to,
+    List<Carried> log, {
+    bool Function(Carried c)? hold,
+    List<Carried>? held,
+  }) async {
+    final rows = await from.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+      orderBy: 'seq',
+    );
     for (final r in rows) {
-      await from.vault.db
-          .delete('outbox', where: 'seq = ?', whereArgs: [r['seq']]);
+      await from.vault.db.delete(
+        'outbox',
+        where: 'seq = ?',
+        whereArgs: [r['seq']],
+      );
       final c = await Carried.open(from.myRid, to, r);
       log.add(c);
       if (hold != null && hold(c)) {
@@ -353,7 +388,8 @@ void main() {
     return rows.length;
   }
 
-  test('4. a pqseal waits off a message carrying pqct, and goes in the '
+  test(
+      '4. a pqseal waits off a message carrying pqct, and goes in the '
       '4 096 bucket ahead of the first message without it', () async {
     final (a, b) = await twoClients(); // a encapsulates (§17.1), b offers
     quick(a, d: counting);
@@ -371,8 +407,7 @@ void main() {
     await waitFor(() async {
       await carry(a, b, log);
       await carry(b, a, log, hold: (c) => c.pq, held: held);
-      return a.debugConversation(b.myRid)?.nextSendCarriesPqCiphertext ??
-          false;
+      return a.debugConversation(b.myRid)?.nextSendCarriesPqCiphertext ?? false;
     }, 'a has encapsulated');
     await a.sendText(b.myRid, 'while a encapsulates');
     for (var i = 0; i < 5; i++) {
@@ -380,12 +415,17 @@ void main() {
       await carry(a, b, log);
       await carry(b, a, log, hold: (c) => c.pq, held: held);
     }
-    expect(a.debugConversation(b.myRid)!.nextSendCarriesPqCiphertext, isTrue,
-        reason: 'the premise: a still encapsulating');
     expect(
-        log.where((c) => c.from == a.myRid && c.kind == 'pqseal'), isEmpty,
-        reason: 'a announced its key while every message it sent carried '
-            'pqct (kind/bucket, header)');
+      a.debugConversation(b.myRid)!.nextSendCarriesPqCiphertext,
+      isTrue,
+      reason: 'the premise: a still encapsulating',
+    );
+    expect(
+      log.where((c) => c.from == a.myRid && c.kind == 'pqseal'),
+      isEmpty,
+      reason: 'a announced its key while every message it sent carried '
+          'pqct (kind/bucket, header)',
+    );
 
     // The answer: b's mixed messages reach a — what was kept back, and a
     // message b now sends, mixed since a's ciphertext reached it — so a
@@ -397,45 +437,65 @@ void main() {
     held.clear();
     await b.sendText(a.myRid, 'the answer');
     await carry(b, a, log);
-    expect(log.any((c) => c.from == b.myRid && c.kind == 'text' && c.pq),
-        isTrue,
-        reason: "the premise: b's answer was mixed");
+    expect(
+      log.any((c) => c.from == b.myRid && c.kind == 'text' && c.pq),
+      isTrue,
+      reason: "the premise: b's answer was mixed",
+    );
     expect(a.debugConversation(b.myRid)!.nextSendCarriesPqCiphertext, isFalse);
     await a.sendText(b.myRid, 'after the answer');
     await waitFor(() async {
       await carry(a, b, log);
       await carry(b, a, log);
       return log.any(
-          (c) => c.kind == 'text' && c.data?['body'] == 'after the answer');
+        (c) => c.kind == 'text' && c.data?['body'] == 'after the answer',
+      );
     }, "a's text after the answer carried");
 
     final aSent = [
       for (final c in log)
-        if (c.from == a.myRid) c
+        if (c.from == a.myRid) c,
     ];
-    expect(aSent.any((c) => c.kind == 'text' && c.pq && c.pqct), isTrue,
-        reason: "the premise: a's text went beside the ciphertext: $aSent");
+    expect(
+      aSent.any((c) => c.kind == 'text' && c.pq && c.pqct),
+      isTrue,
+      reason: "the premise: a's text went beside the ciphertext: $aSent",
+    );
     // Waits, and goes ahead of the first message whose header carries none.
-    expect(aSent.where((c) => c.kind == 'pqseal' && c.pqct), isEmpty,
-        reason: 'a pqseal rode a message carrying pqct: $aSent');
-    expect(aSent.firstWhere((c) => c.pq && !c.pqct).kind, 'pqseal',
-        reason: "a's announcement goes ahead of the first message it sends "
-            'without the ciphertext: $aSent');
+    expect(
+      aSent.where((c) => c.kind == 'pqseal' && c.pqct),
+      isEmpty,
+      reason: 'a pqseal rode a message carrying pqct: $aSent',
+    );
+    expect(
+      aSent.firstWhere((c) => c.pq && !c.pqct).kind,
+      'pqseal',
+      reason: "a's announcement goes ahead of the first message it sends "
+          'without the ciphertext: $aSent',
+    );
 
     final seals = [
       for (final c in log)
-        if (c.kind == 'pqseal') c
+        if (c.kind == 'pqseal') c,
     ];
-    final measured = seals.map((c) => '${c.from == a.myRid ? 'a' : 'b'}: '
-        '${c.bucket}${c.pqct ? ' beside pqct' : ''}');
-    expect(seals.map((c) => c.from).toSet(), {a.myRid, b.myRid},
-        reason: 'each side announced its key: $measured');
+    final measured = seals.map(
+      (c) => '${c.from == a.myRid ? 'a' : 'b'}: '
+          '${c.bucket}${c.pqct ? ' beside pqct' : ''}',
+    );
+    expect(
+      seals.map((c) => c.from).toSet(),
+      {a.myRid, b.myRid},
+      reason: 'each side announced its key: $measured',
+    );
     expect(seals.every((c) => c.pq && !c.pqct), isTrue, reason: '$measured');
     expect(seals.map((c) => c.bucket).toSet(), {4096}, reason: '$measured');
     expect(b.debugPqSealOf(a.myRid), a.debugSealingKey);
     expect(a.debugPqSealOf(b.myRid), b.debugSealingKey);
-    expect(log.every((c) => c.payload.startsWith('zs1.')), isTrue,
-        reason: 'an envelope was sealed otherwise than zs1.');
+    expect(
+      log.every((c) => c.payload.startsWith('zs1.')),
+      isTrue,
+      reason: 'an envelope was sealed otherwise than zs1.',
+    );
   });
 
   test(
@@ -461,31 +521,42 @@ void main() {
     await a.addContactFromCode(await b.myContactCode());
     await b.addContactFromCode(await a.myContactCode());
     await settleAll(a);
-    expect(a.contacts[b.myRid]!.pqAcked, isTrue,
-        reason: "the premise: b holds a's post-quantum key");
+    expect(
+      a.contacts[b.myRid]!.pqAcked,
+      isTrue,
+      reason: "the premise: b holds a's post-quantum key",
+    );
     expect(a.debugSealingKey, isNull, reason: 'a build from before 44.3');
-    expect(b.debugPqdcOf(a.myRid), isNull,
-        reason: "a's pqid carried no pqdc: there was none");
+    expect(
+      b.debugPqdcOf(a.myRid),
+      isNull,
+      reason: "a's pqid carried no pqdc: there was none",
+    );
     // b runs this build: its own pqid to a carried its pqdc, which verifies
     // under b's account key over b's two keys and its sealing key.
     final bPqdc = b.debugOwnPqdc;
     expect(bPqdc, isNotNull);
     expect(
-        deviceAttestationValid(
-            accountMlPub: (await b.pqAccountPublic())!,
-            accountEdPub: b.identity.edPub,
-            deviceEdPub: b.identity.edPub,
-            deviceXPub: b.identity.xPub,
-            sealEk: b.debugSealingKey!,
-            pqdc: bPqdc!),
-        isTrue);
+      deviceAttestationValid(
+        accountMlPub: (await b.pqAccountPublic())!,
+        accountEdPub: b.identity.edPub,
+        deviceEdPub: b.identity.edPub,
+        deviceXPub: b.identity.xPub,
+        sealEk: b.debugSealingKey!,
+        pqdc: bPqdc!,
+      ),
+      isTrue,
+    );
     expect(
-        log.any((c) =>
+      log.any(
+        (c) =>
             c.from == b.myRid &&
             c.kind == 'pqid' &&
-            c.data?['pqdc'] == b64(bPqdc)),
-        isTrue,
-        reason: "b's pqid carried b's pqdc");
+            c.data?['pqdc'] == b64(bPqdc),
+      ),
+      isTrue,
+      reason: "b's pqid carried b's pqdc",
+    );
 
     // a is updated. Its next start draws a key and signs its own pqdc — and
     // b, which already holds a's account key, is owed one pqid more. This
@@ -507,10 +578,12 @@ void main() {
       await carry(a, b, log);
       await carry(b, a, log);
     }
-    expect(log.skip(held).where((c) => c.from == a.myRid && c.kind == 'pqid'),
-        isEmpty,
-        reason: 'the re-send is held in this build: no 16 384 envelope '
-            'goes to every contact after the update');
+    expect(
+      log.skip(held).where((c) => c.from == a.myRid && c.kind == 'pqid'),
+      isEmpty,
+      reason: 'the re-send is held in this build: no 16 384 envelope '
+          'goes to every contact after the update',
+    );
     expect(b.debugPqdcOf(a.myRid), isNull);
     expect(pqdcResendsEnabled, isFalse);
 
@@ -530,10 +603,16 @@ void main() {
     final mark = log.length;
     await Future<void>.delayed(const Duration(milliseconds: 400));
     await carry(a, b, log);
-    expect(log.skip(mark).where((c) => c.kind == 'pqid'), isEmpty,
-        reason: 'the pqid is not sent at the upgrade');
-    expect(a.debugPqdcSentTo(b.myRid), isFalse,
-        reason: "nothing yet says b's device reads one");
+    expect(
+      log.skip(mark).where((c) => c.kind == 'pqid'),
+      isEmpty,
+      reason: 'the pqid is not sent at the upgrade',
+    );
+    expect(
+      a.debugPqdcSentTo(b.myRid),
+      isFalse,
+      reason: "nothing yet says b's device reads one",
+    );
     var said = 0;
     await waitFor(() async {
       if (!a.debugHoldsMySealKey(b.myRid)) {
@@ -546,12 +625,15 @@ void main() {
     }, "b holds a's pqdc");
     final again = [
       for (final c in log.skip(mark))
-        if (c.from == a.myRid && c.kind == 'pqid') c
+        if (c.from == a.myRid && c.kind == 'pqid') c,
     ];
     expect(again, hasLength(1), reason: 'once: $again');
     expect(again.single.bucket, 16384);
-    expect(again.single.at.difference(upgraded), greaterThanOrEqualTo(delay),
-        reason: 'scheduled, not immediate');
+    expect(
+      again.single.at.difference(upgraded),
+      greaterThanOrEqualTo(delay),
+      reason: 'scheduled, not immediate',
+    );
     expect(b.debugPqdcOf(a.myRid), aPqdc);
 
     // Once: a restart sends no second.
@@ -566,16 +648,21 @@ void main() {
       await carry(a, b, log);
       await carry(b, a, log);
     }
-    expect(log.skip(mark2).where((c) => c.from == a.myRid && c.kind == 'pqid'),
-        isEmpty,
-        reason: 'the one more pqid went once');
+    expect(
+      log.skip(mark2).where((c) => c.from == a.myRid && c.kind == 'pqid'),
+      isEmpty,
+      reason: 'the one more pqid went once',
+    );
     expect(log.every((c) => c.payload.startsWith('zs1.')), isTrue);
   });
 
   /// A client named [name] with identity [id], over a vault of its own;
   /// [setup] writes to that vault before the service starts.
-  Future<ChatService> clientWith(String name, ZIdentity id,
-      {Future<void> Function(Vault vault)? setup}) async {
+  Future<ChatService> clientWith(
+    String name,
+    ZIdentity id, {
+    Future<void> Function(Vault vault)? setup,
+  }) async {
     final vault = await Vault.open(rootOverride: await dirFor(name));
     await vault.kvPut('identity', jsonEncode(id.toJson()));
     if (setup != null) await setup(vault);
@@ -597,7 +684,8 @@ void main() {
       x.debugHoldsMySealKey(y.myRid) &&
       y.debugHoldsMySealKey(x.myRid);
 
-  test('6. a pqseal waits off pqct on the other two kinds of channel too: to '
+  test(
+      '6. a pqseal waits off pqct on the other two kinds of channel too: to '
       "my own other device, and to a contact's", () async {
     // Ordered so that the root and the contact each encapsulate toward the
     // laptop (§17.1: the smaller routing id does): on both of its channels
@@ -611,22 +699,32 @@ void main() {
     final account = await phone.accountIdentity();
     final devId = ids[2];
     final cert = await account.signDeviceCert(
-        deviceEdPub: devId.edPub, deviceXPub: devId.xPub, deviceId: 'lap');
+      deviceEdPub: devId.edPub,
+      deviceXPub: devId.xPub,
+      deviceId: 'lap',
+    );
     // Linked as pairing v2 links a device, the way every device linked
     // before 44.4 was.
-    final laptop = await clientWith('laptop', devId, setup: (vault) async {
-      final enrolled = await AccountIdentity.fromEnrollment(
-        accountEdPub: account.accountEdPub,
-        accountMlPub: await phone.pqAccountPublic(),
-        deviceEdSeed: devId.edSeed,
-        deviceXSeed: devId.xSeed,
-        deviceId: 'lap',
-        deviceCert: cert,
-      );
-      await vault.kvPut('account', jsonEncode(enrolled.toJson()));
-      await vault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-          sensitive: false);
-    });
+    final laptop = await clientWith(
+      'laptop',
+      devId,
+      setup: (vault) async {
+        final enrolled = await AccountIdentity.fromEnrollment(
+          accountEdPub: account.accountEdPub,
+          accountMlPub: await phone.pqAccountPublic(),
+          deviceEdSeed: devId.edSeed,
+          deviceXSeed: devId.xSeed,
+          deviceId: 'lap',
+          deviceCert: cert,
+        );
+        await vault.kvPut('account', jsonEncode(enrolled.toJson()));
+        await vault.kvPut(
+          'my_devices',
+          jsonEncode([account.deviceCert.toJson()]),
+          sensitive: false,
+        );
+      },
+    );
     final all = {'phone': phone, 'laptop': laptop, 'carol': carol};
     for (final s in all.values) {
       quick(s, d: counting);
@@ -637,7 +735,7 @@ void main() {
     final logs = {
       for (final x in all.keys)
         for (final y in all.keys)
-          if (x != y) '$x->$y': <Carried>[]
+          if (x != y) '$x->$y': <Carried>[],
     };
     final held = {'laptop->phone': <Carried>[], 'laptop->carol': <Carried>[]};
     var holding = false;
@@ -649,17 +747,22 @@ void main() {
           final key = '$x->$y';
           final log = logs[key]!;
           final before = log.length;
-          await carry(all[x]!, all[y]!, log,
-              hold: held.containsKey(key) ? (c) => holding && c.pq : null,
-              held: held[key]);
+          await carry(
+            all[x]!,
+            all[y]!,
+            log,
+            hold: held.containsKey(key) ? (c) => holding && c.pq : null,
+            held: held[key],
+          );
           if (holding) duringHold.addAll(log.skip(before));
         }
       }
     }
 
     bool got(ChatService s, ChatService from, String body) =>
-        (s.messagesByChat[from.myRid] ?? const [])
-            .any((m) => !m.outgoing && m.body == body);
+        (s.messagesByChat[from.myRid] ?? const []).any(
+          (m) => !m.outgoing && m.body == body,
+        );
     Conversation? syncTo(ChatService s, ChatService d) =>
         s.debugSyncSession?.targetConversation(d.myRid);
     Conversation? extraTo(ChatService s, ChatService owner, ChatService d) =>
@@ -683,8 +786,10 @@ void main() {
       await carryAll();
       return syncTo(phone, laptop)?.nextSendCarriesPqCiphertext ?? false;
     }, 'the phone encapsulating toward the laptop, over self-sync');
-    await laptop.addContactFromCode(await carol.myContactCode(),
-        requested: false);
+    await laptop.addContactFromCode(
+      await carol.myContactCode(),
+      requested: false,
+    );
     // The laptop's offer rides what it says to carol, and carol's answer
     // what she says to the phone's account, which fans to the laptop.
     var n = 0;
@@ -709,26 +814,40 @@ void main() {
     }
     final syncHeld = [
       for (final c in logs['phone->laptop']!)
-        if (duringHold.contains(c)) c
+        if (duringHold.contains(c)) c,
     ];
     final extraHeld = [
       for (final c in logs['carol->laptop']!)
-        if (duringHold.contains(c)) c
+        if (duringHold.contains(c)) c,
     ];
-    expect(syncHeld.where((c) => c.pq && c.pqct), isNotEmpty,
-        reason: 'the premise: the phone encapsulating on self-sync: '
-            '$syncHeld');
-    expect(extraHeld.where((c) => c.pq && c.pqct), isNotEmpty,
-        reason: 'the premise: carol encapsulating toward the laptop: '
-            '$extraHeld');
-    expect(syncHeld.where((c) => c.pq && !c.pqct), isEmpty,
-        reason: 'the premise: every mixed message carried pqct: $syncHeld');
-    expect(extraHeld.where((c) => c.pq && !c.pqct), isEmpty,
-        reason: 'the premise: every mixed message carried pqct: $extraHeld');
-    expect([...syncHeld, ...extraHeld].where((c) => c.kind == 'pqseal'),
-        isEmpty,
-        reason: 'a pqseal went to the laptop while every message to it '
-            'carried pqct: ${[...syncHeld, ...extraHeld]}');
+    expect(
+      syncHeld.where((c) => c.pq && c.pqct),
+      isNotEmpty,
+      reason: 'the premise: the phone encapsulating on self-sync: '
+          '$syncHeld',
+    );
+    expect(
+      extraHeld.where((c) => c.pq && c.pqct),
+      isNotEmpty,
+      reason: 'the premise: carol encapsulating toward the laptop: '
+          '$extraHeld',
+    );
+    expect(
+      syncHeld.where((c) => c.pq && !c.pqct),
+      isEmpty,
+      reason: 'the premise: every mixed message carried pqct: $syncHeld',
+    );
+    expect(
+      extraHeld.where((c) => c.pq && !c.pqct),
+      isEmpty,
+      reason: 'the premise: every mixed message carried pqct: $extraHeld',
+    );
+    expect(
+      [...syncHeld, ...extraHeld].where((c) => c.kind == 'pqseal'),
+      isEmpty,
+      reason: 'a pqseal went to the laptop while every message to it '
+          'carried pqct: ${[...syncHeld, ...extraHeld]}',
+    );
 
     // Let go: the laptop's mixed envelopes arrive, both sides stop carrying
     // the ciphertext, and each announcement that waited goes.
@@ -741,40 +860,49 @@ void main() {
       e.value.clear();
     }
     var m = 0;
-    await waitFor(() async {
-      final i = m++;
-      await phone.sendText(carol.myRid, 'after p$i');
-      await carol.sendText(phone.myRid, 'after c$i');
-      await laptop.sendText(carol.myRid, 'after l$i');
-      for (var j = 0; j < 3; j++) {
-        await carryAll();
-      }
-      return logs.values.every((log) => log.any((c) => c.kind == 'pqseal'));
-    }, 'each of the six directed channels carrying a pqseal',
-        timeout: const Duration(seconds: 90));
+    await waitFor(
+      () async {
+        final i = m++;
+        await phone.sendText(carol.myRid, 'after p$i');
+        await carol.sendText(phone.myRid, 'after c$i');
+        await laptop.sendText(carol.myRid, 'after l$i');
+        for (var j = 0; j < 3; j++) {
+          await carryAll();
+        }
+        return logs.values.every((log) => log.any((c) => c.kind == 'pqseal'));
+      },
+      'each of the six directed channels carrying a pqseal',
+      timeout: const Duration(seconds: 90),
+    );
 
     final seals = [
       for (final e in logs.entries)
         for (final c in e.value)
-          if (c.kind == 'pqseal') '${e.key} $c'
+          if (c.kind == 'pqseal') '${e.key} $c',
     ];
     final wrong = [
       for (final e in logs.entries)
         for (final c in e.value)
           if (c.kind == 'pqseal' && (!c.pq || c.pqct || c.bucket != 4096))
-            '${e.key} $c'
+            '${e.key} $c',
     ];
-    expect(wrong, isEmpty,
-        reason: 'a pqseal not mixed, beside pqct or out of the 4 096 '
-            'bucket: $seals');
     expect(
-        logs.values.every(
-            (log) => log.every((c) => c.payload.startsWith('zs1.'))),
-        isTrue,
-        reason: 'an envelope was sealed otherwise than zs1.');
+      wrong,
+      isEmpty,
+      reason: 'a pqseal not mixed, beside pqct or out of the 4 096 '
+          'bucket: $seals',
+    );
+    expect(
+      logs.values.every(
+        (log) => log.every((c) => c.payload.startsWith('zs1.')),
+      ),
+      isTrue,
+      reason: 'an envelope was sealed otherwise than zs1.',
+    );
   }, timeout: const Timeout(Duration(minutes: 4)));
 
-  test('7. a contact deleted and added back: each holds the other\'s sealing '
+  test(
+      '7. a contact deleted and added back: each holds the other\'s sealing '
       'key again, the new session having forgotten the stamp', () async {
     final (a, b) = await twoClients();
     quick(a, d: counting);
@@ -796,36 +924,54 @@ void main() {
 
     await a.addContactFromCode(await b.myContactCode());
     await b.addContactFromCode(await a.myContactCode());
-    await waitFor(() async {
-      await round('k');
-      return sealed(a, b);
-    }, 'keys exchanged and stamped both ways',
-        timeout: const Duration(seconds: 60));
+    await waitFor(
+      () async {
+        await round('k');
+        return sealed(a, b);
+      },
+      'keys exchanged and stamped both ways',
+      timeout: const Duration(seconds: 60),
+    );
 
     // a forgets b and adds b back; b keeps everything, its having heard
     // a hold its key included.
     await a.deleteContact(b.myRid);
-    expect(a.debugPqSealOf(b.myRid), isNull,
-        reason: 'the premise: deleted with the contact');
-    expect(b.debugHoldsMySealKey(a.myRid), isTrue,
-        reason: 'the premise: b had heard a hold its key');
+    expect(
+      a.debugPqSealOf(b.myRid),
+      isNull,
+      reason: 'the premise: deleted with the contact',
+    );
+    expect(
+      b.debugHoldsMySealKey(a.myRid),
+      isTrue,
+      reason: 'the premise: b had heard a hold its key',
+    );
     await a.addContactFromCode(await b.myContactCode());
     // §17.4's clock, which the announcement runs on, compressed on both
     // sides: what is owed goes at the first message that may carry it.
     a.pqOfferRetry = 300;
     b.pqOfferRetry = 300;
     final bBefore = b.debugPqSealSends;
-    await waitFor(() async {
-      await round('again');
-      return sealed(a, b);
-    }, "each holds the other's sealing key again, and has heard so",
-        timeout: const Duration(seconds: 60));
+    await waitFor(
+      () async {
+        await round('again');
+        return sealed(a, b);
+      },
+      "each holds the other's sealing key again, and has heard so",
+      timeout: const Duration(seconds: 60),
+    );
     expect(a.debugPqSealOf(b.myRid), b.debugSealingKey);
     expect(b.debugPqSealOf(a.myRid), a.debugSealingKey);
-    expect(b.debugPqSealSends, greaterThan(bBefore),
-        reason: 'b announced its key again');
-    expect(log.every((c) => c.payload.startsWith('zs1.')), isTrue,
-        reason: 'an envelope was sealed otherwise than zs1.');
+    expect(
+      b.debugPqSealSends,
+      greaterThan(bBefore),
+      reason: 'b announced its key again',
+    );
+    expect(
+      log.every((c) => c.payload.startsWith('zs1.')),
+      isTrue,
+      reason: 'an envelope was sealed otherwise than zs1.',
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 }
 
@@ -851,14 +997,21 @@ class Carried {
   String get payload => inbound.payload;
 
   static Future<Carried> open(
-      String from, ChatService to, Map<String, Object?> row) async {
+    String from,
+    ChatService to,
+    Map<String, Object?> row,
+  ) async {
     final payload = row['payload'] as String;
     var bucket = -1, pq = false, pqct = false;
     if (payload.startsWith('zs1.')) {
-      bucket = base64Url.decode(base64Url.normalize(payload.substring(4))).length -
-          60;
+      bucket =
+          base64Url.decode(base64Url.normalize(payload.substring(4))).length -
+              60;
       final opened = await SealedEnvelope.open(
-          myXSeed: to.identity.xSeed, myXPub: to.identity.xPub, blob: payload);
+        myXSeed: to.identity.xSeed,
+        myXPub: to.identity.xPub,
+        blob: payload,
+      );
       try {
         final j = jsonDecode(utf8.decode(base64Decode(opened!.payload))) as Map;
         final h = j['h'];
@@ -871,15 +1024,17 @@ class Carried {
       }
     }
     return Carried(
-        from,
-        RelayInbound(
-            id: row['id'] as String,
-            from: '',
-            payload: payload,
-            serverTs: DateTime.now().millisecondsSinceEpoch),
-        bucket,
-        pq,
-        pqct);
+      from,
+      RelayInbound(
+        id: row['id'] as String,
+        from: '',
+        payload: payload,
+        serverTs: DateTime.now().millisecondsSinceEpoch,
+      ),
+      bucket,
+      pq,
+      pqct,
+    );
   }
 
   @override

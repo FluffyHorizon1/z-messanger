@@ -33,8 +33,12 @@ class RecoveryCodeInvalid extends FormatException {
   /// The character that is in no code, for [RecoveryCodeProblem.character].
   final String character;
 
-  const RecoveryCodeInvalid(this.problem, super.message,
-      {this.length = 0, this.character = ''});
+  const RecoveryCodeInvalid(
+    this.problem,
+    super.message, {
+    this.length = 0,
+    this.character = '',
+  });
 }
 
 /// The recovery code that unlocks a backup archive (§9, `docs/BACKUP.md`).
@@ -94,8 +98,12 @@ class RecoveryCode {
     }
     final body = StringBuffer();
     for (var i = 0; i < dataChars; i++) {
-      body.write(alphabet[
-          int.parse(bits.toString().substring(i * 5, i * 5 + 5), radix: 2)]);
+      body.write(
+        alphabet[int.parse(
+          bits.toString().substring(i * 5, i * 5 + 5),
+          radix: 2,
+        )],
+      );
     }
     return '$body${alphabet[await _checksum(entropy)]}';
   }
@@ -119,30 +127,37 @@ class RecoveryCode {
         .replaceAll('O', '0');
     if (cleaned.length != totalChars) {
       throw RecoveryCodeInvalid(
-          RecoveryCodeProblem.length,
-          'a recovery code is $totalChars characters; this one has '
-          '${cleaned.length}',
-          length: cleaned.length);
+        RecoveryCodeProblem.length,
+        'a recovery code is $totalChars characters; this one has '
+        '${cleaned.length}',
+        length: cleaned.length,
+      );
     }
     final bits = StringBuffer();
     for (var i = 0; i < dataChars; i++) {
       final v = alphabet.indexOf(cleaned[i]);
       if (v < 0) {
-        throw RecoveryCodeInvalid(RecoveryCodeProblem.character,
-            '"${cleaned[i]}" is not part of a recovery code',
-            character: cleaned[i]);
+        throw RecoveryCodeInvalid(
+          RecoveryCodeProblem.character,
+          '"${cleaned[i]}" is not part of a recovery code',
+          character: cleaned[i],
+        );
       }
       bits.write(v.toRadixString(2).padLeft(5, '0'));
     }
     final entropy = Uint8List(entropyBytes);
     for (var i = 0; i < entropyBytes; i++) {
-      entropy[i] =
-          int.parse(bits.toString().substring(i * 8, i * 8 + 8), radix: 2);
+      entropy[i] = int.parse(
+        bits.toString().substring(i * 8, i * 8 + 8),
+        radix: 2,
+      );
     }
     final want = alphabet[await _checksum(entropy)];
     if (cleaned[dataChars] != want) {
-      throw const RecoveryCodeInvalid(RecoveryCodeProblem.checksum,
-          'that code has a typo — check the characters and try again');
+      throw const RecoveryCodeInvalid(
+        RecoveryCodeProblem.checksum,
+        'that code has a typo — check the characters and try again',
+      );
     }
     return RecoveryCode(entropy);
   }

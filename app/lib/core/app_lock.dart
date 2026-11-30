@@ -158,7 +158,9 @@ class BoundBlob {
   Map<String, Object?> toJson() => {'v': 2, 'iv': zp.b64(iv), 'ct': zp.b64(ct)};
 
   factory BoundBlob.fromJson(Map<String, Object?> j) => BoundBlob(
-      iv: zp.unb64(j['iv'] as String), ct: zp.unb64(j['ct'] as String));
+        iv: zp.unb64(j['iv'] as String),
+        ct: zp.unb64(j['ct'] as String),
+      );
 }
 
 /// Why a [BoundKeyStore] operation did not return a secret.
@@ -209,8 +211,9 @@ class ChannelBoundKeyStore implements BoundKeyStore {
   @override
   Future<BoundBlob> seal(Uint8List secret) async {
     try {
-      final r = await _channel
-          .invokeMapMethod<String, Object?>('seal', {'secret': secret});
+      final r = await _channel.invokeMapMethod<String, Object?>('seal', {
+        'secret': secret,
+      });
       return BoundBlob(iv: r!['iv'] as Uint8List, ct: r['ct'] as Uint8List);
     } on PlatformException catch (e) {
       throw BoundKeyException(e.code, e.message);
@@ -222,8 +225,10 @@ class ChannelBoundKeyStore implements BoundKeyStore {
   @override
   Future<Uint8List> open(BoundBlob blob) async {
     try {
-      final r = await _channel
-          .invokeMethod<Uint8List>('open', {'iv': blob.iv, 'ct': blob.ct});
+      final r = await _channel.invokeMethod<Uint8List>('open', {
+        'iv': blob.iv,
+        'ct': blob.ct,
+      });
       if (r == null) throw const BoundKeyException('failed', 'empty result');
       return r;
     } on PlatformException catch (e) {
@@ -273,8 +278,11 @@ class LockSettings {
 
   static const lockAfterChoices = [0, 60, 300, 900, 3600];
 
-  LockSettings copyWith(
-          {bool? screenLock, int? lockAfterSec, bool? biometricUnlock}) =>
+  LockSettings copyWith({
+    bool? screenLock,
+    int? lockAfterSec,
+    bool? biometricUnlock,
+  }) =>
       LockSettings(
         screenLock: screenLock ?? this.screenLock,
         lockAfterSec: lockAfterSec ?? this.lockAfterSec,
@@ -334,10 +342,11 @@ class LockPrompts {
 
 /// Whether returning to the foreground at [nowMs], having gone to the
 /// background at [backgroundedAtMs], must lock the app.
-bool lockDue(
-        {required int backgroundedAtMs,
-        required int nowMs,
-        required int lockAfterSec}) =>
+bool lockDue({
+  required int backgroundedAtMs,
+  required int nowMs,
+  required int lockAfterSec,
+}) =>
     nowMs - backgroundedAtMs >= lockAfterSec * 1000;
 
 class AppLock extends ChangeNotifier {
@@ -389,8 +398,9 @@ class AppLock extends ChangeNotifier {
     try {
       if (await _file.exists()) {
         _settings = LockSettings.fromJson(
-            (jsonDecode(await _file.readAsString()) as Map)
-                .cast<String, Object?>());
+          (jsonDecode(await _file.readAsString()) as Map)
+              .cast<String, Object?>(),
+        );
       }
     } catch (_) {
       _settings = const LockSettings();
@@ -450,9 +460,10 @@ class AppLock extends ChangeNotifier {
     return _settings.screenLock &&
         at != null &&
         lockDue(
-            backgroundedAtMs: at,
-            nowMs: _now(),
-            lockAfterSec: _settings.lockAfterSec);
+          backgroundedAtMs: at,
+          nowMs: _now(),
+          lockAfterSec: _settings.lockAfterSec,
+        );
   }
 
   /// Outcome of the most recent prompt, for the lock screen's status line.
@@ -490,9 +501,10 @@ class AppLock extends ChangeNotifier {
         if (_settings.screenLock &&
             at != null &&
             lockDue(
-                backgroundedAtMs: at,
-                nowMs: _now(),
-                lockAfterSec: _settings.lockAfterSec)) {
+              backgroundedAtMs: at,
+              nowMs: _now(),
+              lockAfterSec: _settings.lockAfterSec,
+            )) {
           lockNow();
         }
       case AppLifecycleState.inactive:
@@ -508,8 +520,10 @@ class AppLock extends ChangeNotifier {
   /// (the OS lock was removed after enabling this) would be a gate nobody
   /// can pass — so the app opens and the feature switches itself off, to be
   /// re-enabled once a device lock exists again.
-  Future<GateResult> requestUnlock(
-      {String? reason, bool passphraseFallback = false}) async {
+  Future<GateResult> requestUnlock({
+    String? reason,
+    bool passphraseFallback = false,
+  }) async {
     if (!_locked) return GateResult.ok;
     if (_authInFlight) return GateResult.cancelled;
     _authInFlight = true;
@@ -556,8 +570,10 @@ class AppLock extends ChangeNotifier {
     return (false, zp.unb64(raw));
   }
 
-  Future<void> _storePassKey(Uint8List passKey,
-      {required bool useBound}) async {
+  Future<void> _storePassKey(
+    Uint8List passKey, {
+    required bool useBound,
+  }) async {
     if (useBound) {
       final blob = await bound.seal(passKey); // prompts
       await store.write(passKeyStorageKey, jsonEncode(blob.toJson()));

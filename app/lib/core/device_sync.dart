@@ -66,8 +66,12 @@ class DeviceSyncService {
   /// says it holds this device's key ([stamped], the wrapper's `pqs`). The
   /// owner keeps it in memory there and writes it down after; it must not
   /// step on this session.
-  final void Function(String deviceRid, bool newSession, InnerMessage? seal,
-      bool stamped)? onSealNews;
+  final void Function(
+    String deviceRid,
+    bool newSession,
+    InnerMessage? seal,
+    bool stamped,
+  )? onSealNews;
 
   /// 44.3: the devices a send has just opened a ratchet session to, under
   /// the lock, which forgets that they hold this device's key as one they
@@ -120,7 +124,7 @@ class DeviceSyncService {
   /// before a step that may open one ([_noteOpened]).
   static Map<String, int> _sessionCounts(AccountSession s) => {
         for (final r in s.targetRoutingIds)
-          r: s.targetConversation(r)?.sessions.length ?? 0
+          r: s.targetConversation(r)?.sessions.length ?? 0,
       };
 
   /// 44.3: tells [onSessionOpened] of each device the step since [before]
@@ -139,8 +143,12 @@ class DeviceSyncService {
   /// (44.3) says this device holds the sealing key of the device it goes to;
   /// a receiver reads the wrapper's members by name, so a build that
   /// predates it passes it by as it passes `dlr` by.
-  String _envelope(String thread, String dir, InnerMessage inner,
-          {bool pqs = false}) =>
+  String _envelope(
+    String thread,
+    String dir,
+    InnerMessage inner, {
+    bool pqs = false,
+  }) =>
       jsonEncode({
         'thread': thread,
         'dir': dir,
@@ -156,7 +164,10 @@ class DeviceSyncService {
   /// no `pqct` in its header ([pqSealMayRide]) — one envelope each, recorded
   /// in [sent]. Under the lock, in the step that encrypts what it rides.
   Future<List<FanoutMessage>> _sealsAhead(
-      AccountSession s, Iterable<String> to, List<String> sent) async {
+    AccountSession s,
+    Iterable<String> to,
+    List<String> sent,
+  ) async {
     final out = <FanoutMessage>[];
     final want = pqSealFor;
     if (want == null) return out;
@@ -178,11 +189,19 @@ class DeviceSyncService {
   /// `pqs:1` where this device holds that device's sealing key — one
   /// encryption when they are all alike, two when they differ.
   Future<List<FanoutMessage>> _encryptWrapped(
-      AccountSession s, String thread, String dir, InnerMessage inner) async {
+    AccountSession s,
+    String thread,
+    String dir,
+    InnerMessage inner,
+  ) async {
     final all = s.targetRoutingIds.toSet();
-    final stamped = {for (final r in all) if (_stamps(r)) r};
-    Uint8List bytes(bool pqs) =>
-        Uint8List.fromList(utf8.encode(_envelope(thread, dir, inner, pqs: pqs)));
+    final stamped = {
+      for (final r in all)
+        if (_stamps(r)) r,
+    };
+    Uint8List bytes(bool pqs) => Uint8List.fromList(
+          utf8.encode(_envelope(thread, dir, inner, pqs: pqs)),
+        );
     if (stamped.isEmpty || stamped.length == all.length) {
       return s.encrypt(bytes(stamped.isNotEmpty));
     }
@@ -231,13 +250,18 @@ class DeviceSyncService {
         final stored = await vault.kvGet('sync_session');
         if (stored == null) {
           _session = await AccountSession.create(
-              account, [for (final d in myDevices) DeviceTarget.fromCert(d)],
+              account,
+              [
+                for (final d in myDevices) DeviceTarget.fromCert(d),
+              ],
               intervals: pqIntervals());
           return;
         }
         s = _session = await AccountSession.fromJson(
-            account, (jsonDecode(stored) as Map).cast<String, Object?>(),
-            intervals: pqIntervals());
+          account,
+          (jsonDecode(stored) as Map).cast<String, Object?>(),
+          intervals: pqIntervals(),
+        );
       }
       // Restoring is add-only, and the stored blob holds whatever the last
       // run held — including a device revoked since. `encrypt` fans to every
@@ -276,7 +300,8 @@ class DeviceSyncService {
       if (s == null) return;
       final before = _sessionCounts(s);
       final fan = await s.openInitiatorSessions(
-          Uint8List.fromList(utf8.encode(_pingEnvelope())));
+        Uint8List.fromList(utf8.encode(_pingEnvelope())),
+      );
       if (fan.isEmpty) return;
       await _save();
       _noteOpened(s, before);
@@ -326,8 +351,10 @@ class DeviceSyncService {
   Future<void> restore(String snapshot) async {
     await _lock.run(() async {
       _session = await AccountSession.fromJson(
-          account, (jsonDecode(snapshot) as Map).cast<String, Object?>(),
-          intervals: pqIntervals());
+        account,
+        (jsonDecode(snapshot) as Map).cast<String, Object?>(),
+        intervals: pqIntervals(),
+      );
       await _save();
     });
   }
@@ -384,10 +411,16 @@ class DeviceSyncService {
       final before = _sessionCounts(s);
       final sealed = <String>[];
       final ahead = await _sealsAhead(s, [deviceRid], sealed);
-      final envelope =
-          _envelope(threadRid, dir, inner, pqs: _stamps(deviceRid));
+      final envelope = _envelope(
+        threadRid,
+        dir,
+        inner,
+        pqs: _stamps(deviceRid),
+      );
       final f = await s.encryptFor(
-          deviceRid, Uint8List.fromList(utf8.encode(envelope)));
+        deviceRid,
+        Uint8List.fromList(utf8.encode(envelope)),
+      );
       if (f == null) return false;
       await _save();
       _noteOpened(s, before);
@@ -458,7 +491,9 @@ class DeviceSyncService {
   /// contact path has always kept (`ChatService._onInbound` persists inside a
   /// transaction and acknowledges after it), on the one path nobody checked.
   Future<SyncInbound> handleInbound(
-      String fromDeviceRid, String payload) async {
+    String fromDeviceRid,
+    String payload,
+  ) async {
     if (!_deviceRids.contains(fromDeviceRid)) {
       return const SyncInbound(null, null);
     }
@@ -472,10 +507,14 @@ class DeviceSyncService {
       if (probe != null) {
         try {
           final copy = await AccountSession.fromJson(
-              account, (jsonDecode(snapshot) as Map).cast<String, Object?>(),
-              intervals: pqIntervals());
-          if (probe(fromDeviceRid,
-              await copy.decryptFrom(fromDeviceRid, payload))) {
+            account,
+            (jsonDecode(snapshot) as Map).cast<String, Object?>(),
+            intervals: pqIntervals(),
+          );
+          if (probe(
+            fromDeviceRid,
+            await copy.decryptFrom(fromDeviceRid, payload),
+          )) {
             return const SyncInbound(null, null);
           }
         } catch (_) {
@@ -504,8 +543,10 @@ class DeviceSyncService {
         await _saveInbound();
       } catch (_) {
         _session = await AccountSession.fromJson(
-            account, (jsonDecode(snapshot) as Map).cast<String, Object?>(),
-            intervals: pqIntervals());
+          account,
+          (jsonDecode(snapshot) as Map).cast<String, Object?>(),
+          intervals: pqIntervals(),
+        );
         return const SyncInbound.transient();
       }
       // 44.3 (§18.11): whatever the envelope turns out to be, what it says
@@ -513,8 +554,12 @@ class DeviceSyncService {
       // under the lock, as each is decrypted ([onSealNews]).
       SyncInbound told(SyncInbound r) {
         try {
-          onSealNews?.call(fromDeviceRid, dec.createdNewSession, r.pqSeal,
-              r.holdsMySealKey);
+          onSealNews?.call(
+            fromDeviceRid,
+            dec.createdNewSession,
+            r.pqSeal,
+            r.holdsMySealKey,
+          );
         } catch (_) {
           // What is held in memory; nothing here may cost the envelope.
         }
@@ -538,10 +583,12 @@ class DeviceSyncService {
           final conv = s.targetConversation(fromDeviceRid);
           if (conv != null && conv.pqAnswerOwedOn(dec.sid)) {
             final ping = await s.encryptFor(
-                fromDeviceRid,
-                Uint8List.fromList(
-                    utf8.encode(_pingEnvelope(pqs: _stamps(fromDeviceRid)))),
-                sid: dec.sid);
+              fromDeviceRid,
+              Uint8List.fromList(
+                utf8.encode(_pingEnvelope(pqs: _stamps(fromDeviceRid))),
+              ),
+              sid: dec.sid,
+            );
             if (ping != null) {
               await _save(); // before it can leave, as for any send
               answer = ping;
@@ -573,8 +620,9 @@ class DeviceSyncService {
       try {
         final j =
             jsonDecode(utf8.decode(dec.plaintext)) as Map<String, Object?>;
-        final inner =
-            InnerMessage.fromBytes(base64Decode(j['inner'] as String));
+        final inner = InnerMessage.fromBytes(
+          base64Decode(j['inner'] as String),
+        );
         final thread = j['thread'], dir = j['dir'];
         if (thread is! String || dir is! String) {
           read = const SyncInbound(null, null);
@@ -583,10 +631,12 @@ class DeviceSyncService {
           // without the member is from a build that predates it — every
           // envelope this build sends carries it.
           final dlr = j['dlr'];
-          read = SyncInbound((thread: thread, dir: dir, inner: inner),
-              snapshot,
-              readerLevel: dlr is num && dlr.isFinite ? dlr.toInt() : 0,
-              holdsMySealKey: j['pqs'] == 1);
+          read = SyncInbound(
+            (thread: thread, dir: dir, inner: inner),
+            snapshot,
+            readerLevel: dlr is num && dlr.isFinite ? dlr.toInt() : 0,
+            holdsMySealKey: j['pqs'] == 1,
+          );
         }
       } catch (_) {
         // The ratchet is already saved and a redelivery would parse no
@@ -615,7 +665,10 @@ class DeviceSyncService {
   /// [prime] pings only the devices this one opens sessions with. Every
   /// build ignores a ping on receipt.
   Future<void> announce() => mirror(
-      threadRid: '', dir: 'ping', inner: InnerMessage.hello(newMessageId(), 0));
+        threadRid: '',
+        dir: 'ping',
+        inner: InnerMessage.hello(newMessageId(), 0),
+      );
 }
 
 /// Thrown by [DeviceSyncService._save] under [DeviceSyncService.debugFailNextSave].
@@ -654,9 +707,13 @@ class SyncInbound {
   /// sealing key.
   final bool holdsMySealKey;
 
-  const SyncInbound(this.mirrored, this.snapshot,
-      {this.readerLevel, this.pqSeal, this.holdsMySealKey = false})
-      : transientFailure = false;
+  const SyncInbound(
+    this.mirrored,
+    this.snapshot, {
+    this.readerLevel,
+    this.pqSeal,
+    this.holdsMySealKey = false,
+  }) : transientFailure = false;
 
   const SyncInbound.transient()
       : mirrored = null,

@@ -34,11 +34,14 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: Row(
           children: [
-            Text('Z',
-                style: TextStyle(
-                    color: context.z.accent,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 26)),
+            Text(
+              'Z',
+              style: TextStyle(
+                color: context.z.accent,
+                fontWeight: FontWeight.w900,
+                fontSize: 26,
+              ),
+            ),
             const SizedBox(width: 12),
             _StatusDot(status: transport.status),
           ],
@@ -93,13 +96,16 @@ class HomeScreen extends StatelessWidget {
           // is reset in Settings, which is a deliberate act.
           if (service.kt.health == KtHealth.fault)
             _AccountAlertBanner(
-              message: [ktFaultText(l, service.kt.fault), l.homeKtFault]
-                  .join(' '),
+              message: [
+                ktFaultText(l, service.kt.fault),
+                l.homeKtFault,
+              ].join(' '),
             ),
           if (service.kt.health == KtHealth.unreachable)
             _NoticeBanner(
               message: l.homeKtUnreachable(
-                  whenText(context, service.kt.lastOkMs)),
+                whenText(context, service.kt.lastOkMs),
+              ),
             ),
           // ADR 0011: people who added you and are waiting on your answer.
           if (service.requests.isNotEmpty)
@@ -140,16 +146,20 @@ class _StatusDot extends StatelessWidget {
       LinkStatus.connecting => (context.z.accent, l.relayLinking),
       LinkStatus.disconnected => (context.z.danger, l.relayOffline),
     };
-    return Row(children: [
-      Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      ),
-      const SizedBox(width: 6),
-      Text(label,
-          style: TextStyle(fontSize: 12, color: context.z.textSecondary)),
-    ]);
+    return Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+        ),
+      ],
+    );
   }
 }
 
@@ -165,8 +175,10 @@ class _EmptyState extends StatelessWidget {
         children: [
           Icon(Icons.lock_outline, size: 56, color: context.z.textSecondary),
           SizedBox(height: 16),
-          Text(l.homeEmptyTitle,
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          Text(
+            l.homeEmptyTitle,
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          ),
           SizedBox(height: 8),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 48),
@@ -191,8 +203,10 @@ class _ChatTile extends StatelessWidget {
     return switch (m.kind) {
       'file' => l.chatPreviewFile(m.body),
       'system' => systemText(l, m.body),
-      'gtext' when !m.outgoing && m.senderName != null =>
-        l.chatPreviewSender(m.senderName!, m.body),
+      'gtext' when !m.outgoing && m.senderName != null => l.chatPreviewSender(
+          m.senderName!,
+          m.body,
+        ),
       _ => m.body,
     };
   }
@@ -226,15 +240,19 @@ class _ChatTile extends StatelessWidget {
             : Text(
                 summary.title.isNotEmpty ? summary.title[0].toUpperCase() : '?',
                 style: TextStyle(
-                    color: context.z.accent, fontWeight: FontWeight.w700),
+                  color: context.z.accent,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
       ),
       title: Row(
         children: [
           Expanded(
-            child: Text(summary.title,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
+            child: Text(
+              summary.title,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
           if (verification == VerificationState.verified)
             Padding(
@@ -244,14 +262,20 @@ class _ChatTile extends StatelessWidget {
           if (verification == VerificationState.upgradedReverify)
             Padding(
               padding: const EdgeInsets.only(left: 6),
-              child:
-                  Icon(Icons.shield_outlined, size: 14, color: context.z.warn),
+              child: Icon(
+                Icons.shield_outlined,
+                size: 14,
+                color: context.z.warn,
+              ),
             ),
           if (verification == VerificationState.changedUnexpectedly)
             Padding(
               padding: const EdgeInsets.only(left: 6),
-              child: Icon(Icons.gpp_maybe_outlined,
-                  size: 14, color: context.z.danger),
+              child: Icon(
+                Icons.gpp_maybe_outlined,
+                size: 14,
+                color: context.z.danger,
+              ),
             ),
           // A group's timer too (ADR 0030), while this device is in it.
           if ((c?.ttlSec ?? 0) > 0 ||
@@ -260,8 +284,11 @@ class _ChatTile extends StatelessWidget {
                   summary.group!.ttlSec > 0))
             Padding(
               padding: EdgeInsets.only(left: 6),
-              child:
-                  Icon(Icons.timer_outlined, size: 14, color: context.z.accent),
+              child: Icon(
+                Icons.timer_outlined,
+                size: 14,
+                color: context.z.accent,
+              ),
             ),
         ],
       ),
@@ -282,8 +309,10 @@ class _ChatTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (summary.last != null)
-            Text(_time(summary.last!.ts),
-                style: TextStyle(fontSize: 12, color: context.z.textSecondary)),
+            Text(
+              _time(summary.last!.ts),
+              style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+            ),
           const SizedBox(height: 6),
           if (summary.unread > 0)
             Container(
@@ -292,11 +321,14 @@ class _ChatTile extends StatelessWidget {
                 color: context.z.accent,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Text('${summary.unread}',
-                  style: TextStyle(
-                      color: context.z.onAccent,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700)),
+              child: Text(
+                '${summary.unread}',
+                style: TextStyle(
+                  color: context.z.onAccent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
         ],
       ),
@@ -334,12 +366,19 @@ class _RequestsBanner extends StatelessWidget {
                 Icon(Icons.person_add_alt_1, size: 18, color: context.z.accent),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(l.requestsBanner(count),
-                      style: const TextStyle(
-                          fontSize: 13, fontWeight: FontWeight.w600)),
+                  child: Text(
+                    l.requestsBanner(count),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-                Icon(Icons.chevron_right,
-                    size: 20, color: context.z.textSecondary),
+                Icon(
+                  Icons.chevron_right,
+                  size: 20,
+                  color: context.z.textSecondary,
+                ),
               ],
             ),
           ),
@@ -371,8 +410,10 @@ class _NoticeBanner extends StatelessWidget {
               Icon(Icons.cloud_off_outlined, size: 18, color: context.z.warn),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(message,
-                    style: const TextStyle(fontSize: 12, height: 1.35)),
+                child: Text(
+                  message,
+                  style: const TextStyle(fontSize: 12, height: 1.35),
+                ),
               ),
             ],
           ),

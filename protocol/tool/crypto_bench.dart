@@ -9,7 +9,11 @@ import 'package:z_protocol/bench.dart';
 Future<void> main(List<String> args) async {
   final scale = args.isNotEmpty ? int.parse(args.first) : 1;
   final rows = await runCryptoBench(
-      scale: scale, onRow: (r) => print('${r.group.padRight(22)} ${r.op.padRight(32)} ${r.perOp.padLeft(10)}  (${r.runs} runs)'));
+    scale: scale,
+    onRow: (r) => print(
+      '${r.group.padRight(22)} ${r.op.padRight(32)} ${r.perOp.padLeft(10)}  (${r.runs} runs)',
+    ),
+  );
   print('');
   print(benchTable(rows));
 }

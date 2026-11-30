@@ -76,8 +76,11 @@ class SealingKey {
   /// The pair [seed] makes. Throws [ArgumentError] unless it is 64 bytes.
   factory SealingKey.fromSeed(List<int> seed) {
     if (seed.length != pqSeedLength) {
-      throw ArgumentError.value(seed.length, 'seed',
-          'a sealing key is made from a $pqSeedLength-byte seed, d || z');
+      throw ArgumentError.value(
+        seed.length,
+        'seed',
+        'a sealing key is made from a $pqSeedLength-byte seed, d || z',
+      );
     }
     final s = Uint8List.fromList(seed);
     final (ek, _) = pqKeyPairFromSeed(s);
@@ -117,8 +120,11 @@ Uint8List deviceAttestationInput({
   required List<int> sealEk,
 }) {
   if (sealEk.length != pqEkLength) {
-    throw ArgumentError.value(sealEk.length, 'sealEk',
-        'an ML-KEM-768 encapsulation key is $pqEkLength bytes');
+    throw ArgumentError.value(
+      sealEk.length,
+      'sealEk',
+      'an ML-KEM-768 encapsulation key is $pqEkLength bytes',
+    );
   }
   return deviceAttestationInputFromHash(
     accountEdPub: accountEdPub,
@@ -150,8 +156,11 @@ Uint8List deviceAttestationInputFromHash({
     }
   }
   if (sk.length != sealKeyHashBytes) {
-    throw ArgumentError.value(sk.length, 'sk',
-        "a sealing key's hash is $sealKeyHashBytes bytes");
+    throw ArgumentError.value(
+      sk.length,
+      'sk',
+      "a sealing key's hash is $sealKeyHashBytes bytes",
+    );
   }
   return concatBytes([
     utf8.encode(devicePqContext),
@@ -186,8 +195,11 @@ Future<Uint8List> signDeviceAttestation({
   bool deterministic = false,
 }) async {
   if (!mlKemEncapsulationKeyValid(sealEk)) {
-    throw ArgumentError.value(sealEk.length, 'sealEk',
-        'not an ML-KEM-768 encapsulation key FIPS 203 §7.2 accepts');
+    throw ArgumentError.value(
+      sealEk.length,
+      'sealEk',
+      'not an ML-KEM-768 encapsulation key FIPS 203 §7.2 accepts',
+    );
   }
   return signDeviceAttestationFromHash(
     accountKey: accountKey,

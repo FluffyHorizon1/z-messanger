@@ -17,10 +17,8 @@ import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 /// Which desktop platforms need the media_kit backend, as a pure function of
 /// the OS name (`Platform.operatingSystem`) so the policy is testable without a
 /// desktop host. Only Linux and Windows; everything else keeps native.
-({bool linux, bool windows}) mediaKitAudioFor(String operatingSystem) => (
-      linux: operatingSystem == 'linux',
-      windows: operatingSystem == 'windows',
-    );
+({bool linux, bool windows}) mediaKitAudioFor(String operatingSystem) =>
+    (linux: operatingSystem == 'linux', windows: operatingSystem == 'windows');
 
 /// What voice-note playback has to work with in this run, decided once at
 /// start-up by [initDesktopAudio].
@@ -74,8 +72,11 @@ void _loadMediaKit({required bool linux, required bool windows}) =>
 ///
 /// [load] stands in for the real loader in a test, which is how a machine
 /// without libmpv is reproduced on one that has it.
-VoicePlayback initDesktopAudio(String operatingSystem,
-    {bool isWeb = kIsWeb, MediaKitLoader? load}) {
+VoicePlayback initDesktopAudio(
+  String operatingSystem, {
+  bool isWeb = kIsWeb,
+  MediaKitLoader? load,
+}) {
   _playbackOs = operatingSystem;
   final mk = mediaKitAudioFor(operatingSystem);
   if (isWeb || !(mk.linux || mk.windows)) {

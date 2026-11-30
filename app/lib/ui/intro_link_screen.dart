@@ -46,7 +46,8 @@ class _IntroLinkScreenState extends State<IntroLinkScreen> {
       await op();
     } on HandleException catch (e) {
       messenger.showSnackBar(
-          SnackBar(content: Text(handleFailureText(l, e.failure))));
+        SnackBar(content: Text(handleFailureText(l, e.failure))),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -61,9 +62,13 @@ class _IntroLinkScreenState extends State<IntroLinkScreen> {
         content: Text(body),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l.cancel),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(action),
+          ),
         ],
       ),
     );
@@ -71,9 +76,12 @@ class _IntroLinkScreenState extends State<IntroLinkScreen> {
   }
 
   /// The work a request costs, from [from] to the most an owner may ask.
-  Future<int?> _pickWork(
-      {required String title, required String help, required int from,
-      required int current}) {
+  Future<int?> _pickWork({
+    required String title,
+    required String help,
+    required int from,
+    required int current,
+  }) {
     return showDialog<int>(
       context: context,
       builder: (ctx) => SimpleDialog(
@@ -81,7 +89,10 @@ class _IntroLinkScreenState extends State<IntroLinkScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(help, style: const TextStyle(fontSize: 13, height: 1.4)),
+            child: Text(
+              help,
+              style: const TextStyle(fontSize: 13, height: 1.4),
+            ),
           ),
           RadioGroup<int>(
             groupValue: current,
@@ -135,7 +146,11 @@ class _IntroLinkScreenState extends State<IntroLinkScreen> {
     );
   }
 
-  List<Widget> _state(BuildContext context, AppLocalizations l, HandleService h) {
+  List<Widget> _state(
+    BuildContext context,
+    AppLocalizations l,
+    HandleService h,
+  ) {
     final link = h.link;
     if (link == null) return _none(context, l, h);
     if (link.phase == IntroLinkPhase.held) {
@@ -143,9 +158,10 @@ class _IntroLinkScreenState extends State<IntroLinkScreen> {
         _Para(l.plinkHeldBody, warn: true),
         _LinkText(url: link.url),
         _Action(
-            icon: Icons.play_circle_outline,
-            label: l.plinkUseAgain,
-            onTap: _busy ? null : () => _run(h.useLinkAgain)),
+          icon: Icons.play_circle_outline,
+          label: l.plinkUseAgain,
+          onTap: _busy ? null : () => _run(h.useLinkAgain),
+        ),
         _replace(l, h),
         _withdraw(l, h),
       ];
@@ -162,7 +178,10 @@ class _IntroLinkScreenState extends State<IntroLinkScreen> {
               borderRadius: BorderRadius.circular(16),
             ),
             child: QrImageView(
-                data: link.url, size: 220, backgroundColor: Colors.white),
+              data: link.url,
+              size: 220,
+              backgroundColor: Colors.white,
+            ),
           ),
         ),
       ),
@@ -203,20 +222,22 @@ class _IntroLinkScreenState extends State<IntroLinkScreen> {
       if (link.askedPow > link.printedPow)
         _Para(l.plinkAskedMore(handlePowText(l, link.printedPow))),
       _Action(
-          icon: Icons.speed_outlined,
-          label: l.plinkAskMore,
-          help: handlePowText(l, link.askedPow),
-          onTap: _busy
-              ? null
-              : () async {
-                  final bits = await _pickWork(
-                      title: l.plinkAskMore,
-                      help: l.plinkAskMoreHelp,
-                      from: link.printedPow,
-                      current: link.askedPow);
-                  if (bits == null || bits == link.askedPow) return;
-                  await _run(() => h.askMoreWork(bits));
-                }),
+        icon: Icons.speed_outlined,
+        label: l.plinkAskMore,
+        help: handlePowText(l, link.askedPow),
+        onTap: _busy
+            ? null
+            : () async {
+                final bits = await _pickWork(
+                  title: l.plinkAskMore,
+                  help: l.plinkAskMoreHelp,
+                  from: link.printedPow,
+                  current: link.askedPow,
+                );
+                if (bits == null || bits == link.askedPow) return;
+                await _run(() => h.askMoreWork(bits));
+              },
+      ),
       _replace(l, h),
       _withdraw(l, h),
     ];
@@ -230,7 +251,10 @@ class _IntroLinkScreenState extends State<IntroLinkScreen> {
             ? null
             : () async {
                 if (await _confirm(
-                    l.plinkReplace, l.plinkReplaceHelp, l.plinkReplace)) {
+                  l.plinkReplace,
+                  l.plinkReplaceHelp,
+                  l.plinkReplace,
+                )) {
                   await _run(h.replaceLink);
                 }
               },
@@ -243,8 +267,11 @@ class _IntroLinkScreenState extends State<IntroLinkScreen> {
         onTap: _busy
             ? null
             : () async {
-                if (await _confirm(l.plinkWithdrawConfirmTitle,
-                    l.plinkWithdrawConfirmBody, l.plinkWithdraw)) {
+                if (await _confirm(
+                  l.plinkWithdrawConfirmTitle,
+                  l.plinkWithdrawConfirmBody,
+                  l.plinkWithdraw,
+                )) {
                   await _run(h.withdrawLink);
                 }
               },
@@ -252,24 +279,30 @@ class _IntroLinkScreenState extends State<IntroLinkScreen> {
 
   /// No link yet: what one is, what a request through it shows, and how much
   /// work it asks — then the button. Nothing is sent by making one.
-  List<Widget> _none(BuildContext context, AppLocalizations l, HandleService h) {
+  List<Widget> _none(
+    BuildContext context,
+    AppLocalizations l,
+    HandleService h,
+  ) {
     return [
       _Para(l.plinkIntro),
       _Para(l.plinkWhatItShows),
       _Action(
-          icon: Icons.speed_outlined,
-          label: l.hdlDifficulty,
-          help: handlePowText(l, _pow),
-          onTap: _busy
-              ? null
-              : () async {
-                  final bits = await _pickWork(
-                      title: l.hdlDifficulty,
-                      help: l.hdlDifficultyHelp,
-                      from: introLinkMinPow,
-                      current: _pow);
-                  if (bits != null && mounted) setState(() => _pow = bits);
-                }),
+        icon: Icons.speed_outlined,
+        label: l.hdlDifficulty,
+        help: handlePowText(l, _pow),
+        onTap: _busy
+            ? null
+            : () async {
+                final bits = await _pickWork(
+                  title: l.hdlDifficulty,
+                  help: l.hdlDifficultyHelp,
+                  from: introLinkMinPow,
+                  current: _pow,
+                );
+                if (bits != null && mounted) setState(() => _pow = bits);
+              },
+      ),
       const SizedBox(height: 8),
       FilledButton.icon(
         icon: const Icon(Icons.add_link),
@@ -288,12 +321,15 @@ class _LinkText extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
-        child: SelectableText(url,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                fontSize: 12,
-                fontFamily: 'monospace',
-                color: context.z.textSecondary)),
+        child: SelectableText(
+          url,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 12,
+            fontFamily: 'monospace',
+            color: context.z.textSecondary,
+          ),
+        ),
       );
 }
 
@@ -305,10 +341,13 @@ class _Para extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Text(text,
-            style: TextStyle(
-                height: 1.45,
-                color: warn ? context.z.warn : context.z.textSecondary)),
+        child: Text(
+          text,
+          style: TextStyle(
+            height: 1.45,
+            color: warn ? context.z.warn : context.z.textSecondary,
+          ),
+        ),
       );
 }
 
@@ -334,12 +373,13 @@ class _Action extends StatelessWidget {
   final String? help;
   final bool danger;
   final VoidCallback? onTap;
-  const _Action(
-      {required this.icon,
-      required this.label,
-      this.help,
-      this.danger = false,
-      required this.onTap});
+  const _Action({
+    required this.icon,
+    required this.label,
+    this.help,
+    this.danger = false,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {

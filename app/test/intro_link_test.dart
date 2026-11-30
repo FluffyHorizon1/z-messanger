@@ -175,11 +175,9 @@ class Tap {
   final HttpServer server;
   final int relayPort;
   final conns = <TapConn>[];
-  Map<String, Object?> Function(TapConn c, Map<String, Object?> f)?
-      rewriteDown;
+  Map<String, Object?> Function(TapConn c, Map<String, Object?> f)? rewriteDown;
   String get url => 'ws://127.0.0.1:${server.port}';
-  int sendsTo(String rid) =>
-      conns.fold(0, (n, c) => n + c.sendsTo(rid).length);
+  int sendsTo(String rid) => conns.fold(0, (n, c) => n + c.sendsTo(rid).length);
   Iterable<TapConn> authedAs(String rid) =>
       conns.where((c) => c.authRid == rid);
 
@@ -200,8 +198,10 @@ class Tap {
         await req.response.close();
         return;
       }
-      final up = await WebSocket.connect('ws://127.0.0.1:$relayPort',
-          headers: {'host': req.headers.value('host') ?? ''});
+      final up = await WebSocket.connect(
+        'ws://127.0.0.1:$relayPort',
+        headers: {'host': req.headers.value('host') ?? ''},
+      );
       final c = TapConn(tap.conns.length);
       tap.conns.add(c);
       Map<String, Object?>? parse(dynamic d) {
@@ -214,30 +214,41 @@ class Tap {
         }
       }
 
-      down.listen((d) {
-        final f = parse(d);
-        if (f != null) {
-          c.up.add(f);
-          if (f['t'] == 'auth' && f['pub'] is String) {
-            unawaited(sha256Bytes(base64Decode(f['pub'] as String))
-                .then((h) => c.authRid = b64url(h)));
+      down.listen(
+        (d) {
+          final f = parse(d);
+          if (f != null) {
+            c.up.add(f);
+            if (f['t'] == 'auth' && f['pub'] is String) {
+              unawaited(
+                sha256Bytes(
+                  base64Decode(f['pub'] as String),
+                ).then((h) => c.authRid = b64url(h)),
+              );
+            }
           }
-        }
-        up.add(d);
-      }, onDone: () => up.close(), onError: (_) => up.close());
-      up.listen((d) {
-        var f = parse(d);
-        final rewrite = tap.rewriteDown;
-        if (f != null && rewrite != null) {
-          final g = rewrite(c, f);
-          if (!identical(g, f)) {
-            f = g;
-            d = jsonEncode(g);
+          up.add(d);
+        },
+        onDone: () => up.close(),
+        onError: (_) => up.close(),
+      );
+      up.listen(
+        (d) {
+          var f = parse(d);
+          final rewrite = tap.rewriteDown;
+          if (f != null && rewrite != null) {
+            final g = rewrite(c, f);
+            if (!identical(g, f)) {
+              f = g;
+              d = jsonEncode(g);
+            }
           }
-        }
-        if (f != null) c.down.add(f);
-        down.add(d);
-      }, onDone: () => down.close(), onError: (_) => down.close());
+          if (f != null) c.down.add(f);
+          down.add(d);
+        },
+        onDone: () => down.close(),
+        onError: (_) => down.close(),
+      );
     });
     return tap;
   }
@@ -254,8 +265,9 @@ class FakeCamera extends MobileScannerPlatform {
   bool get on => _seen.hasListener;
 
   /// A QR in front of the camera, carrying each of [raws].
-  void show(List<String> raws) => _seen.add(BarcodeCapture(
-      barcodes: [for (final r in raws) Barcode(rawValue: r)]));
+  void show(List<String> raws) => _seen.add(
+        BarcodeCapture(barcodes: [for (final r in raws) Barcode(rawValue: r)]),
+      );
 
   @override
   Stream<BarcodeCapture?> get barcodesStream => _seen.stream;
@@ -266,10 +278,11 @@ class FakeCamera extends MobileScannerPlatform {
   @override
   Future<MobileScannerViewAttributes> start(StartOptions startOptions) async =>
       const MobileScannerViewAttributes(
-          cameraDirection: CameraFacing.back,
-          currentTorchMode: TorchState.unavailable,
-          size: Size(640, 480),
-          numberOfCameras: 1);
+        cameraDirection: CameraFacing.back,
+        currentTorchMode: TorchState.unavailable,
+        size: Size(640, 480),
+        numberOfCameras: 1,
+      );
   @override
   Future<void> stop() async {}
   @override
@@ -313,8 +326,9 @@ class QrImagePicker extends FilePicker {
       ..createSync(recursive: true)
       ..writeAsStringSync(qr);
     copies.add(copy);
-    return FilePickerResult(
-        [PlatformFile(path: copy.path, name: 'qr.png', size: qr.length)]);
+    return FilePickerResult([
+      PlatformFile(path: copy.path, name: 'qr.png', size: qr.length),
+    ]);
   }
 
   @override
@@ -325,8 +339,8 @@ class QrImagePicker extends FilePicker {
   }
 }
 
-Matcher failsWith(HandleFailure f) => throwsA(
-    isA<HandleException>().having((e) => e.failure, 'failure', f));
+Matcher failsWith(HandleFailure f) =>
+    throwsA(isA<HandleException>().having((e) => e.failure, 'failure', f));
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -339,8 +353,9 @@ void main() {
   late int logPort;
   late Uint8List logPub;
   late Tap tap;
-  final logSeed =
-      Uint8List.fromList(List<int>.generate(32, (i) => (i * 13 + 3) & 0xff));
+  final logSeed = Uint8List.fromList(
+    List<int>.generate(32, (i) => (i * 13 + 3) & 0xff),
+  );
   final temps = <Directory>[];
   final services = <ChatService>[];
   final raws = <RelayClient>[];
@@ -358,8 +373,9 @@ void main() {
   Future<void> healthy(int port, String what) async {
     for (var i = 0; i < 100; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -374,16 +390,19 @@ void main() {
   /// unless [env] says otherwise.
   Future<int> startRelay(Map<String, String> env) async {
     final port = await freePort();
-    final r = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}server',
-        environment: {
-          'PORT': '$port',
-          'LOG_LEVEL': 'silent',
-          'METRICS_TOKEN': metricsToken,
-          'INTRO_NEW_PER_IP_PER_MIN': '100000',
-          'INTRO_PER_RID_PER_MIN': '100000',
-          ...env,
-        });
+    final r = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}server',
+      environment: {
+        'PORT': '$port',
+        'LOG_LEVEL': 'silent',
+        'METRICS_TOKEN': metricsToken,
+        'INTRO_NEW_PER_IP_PER_MIN': '100000',
+        'INTRO_PER_RID_PER_MIN': '100000',
+        ...env,
+      },
+    );
     r.stdout.drain<void>();
     r.stderr.drain<void>();
     relays.add(r);
@@ -397,35 +416,44 @@ void main() {
     // A handle log, for the one criterion (6) that needs a handle beside the
     // link. Every other criterion runs with none configured.
     logPort = await freePort();
-    log = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}kt',
-        environment: {
-          'KT_MODE': 'handles',
-          'KT_SEED': [for (final b in logSeed) b.toRadixString(16).padLeft(2, '0')]
-              .join(),
-          'KT_EPHEMERAL': '1',
-          'KT_PORT': '$logPort',
-          'PUBLISH_PER_MIN': '1000000',
-          'PUBLISH_PER_MIN_TOTAL': '1000000',
-          'PUBLISH_PER_ACCT_PER_DAY': '1000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_ADDR_PER_MIN': '1000000',
-        });
+    log = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}kt',
+      environment: {
+        'KT_MODE': 'handles',
+        'KT_SEED': [
+          for (final b in logSeed) b.toRadixString(16).padLeft(2, '0'),
+        ].join(),
+        'KT_EPHEMERAL': '1',
+        'KT_PORT': '$logPort',
+        'PUBLISH_PER_MIN': '1000000',
+        'PUBLISH_PER_MIN_TOTAL': '1000000',
+        'PUBLISH_PER_ACCT_PER_DAY': '1000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_ADDR_PER_MIN': '1000000',
+      },
+    );
     log.stdout.drain<void>();
     log.stderr.drain<void>();
     await healthy(logPort, 'the handle log');
     logPub = Uint8List.fromList(
-        (await (await Ed25519().newKeyPairFromSeed(logSeed)).extractPublicKey())
-            .bytes);
+      (await (await Ed25519().newKeyPairFromSeed(
+        logSeed,
+      ))
+              .extractPublicKey())
+          .bytes,
+    );
     tap = await Tap.start(relayPort);
   });
 
   tearDownAll(() async {
     for (final s in services) {
       s.dispose();
-      await s.transport
-          .stop()
-          .timeout(const Duration(seconds: 10), onTimeout: () {});
+      await s.transport.stop().timeout(
+            const Duration(seconds: 10),
+            onTimeout: () {},
+          );
     }
     for (final r in raws) {
       await r.close();
@@ -442,12 +470,14 @@ void main() {
 
   tearDown(() => tap.rewriteDown = null);
 
-  HandleConfig handleLog() => HandleConfig(
-      logUrl: 'http://127.0.0.1:$logPort', logPubB64: b64(logPub));
+  HandleConfig handleLog() =>
+      HandleConfig(logUrl: 'http://127.0.0.1:$logPort', logPubB64: b64(logPub));
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {Duration timeout = const Duration(seconds: 60),
-      required String what}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    Duration timeout = const Duration(seconds: 60),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -479,50 +509,58 @@ void main() {
     h.drainEvery = const Duration(minutes: 30);
   }
 
-  Future<ChatService> boot(String name,
-      {ZIdentity? id,
-      Vault? vault,
-      String? relayUrl,
-      bool links = true,
-      HandleConfig config = HandleConfig.defaults}) async {
+  Future<ChatService> boot(
+    String name, {
+    ZIdentity? id,
+    Vault? vault,
+    String? relayUrl,
+    bool links = true,
+    HandleConfig config = HandleConfig.defaults,
+  }) async {
     final v = vault ?? await Vault.open(rootOverride: await tempDir(name));
     final identity = id ?? await ZIdentity.generate();
     if (vault == null) {
       await v.kvPut('identity', jsonEncode(identity.toJson()));
     }
     final svc = await ChatService.init(
-        vault: v,
-        identity: identity,
-        displayName: name,
-        transport:
-            Transport(identity: identity, serverUrl: relayUrl ?? tap.url),
-        ktConfig: KtConfig.off,
-        handleConfig: config,
-        // Production passes nothing, and gets the build's constant.
-        introLinks: links);
+      vault: v,
+      identity: identity,
+      displayName: name,
+      transport: Transport(identity: identity, serverUrl: relayUrl ?? tap.url),
+      ktConfig: KtConfig.off,
+      handleConfig: config,
+      // Production passes nothing, and gets the build's constant.
+      introLinks: links,
+    );
     fast(svc);
     services.add(svc);
     return svc;
   }
 
   Future<void> connected(List<ChatService> ss) => waitUntil(
-      () => ss.every(
-          (s) => s.transport.isConnected && s.transport.isSenderConnected),
-      what: '${ss.map((s) => s.displayName).join(', ')} connected');
+        () => ss.every(
+          (s) => s.transport.isConnected && s.transport.isSenderConnected,
+        ),
+        what: '${ss.map((s) => s.displayName).join(', ')} connected',
+      );
 
   /// Make [s]'s link at [pow] and wait for its first drain, which flags its
   /// mailbox at the relay.
   Future<OwnIntroLink> made(ChatService s, {int pow = 16}) async {
     final before = s.handles.linkDrains;
     await s.handles.makeLink(pow: pow);
-    await waitUntil(() => s.handles.linkDrains > before,
-        what: '${s.displayName}\'s link drained and flagged');
+    await waitUntil(
+      () => s.handles.linkDrains > before,
+      what: '${s.displayName}\'s link drained and flagged',
+    );
     return s.handles.link!;
   }
 
   Future<RelayClient> rawSender([String? url]) async {
     final c = await RelayClient.connectAnonymous(
-        url ?? tap.url, await ZIdentity.generate());
+      url ?? tap.url,
+      await ZIdentity.generate(),
+    );
     raws.add(c);
     return c;
   }
@@ -530,40 +568,56 @@ void main() {
   /// A contact request from a fresh identity to the mailbox of [link],
   /// sealed to its xintro: what anybody who has the link can build.
   Future<(ZIdentity, String payload, ContactRequest)> linkRequest(
-      IntroLink link,
-      {String name = 'raw'}) async {
+    IntroLink link, {
+    String name = 'raw',
+  }) async {
     final id = await ZIdentity.generate();
     final creq = await ContactRequest.create(
-        me: id, toRid: await link.introRid(), displayName: name);
+      me: id,
+      toRid: await link.introRid(),
+      displayName: name,
+    );
     final payload = await SealedEnvelope.seal(
-        toXPub: link.xintro, fromRid: await id.routingId(), payload: creq.encode());
+      toXPub: link.xintro,
+      fromRid: await id.routingId(),
+      payload: creq.encode(),
+    );
     return (id, payload, creq);
   }
 
   int today() => introPowDay(DateTime.now().millisecondsSinceEpoch);
 
   String stampFor(String introRid, String payload, int bits, {int? day}) =>
-      b64url(createIntroPowStamp(
+      b64url(
+        createIntroPowStamp(
           introRid: introRid,
           day: day ?? today(),
           envelope: utf8.encode(payload),
-          bits: bits));
+          bits: bits,
+        ),
+      );
 
   /// A stamp for [payload] that reaches [atLeast] bits and not [below].
   Future<String> stampBetween(
-      String introRid, String payload, int atLeast, int below) async {
+    String introRid,
+    String payload,
+    int atLeast,
+    int below,
+  ) async {
     while (true) {
       final n = createIntroPowStamp(
-          introRid: introRid,
-          day: today(),
-          envelope: utf8.encode(payload),
-          bits: atLeast);
+        introRid: introRid,
+        day: today(),
+        envelope: utf8.encode(payload),
+        bits: atLeast,
+      );
       if (!await verifyIntroPowStamp(
-          introRid: introRid,
-          day: today(),
-          envelope: utf8.encode(payload),
-          nonce: n,
-          bits: below)) {
+        introRid: introRid,
+        day: today(),
+        envelope: utf8.encode(payload),
+        nonce: n,
+        bits: below,
+      )) {
         return b64url(n);
       }
     }
@@ -571,20 +625,26 @@ void main() {
 
   /// [payload] to [introRid] with a stamp of [bits] for the relay's day.
   Future<void> stamped(
-      RelayClient c, String introRid, String payload, int bits) async {
+    RelayClient c,
+    String introRid,
+    String payload,
+    int bits,
+  ) async {
     final id = newMessageId();
     try {
       await c.send(
-          to: introRid,
-          id: id,
-          payload: payload,
-          pow: stampFor(introRid, payload, bits));
+        to: introRid,
+        id: id,
+        payload: payload,
+        pow: stampFor(introRid, payload, bits),
+      );
     } on RelayPowRequired catch (e) {
       await c.send(
-          to: introRid,
-          id: id,
-          payload: payload,
-          pow: stampFor(introRid, payload, bits, day: e.day));
+        to: introRid,
+        id: id,
+        payload: payload,
+        pow: stampFor(introRid, payload, bits, day: e.day),
+      );
     }
   }
 
@@ -598,14 +658,17 @@ void main() {
   /// saw it and opened with the requester's own key; null while none has
   /// gone.
   Future<ContactRequest?> acceptanceTo(
-      ChatService owner, ZIdentity requester) async {
+    ChatService owner,
+    ZIdentity requester,
+  ) async {
     final rid = await requester.routingId();
     for (final c in tap.conns.reversed) {
       for (final f in c.sendsTo(rid).toList().reversed) {
         final opened = await SealedEnvelope.open(
-            myXSeed: requester.xSeed,
-            myXPub: requester.xPub,
-            blob: f['payload'] as String);
+          myXSeed: requester.xSeed,
+          myXPub: requester.xPub,
+          blob: f['payload'] as String,
+        );
         if (opened == null || opened.fromRid != owner.myRid) continue;
         final creq = ContactRequest.tryParse(opened.payload);
         if (creq != null) return creq;
@@ -620,23 +683,33 @@ void main() {
 
   /// A contact request from [from] to [to], sealed to [xPub] — what any
   /// client could build.
-  Future<String> sealedRequest(ZIdentity from,
-      {required String to, required Uint8List xPub, String? ia}) async {
+  Future<String> sealedRequest(
+    ZIdentity from, {
+    required String to,
+    required Uint8List xPub,
+    String? ia,
+  }) async {
     final creq = await ContactRequest.create(
-        me: from, toRid: to, displayName: 'raw', ia: ia);
+      me: from,
+      toRid: to,
+      displayName: 'raw',
+      ia: ia,
+    );
     return SealedEnvelope.seal(
-        toXPub: xPub, fromRid: await from.routingId(), payload: creq.encode());
+      toXPub: xPub,
+      fromRid: await from.routingId(),
+      payload: creq.encode(),
+    );
   }
 
   List<String> texts(ChatService s, String rid) => [
         for (final m in s.messagesByChat[rid] ?? const <ChatMessage>[])
-          if (m.kind == 'text') m.body
+          if (m.kind == 'text') m.body,
       ];
 
   /// The sends to [rid] the tap carried, in order, after the first [skip].
-  List<Map<String, Object?>> sendsAfter(String rid, int skip) => [
-        for (final c in tap.conns) ...c.sendsTo(rid),
-      ].skip(skip).toList();
+  List<Map<String, Object?>> sendsAfter(String rid, int skip) =>
+      [for (final c in tap.conns) ...c.sendsTo(rid)].skip(skip).toList();
 
   /// Add contact, as the app shows it, over [svc] — as on Android when
   /// [picker] is given: with the Scan tab, whose camera is [FakeCamera], and
@@ -646,7 +719,8 @@ void main() {
         providers: [
           ChangeNotifierProvider<ChatService>.value(value: svc),
           ChangeNotifierProvider<ConnectInvites>(
-              create: (_) => ConnectInvites(svc)),
+            create: (_) => ConnectInvites(svc),
+          ),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -657,7 +731,9 @@ void main() {
           home: picker == null
               ? const AddContactScreen()
               : AddContactScreen(
-                  operatingSystem: 'android', readImage: picker.readImage),
+                  operatingSystem: 'android',
+                  readImage: picker.readImage,
+                ),
         ),
       );
 
@@ -665,7 +741,8 @@ void main() {
   /// rest of the test: what the camera sees and what the picker hands over
   /// are the test's to say.
   Future<(FakeCamera, QrImagePicker)> cameraAndPicker(
-      WidgetTester tester) async {
+    WidgetTester tester,
+  ) async {
     final camera = FakeCamera();
     final before = MobileScannerPlatform.instance;
     MobileScannerPlatform.instance = camera;
@@ -692,8 +769,12 @@ void main() {
       );
 
   /// Inside `runAsync`: pump until [cond], on real time.
-  Future<void> until(WidgetTester tester, bool Function() cond, String what,
-      {Duration timeout = const Duration(seconds: 20)}) async {
+  Future<void> until(
+    WidgetTester tester,
+    bool Function() cond,
+    String what, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -708,8 +789,12 @@ void main() {
   /// the test's clock on a frame at a time so that what animates — a tab
   /// sliding in, a route arriving or leaving — gets there, and letting real
   /// time pass between frames so that the network and the vault answer.
-  Future<void> settle(WidgetTester tester, bool Function() cond, String what,
-      {Duration timeout = const Duration(seconds: 40)}) async {
+  Future<void> settle(
+    WidgetTester tester,
+    bool Function() cond,
+    String what, {
+    Duration timeout = const Duration(seconds: 40),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     await tester.pump();
     while (!cond()) {
@@ -717,7 +802,8 @@ void main() {
         throw TimeoutException('condition not met: $what');
       }
       await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 40)));
+        () => Future<void>.delayed(const Duration(milliseconds: 40)),
+      );
       await tester.pump(const Duration(milliseconds: 16));
     }
   }
@@ -732,36 +818,48 @@ void main() {
   Future<void> toTab(WidgetTester tester, String label) async {
     final tabs = tabsOf(tester);
     await tester.tap(find.text(label));
-    await settle(tester, () => !tabs.indexIsChanging && tabs.animation!.value == tabs.index,
-        'the $label tab');
+    await settle(
+      tester,
+      () => !tabs.indexIsChanging && tabs.animation!.value == tabs.index,
+      'the $label tab',
+    );
   }
 
   /// Settings over [svc], with the providers the screen reads, pumped until
   /// [ready].
-  Future<void> settingsOf(WidgetTester tester, ChatService svc, String what,
-      {Locale? locale, required bool Function() ready}) async {
+  Future<void> settingsOf(
+    WidgetTester tester,
+    ChatService svc,
+    String what, {
+    Locale? locale,
+    required bool Function() ready,
+  }) async {
     final dir = await tempDir('prefs');
     final prefs = AppPrefs(root: dir);
     await prefs.load();
-    await tester.pumpWidget(MultiProvider(
-      providers: [
-        ChangeNotifierProvider<ChatService>.value(value: svc),
-        ChangeNotifierProvider<Transport>.value(value: svc.transport),
-        ChangeNotifierProvider<PushService>.value(
-            value: PushService(transport: svc.transport, vault: svc.vault)),
-        ChangeNotifierProvider<AppLock>.value(
-            value: AppLock(root: dir, store: MemorySecretStore())),
-        ChangeNotifierProvider<AppPrefs>.value(value: prefs),
-      ],
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: ZTheme.light(),
-        locale: locale,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: SettingsScreen(key: UniqueKey()),
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ChatService>.value(value: svc),
+          ChangeNotifierProvider<Transport>.value(value: svc.transport),
+          ChangeNotifierProvider<PushService>.value(
+            value: PushService(transport: svc.transport, vault: svc.vault),
+          ),
+          ChangeNotifierProvider<AppLock>.value(
+            value: AppLock(root: dir, store: MemorySecretStore()),
+          ),
+          ChangeNotifierProvider<AppPrefs>.value(value: prefs),
+        ],
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ZTheme.light(),
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SettingsScreen(key: UniqueKey()),
+        ),
       ),
-    ));
+    );
     await until(tester, ready, what);
   }
 
@@ -774,7 +872,10 @@ void main() {
     final rootId = await ZIdentity.generate();
     final account = await AccountIdentity.fromV1(rootId, deviceId: 'phone');
     final cert = await account.signDeviceCert(
-        deviceEdPub: me.edPub, deviceXPub: me.xPub, deviceId: 'laptop');
+      deviceEdPub: me.edPub,
+      deviceXPub: me.xPub,
+      deviceId: 'laptop',
+    );
     final enrolled = await AccountIdentity.fromEnrollment(
       accountEdPub: account.accountEdPub,
       deviceEdSeed: me.edSeed,
@@ -809,18 +910,24 @@ void main() {
 
   /// [file] restored onto a new phone in [dir], and the app started there.
   Future<ChatService> restore(
-      Directory dir, File file, RecoveryCode code, String name,
-      {bool links = true}) async {
+    Directory dir,
+    File file,
+    RecoveryCode code,
+    String name, {
+    bool links = true,
+  }) async {
     final vault = await Vault.open(rootOverride: dir);
     await Restore.run(
-        vault: vault,
-        file: file,
-        secret: await code.format(),
-        kind: (await Restore.identify(file)).kind,
-        serverUrl: tap.url);
+      vault: vault,
+      file: file,
+      secret: await code.format(),
+      kind: (await Restore.identify(file)).kind,
+      serverUrl: tap.url,
+    );
     final id = await ZIdentity.fromJson(
-        (jsonDecode((await vault.kvGet('identity'))!) as Map)
-            .cast<String, Object?>());
+      (jsonDecode((await vault.kvGet('identity'))!) as Map)
+          .cast<String, Object?>(),
+    );
     final s = await boot(name, id: id, vault: vault, links: links);
     s.handles.onForeground(); // the shortened timings from here on
     await connected([s]);
@@ -842,7 +949,9 @@ void main() {
     expect(introLinkPowLevels, [16, 18, 20, 22, 24]);
     for (final bad in [15, 25, 28]) {
       await expectLater(
-          ola.handles.makeLink(pow: bad), throwsA(isA<ArgumentError>()));
+        ola.handles.makeLink(pow: bad),
+        throwsA(isA<ArgumentError>()),
+      );
     }
     expect(ola.handles.link, isNull);
 
@@ -859,33 +968,51 @@ void main() {
     expect(link.phase, IntroLinkPhase.live);
     expect(link.link.pow, 20);
     expect(link.introRid, await link.link.introRid());
-    expect(IntroLink.parse(link.url), link.link,
-        reason: 'the link it shows is one a reader takes');
+    expect(
+      IntroLink.parse(link.url),
+      link.link,
+      reason: 'the link it shows is one a reader takes',
+    );
     expect(link.url, startsWith('https://www.zmessengers.com/c#zi1.'));
     expect(tap.conns.length, connsBefore, reason: 'no connection opened');
-    expect(tap.conns.fold<int>(0, (n, c) => n + c.up.length), framesBefore,
-        reason: 'not a frame sent');
+    expect(
+      tap.conns.fold<int>(0, (n, c) => n + c.up.length),
+      framesBefore,
+      reason: 'not a frame sent',
+    );
     expect(ola.handles.linkDrains, 0);
 
     // Kept: one sealed row, which reads back as the same link.
     final stored = (await ola.vault.kvGet(introLinkKey))!;
     final back = await OwnIntroLink.fromJson(
-        (jsonDecode(stored) as Map).cast<String, Object?>());
+      (jsonDecode(stored) as Map).cast<String, Object?>(),
+    );
     expect(back.link, link.link);
     expect(back.printedPow, 20);
-    final rows = await ola.vault.db.query('kv',
-        where: 'k IN (?, ?)',
-        whereArgs: ['s:$introLinkKey', 'p:$introLinkKey']);
-    expect(rows.map((r) => r['k']), ['s:$introLinkKey'],
+    final rows = await ola.vault.db.query(
+      'kv',
+      where: 'k IN (?, ?)',
+      whereArgs: ['s:$introLinkKey', 'p:$introLinkKey'],
+    );
+    expect(
+        rows.map((r) => r['k']),
+        [
+          's:$introLinkKey',
+        ],
         reason: 'one row, in the sealed class');
     for (final secret in [b64(link.seed), b64url(link.seed), '"seed"']) {
-      expect('${rows.single['v']}'.contains(secret), isFalse,
-          reason: 'sealed: nothing of it is in the clear in the database');
+      expect(
+        '${rows.single['v']}'.contains(secret),
+        isFalse,
+        reason: 'sealed: nothing of it is in the clear in the database',
+      );
     }
 
     // One per account.
     await expectLater(
-        ola.handles.makeLink(), failsWith(HandleFailure.alreadyHasOne));
+      ola.handles.makeLink(),
+      failsWith(HandleFailure.alreadyHasOne),
+    );
     expect(ola.handles.link!.link, link.link);
 
     // A linked device holds none and makes none.
@@ -893,119 +1020,167 @@ void main() {
     expect(laptop.handles.canManage, isFalse);
     expect(laptop.handles.canManageLink, isFalse);
     await expectLater(
-        laptop.handles.makeLink(), failsWith(HandleFailure.linkedDevice));
+      laptop.handles.makeLink(),
+      failsWith(HandleFailure.linkedDevice),
+    );
     expect(await laptop.vault.kvGet(introLinkKey), isNull);
   });
 
   testWidgets(
-      '2. Settings › Your public link: the work from 16 to 24, then the link, '
-      'its QR and a copy for web pages with rel="noreferrer"', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 2400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final clipboard = <String>[];
-    tester.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') {
-        clipboard.add((call.arguments as Map)['text'] as String);
-      }
-      return null;
-    });
-    addTearDown(() => tester.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, null));
-    await tester.runAsync(() async {
-      final svc = await boot('Finn', relayUrl: 'ws://127.0.0.1:1');
-      // Nothing is sent by making a link; the drain is the timer's, and
-      // pushed out of this test's way.
-      svc.handles.foregroundDelayMin = const Duration(hours: 1);
-      svc.handles.foregroundDelayMax = const Duration(hours: 1);
-      for (final (locale, l) in [
-        (const Locale('en'), en as AppLocalizations),
-        (const Locale('es'), es as AppLocalizations),
-      ]) {
-        await settingsOf(tester, svc, 'the public-link row',
+    '2. Settings › Your public link: the work from 16 to 24, then the link, '
+    'its QR and a copy for web pages with rel="noreferrer"',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final clipboard = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            clipboard.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.runAsync(() async {
+        final svc = await boot('Finn', relayUrl: 'ws://127.0.0.1:1');
+        // Nothing is sent by making a link; the drain is the timer's, and
+        // pushed out of this test's way.
+        svc.handles.foregroundDelayMin = const Duration(hours: 1);
+        svc.handles.foregroundDelayMax = const Duration(hours: 1);
+        for (final (locale, l) in [
+          (const Locale('en'), en as AppLocalizations),
+          (const Locale('es'), es as AppLocalizations),
+        ]) {
+          await settingsOf(
+            tester,
+            svc,
+            'the public-link row',
             locale: locale,
-            ready: () => find.text(l.plinkYourLink).evaluate().isNotEmpty);
-        // Settings sets its section headers in capitals.
-        expect(find.text(l.stLinkSection.toUpperCase()), findsOneWidget);
-        expect(find.text(l.plinkRowNone), findsOneWidget);
-        await tester.pumpWidget(
-            wrap(svc, const IntroLinkScreen(), locale: locale));
-        await until(tester, () => find.text(l.plinkMake).evaluate().isNotEmpty,
-            'the Make button');
-        expect(find.text(l.plinkIntro), findsOneWidget);
-        expect(find.text(l.plinkWhatItShows), findsOneWidget);
-        // 20 chosen unless the person chooses; the picker offers 16 to 24.
-        expect(find.text(handlePowText(l, 20)), findsOneWidget);
-        await tester.tap(find.text(l.hdlDifficulty));
-        await until(tester, () => find.byType(RadioListTile<int>).evaluate().length == 5,
-            'the five levels offered');
-        for (final b in introLinkPowLevels) {
-          expect(find.text(handlePowText(l, b)), findsWidgets);
+            ready: () => find.text(l.plinkYourLink).evaluate().isNotEmpty,
+          );
+          // Settings sets its section headers in capitals.
+          expect(find.text(l.stLinkSection.toUpperCase()), findsOneWidget);
+          expect(find.text(l.plinkRowNone), findsOneWidget);
+          await tester.pumpWidget(
+            wrap(svc, const IntroLinkScreen(), locale: locale),
+          );
+          await until(
+            tester,
+            () => find.text(l.plinkMake).evaluate().isNotEmpty,
+            'the Make button',
+          );
+          expect(find.text(l.plinkIntro), findsOneWidget);
+          expect(find.text(l.plinkWhatItShows), findsOneWidget);
+          // 20 chosen unless the person chooses; the picker offers 16 to 24.
+          expect(find.text(handlePowText(l, 20)), findsOneWidget);
+          await tester.tap(find.text(l.hdlDifficulty));
+          await until(
+            tester,
+            () => find.byType(RadioListTile<int>).evaluate().length == 5,
+            'the five levels offered',
+          );
+          for (final b in introLinkPowLevels) {
+            expect(find.text(handlePowText(l, b)), findsWidgets);
+          }
+          await tester.tap(find.text(handlePowText(l, 16)).last);
+          await until(
+            tester,
+            () => find.byType(RadioListTile<int>).evaluate().isEmpty,
+            'the picker closed',
+          );
+          expect(find.text(handlePowText(l, 16)), findsOneWidget);
+          await tester.pumpWidget(const SizedBox());
         }
-        await tester.tap(find.text(handlePowText(l, 16)).last);
-        await until(tester, () => find.byType(RadioListTile<int>).evaluate().isEmpty,
-            'the picker closed');
-        expect(find.text(handlePowText(l, 16)), findsOneWidget);
-        await tester.pumpWidget(const SizedBox());
-      }
-      expect(es.plinkIntro, isNot(en.plinkIntro));
+        expect(es.plinkIntro, isNot(en.plinkIntro));
 
-      // Made from the screen, at the work chosen there.
-      await tester.pumpWidget(wrap(svc, const IntroLinkScreen()));
-      await until(tester, () => find.text(en.plinkMake).evaluate().isNotEmpty,
-          'the Make button again');
-      await tester.tap(find.text(en.hdlDifficulty));
-      await until(tester, () => find.byType(RadioListTile<int>).evaluate().isNotEmpty,
-          'the picker');
-      await tester.tap(find.text(handlePowText(en, 22)).last);
-      await until(tester, () => find.byType(RadioListTile<int>).evaluate().isEmpty,
-          'the picker closed');
-      await tester.tap(find.text(en.plinkMake));
-      await until(tester, () => svc.handles.link != null, 'the link made');
-      await until(tester, () => find.byType(QrImageView).evaluate().isNotEmpty,
-          'its QR shown');
-      final link = svc.handles.link!;
-      expect(link.printedPow, 22);
-      expect(
-          find.byWidgetPredicate(
-              (w) => w is Semantics && w.properties.label == en.plinkSemQr),
-          findsOneWidget,
-          reason: 'the QR has a screen-reader label');
-      expect(
-          find.byWidgetPredicate(
-              (w) => w is SelectableText && w.data == link.url),
-          findsOneWidget,
-          reason: 'the link itself, selectable');
-      expect(find.text(en.plinkNotVerification), findsOneWidget);
-      expect(find.text(en.plinkWebHelp), findsOneWidget);
-      await tester.tap(find.text(en.plinkCopy));
-      await until(tester, () => clipboard.isNotEmpty, 'the link copied');
-      expect(clipboard.last, link.url);
-      await tester.tap(find.text(en.plinkCopyWeb));
-      await until(tester, () => clipboard.length == 2, 'the web copy copied');
-      expect(clipboard.last,
-          '<a href="${link.url}" rel="noreferrer">${link.url}</a>');
-      await settingsOf(tester, svc, 'the row saying it is live',
-          ready: () => find.text(en.plinkRowLive).evaluate().isNotEmpty);
-      await tester.pumpWidget(const SizedBox());
-
-      // A linked device: only the main device holds one.
-      final laptop = await linkedDevice('LaptopUi');
-      for (final (locale, l) in [
-        (const Locale('en'), en as AppLocalizations),
-        (const Locale('es'), es as AppLocalizations),
-      ]) {
-        await tester.pumpWidget(
-            wrap(laptop, const IntroLinkScreen(), locale: locale));
+        // Made from the screen, at the work chosen there.
+        await tester.pumpWidget(wrap(svc, const IntroLinkScreen()));
         await until(
+          tester,
+          () => find.text(en.plinkMake).evaluate().isNotEmpty,
+          'the Make button again',
+        );
+        await tester.tap(find.text(en.hdlDifficulty));
+        await until(
+          tester,
+          () => find.byType(RadioListTile<int>).evaluate().isNotEmpty,
+          'the picker',
+        );
+        await tester.tap(find.text(handlePowText(en, 22)).last);
+        await until(
+          tester,
+          () => find.byType(RadioListTile<int>).evaluate().isEmpty,
+          'the picker closed',
+        );
+        await tester.tap(find.text(en.plinkMake));
+        await until(tester, () => svc.handles.link != null, 'the link made');
+        await until(
+          tester,
+          () => find.byType(QrImageView).evaluate().isNotEmpty,
+          'its QR shown',
+        );
+        final link = svc.handles.link!;
+        expect(link.printedPow, 22);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.label == en.plinkSemQr,
+          ),
+          findsOneWidget,
+          reason: 'the QR has a screen-reader label',
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is SelectableText && w.data == link.url,
+          ),
+          findsOneWidget,
+          reason: 'the link itself, selectable',
+        );
+        expect(find.text(en.plinkNotVerification), findsOneWidget);
+        expect(find.text(en.plinkWebHelp), findsOneWidget);
+        await tester.tap(find.text(en.plinkCopy));
+        await until(tester, () => clipboard.isNotEmpty, 'the link copied');
+        expect(clipboard.last, link.url);
+        await tester.tap(find.text(en.plinkCopyWeb));
+        await until(tester, () => clipboard.length == 2, 'the web copy copied');
+        expect(
+          clipboard.last,
+          '<a href="${link.url}" rel="noreferrer">${link.url}</a>',
+        );
+        await settingsOf(
+          tester,
+          svc,
+          'the row saying it is live',
+          ready: () => find.text(en.plinkRowLive).evaluate().isNotEmpty,
+        );
+        await tester.pumpWidget(const SizedBox());
+
+        // A linked device: only the main device holds one.
+        final laptop = await linkedDevice('LaptopUi');
+        for (final (locale, l) in [
+          (const Locale('en'), en as AppLocalizations),
+          (const Locale('es'), es as AppLocalizations),
+        ]) {
+          await tester.pumpWidget(
+            wrap(laptop, const IntroLinkScreen(), locale: locale),
+          );
+          await until(
             tester,
             () => find.text(l.plinkLinkedDevice).evaluate().isNotEmpty,
-            'the linked-device line');
-        expect(find.text(l.plinkMake), findsNothing);
-      }
-      await tester.pumpWidget(const SizedBox());
-    });
-  });
+            'the linked-device line',
+          );
+          expect(find.text(l.plinkMake), findsNothing);
+        }
+        await tester.pumpWidget(const SizedBox());
+      });
+    },
+  );
 
   test(
       '3. drained on a connection of its own, as the link, flagged with the '
@@ -1019,18 +1194,21 @@ void main() {
     // the link's timer alone.
     otto.handles.drainEvery = const Duration(milliseconds: 600);
     final link = await made(otto, pow: 16);
-    await waitUntil(() => otto.handles.linkDrains >= 3,
-        what: 'the link drained on its own timer');
+    await waitUntil(
+      () => otto.handles.linkDrains >= 3,
+      what: 'the link drained on its own timer',
+    );
     expect(otto.handles.drains, 0, reason: 'no handle, no handle drain');
     expect(otto.handles.own, isNull);
     expect(otto.handles.available, isFalse);
     await otto.handles.askMoreWork(18);
     await waitUntil(
-        () => tap
-            .authedAs(link.introRid)
-            .expand((c) => c.up)
-            .any((f) => f['t'] == 'intro' && f['pow'] == 18),
-        what: 'the mailbox flagged with the work asked');
+      () => tap
+          .authedAs(link.introRid)
+          .expand((c) => c.up)
+          .any((f) => f['t'] == 'intro' && f['pow'] == 18),
+      what: 'the mailbox flagged with the work asked',
+    );
     await waitUntil(() => tap.named, what: 'every connection named');
 
     final asOtto = tap.authedAs(otto.myRid).toList();
@@ -1039,17 +1217,26 @@ void main() {
     expect(asLink.length, greaterThanOrEqualTo(3));
     expect(asOtto.expand((c) => c.upTypes), contains('push-register'));
     for (final c in asOtto) {
-      expect(c.upTypes, isNot(contains('intro')),
-          reason: 'the account\'s connection never flags anything');
+      expect(
+        c.upTypes,
+        isNot(contains('intro')),
+        reason: 'the account\'s connection never flags anything',
+      );
       expect(c.sendsTo(link.introRid), isEmpty);
     }
     for (final c in asLink) {
       expect(c.upTypes.first, 'auth');
-      expect(c.upTypes, contains('intro'),
-          reason: 'flagged after every authentication');
+      expect(
+        c.upTypes,
+        contains('intro'),
+        reason: 'flagged after every authentication',
+      );
       expect(c.upTypes, isNot(contains('push-register')));
-      expect(c.upTypes, isNot(contains('send')),
-          reason: 'the mailbox\'s connection only reads');
+      expect(
+        c.upTypes,
+        isNot(contains('send')),
+        reason: 'the mailbox\'s connection only reads',
+      );
       final asked = c.up.where((f) => f['t'] == 'intro').single['pow'];
       expect(asked, anyOf(16, 18), reason: 'the work asked at the time');
     }
@@ -1059,8 +1246,11 @@ void main() {
         for (final f in c.up)
           if (f['t'] == 'send') '${f['to']}',
       };
-      expect(touches.containsAll({otto.myRid, link.introRid}), isFalse,
-          reason: 'connection ${c.n} carried both routing ids');
+      expect(
+        touches.containsAll({otto.myRid, link.introRid}),
+        isFalse,
+        reason: 'connection ${c.n} carried both routing ids',
+      );
     }
     expect(otto.handles.linkRelayGuard, HandleRelayGuard.guarded);
     // Its short timer stopped: the criteria after this one count
@@ -1069,57 +1259,70 @@ void main() {
   });
 
   test(
-      '4. each stamp counted at the printed work, not the work asked since',
-      () async {
-    // A relay that holds one flag: flagging another mailbox makes it forget
-    // the link's, as a restart would.
-    final port = await startRelay({'INTRO_CAP': '1'});
-    final url = 'ws://127.0.0.1:$port';
-    final pia = await boot('Pia', relayUrl: url);
-    await connected([pia]);
-    final link = await made(pia, pow: 16);
-    await pia.handles.askMoreWork(18);
-    await waitUntil(() => pia.handles.linkDrains >= 2,
-        what: 're-flagged at 18');
-    final raw = await rawSender(url);
+    '4. each stamp counted at the printed work, not the work asked since',
+    () async {
+      // A relay that holds one flag: flagging another mailbox makes it forget
+      // the link's, as a restart would.
+      final port = await startRelay({'INTRO_CAP': '1'});
+      final url = 'ws://127.0.0.1:$port';
+      final pia = await boot('Pia', relayUrl: url);
+      await connected([pia]);
+      final link = await made(pia, pow: 16);
+      await pia.handles.askMoreWork(18);
+      await waitUntil(
+        () => pia.handles.linkDrains >= 2,
+        what: 're-flagged at 18',
+      );
+      final raw = await rawSender(url);
 
-    // Asked more, the relay refuses the printed work.
-    final (_, cheap, _) = await linkRequest(link.link, name: 'printed');
-    RelayPowRequired? refused;
-    try {
-      await raw.send(
+      // Asked more, the relay refuses the printed work.
+      final (_, cheap, _) = await linkRequest(link.link, name: 'printed');
+      RelayPowRequired? refused;
+      try {
+        await raw.send(
           to: link.introRid,
           id: newMessageId(),
           payload: cheap,
-          pow: await stampBetween(link.introRid, cheap, 16, 18));
-    } on RelayPowRequired catch (e) {
-      refused = e;
-    }
-    expect(refused?.bits, 18, reason: 'the relay asks the work asked');
+          pow: await stampBetween(link.introRid, cheap, 16, 18),
+        );
+      } on RelayPowRequired catch (e) {
+        refused = e;
+      }
+      expect(refused?.bits, 18, reason: 'the relay asks the work asked');
 
-    // Another mailbox flagged: the relay forgets the link's, and takes a
-    // stamp of the printed work again — or none.
-    final other = await RelayClient.connect(url, await ZIdentity.generate());
-    raws.add(other);
-    await other.intro(16);
-    final (printedId, printed, _) =
-        await linkRequest(link.link, name: 'printed work');
-    await raw.send(
+      // Another mailbox flagged: the relay forgets the link's, and takes a
+      // stamp of the printed work again — or none.
+      final other = await RelayClient.connect(url, await ZIdentity.generate());
+      raws.add(other);
+      await other.intro(16);
+      final (printedId, printed, _) = await linkRequest(
+        link.link,
+        name: 'printed work',
+      );
+      await raw.send(
         to: link.introRid,
         id: newMessageId(),
         payload: printed,
-        pow: await stampBetween(link.introRid, printed, 16, 18));
-    final (bareId, bare, _) = await linkRequest(link.link, name: 'no work');
-    await raw.send(to: link.introRid, id: newMessageId(), payload: bare);
+        pow: await stampBetween(link.introRid, printed, 16, 18),
+      );
+      final (bareId, bare, _) = await linkRequest(link.link, name: 'no work');
+      await raw.send(to: link.introRid, id: newMessageId(), payload: bare);
 
-    final printedRid = await printedId.routingId();
-    await receives(pia, printedRid);
-    expect(pia.requestsByRid[printedRid]!.viaLink, isTrue,
-        reason: 'a stamp of the printed work counts, whatever was asked since');
-    expect(pia.requestsByRid.containsKey(await bareId.routingId()), isFalse,
-        reason: 'a request without its stamp is dropped');
-    expect(pia.handles.inboxTally.unstamped, greaterThanOrEqualTo(1));
-  });
+      final printedRid = await printedId.routingId();
+      await receives(pia, printedRid);
+      expect(
+        pia.requestsByRid[printedRid]!.viaLink,
+        isTrue,
+        reason: 'a stamp of the printed work counts, whatever was asked since',
+      );
+      expect(
+        pia.requestsByRid.containsKey(await bareId.routingId()),
+        isFalse,
+        reason: 'a request without its stamp is dropped',
+      );
+      expect(pia.handles.inboxTally.unstamped, greaterThanOrEqualTo(1));
+    },
+  );
 
   test(
       '5. filed via your public link; accepted with ia signed by the seed of '
@@ -1151,51 +1354,70 @@ void main() {
     await rosa.acceptRequest(rickRid);
     expect(rosa.contacts.containsKey(rickRid), isTrue);
     String? ia;
-    await waitUntil(() async => (ia = await iaSentTo(rosa, rick)) != null,
-        what: 'the acceptance on the wire');
+    await waitUntil(
+      () async => (ia = await iaSentTo(rosa, rick)) != null,
+      what: 'the acceptance on the wire',
+    );
     final id = await contactRequestId(creq);
     expect(
-        await verifyIntroAck(
-            ia: ia!,
-            introPub: link.link.intro,
-            requesterRid: rickRid,
-            ownerAccountEdPub: rosa.identity.edPub,
-            creqId: id),
-        isTrue,
-        reason: 'signed with the seed of the mailbox the request reached');
+      await verifyIntroAck(
+        ia: ia!,
+        introPub: link.link.intro,
+        requesterRid: rickRid,
+        ownerAccountEdPub: rosa.identity.edPub,
+        creqId: id,
+      ),
+      isTrue,
+      reason: 'signed with the seed of the mailbox the request reached',
+    );
     final elsewhere = await IntroLink.fromSeed(randomBytes(32), pow: 16);
     expect(
-        await verifyIntroAck(
-            ia: ia!,
-            introPub: elsewhere.intro,
-            requesterRid: rickRid,
-            ownerAccountEdPub: rosa.identity.edPub,
-            creqId: id),
-        isFalse,
-        reason: 'and under no other link\'s intro');
+      await verifyIntroAck(
+        ia: ia!,
+        introPub: elsewhere.intro,
+        requesterRid: rickRid,
+        ownerAccountEdPub: rosa.identity.edPub,
+        creqId: id,
+      ),
+      isFalse,
+      reason: 'and under no other link\'s intro',
+    );
     expect(rosa.handles.inboundFor(rickRid), isNull, reason: 'answered');
   });
 
-  testWidgets('5. (screens) the Requests screen says "via your public link"',
-      (tester) async {
+  testWidgets('5. (screens) the Requests screen says "via your public link"', (
+    tester,
+  ) async {
     await tester.runAsync(() async {
       final svc = await boot('Rhea', relayUrl: 'ws://127.0.0.1:1');
       final rick = await ZIdentity.generate();
       final rid = await rick.routingId();
       final creq = await ContactRequest.create(
-          me: rick, toRid: 'link-mailbox', displayName: 'Rick');
+        me: rick,
+        toRid: 'link-mailbox',
+        displayName: 'Rick',
+      );
       expect(
-          await svc.addHandleRequest(creq,
-              requesterRid: rid, handle: '', viaLink: true),
-          isTrue);
+        await svc.addHandleRequest(
+          creq,
+          requesterRid: rid,
+          handle: '',
+          viaLink: true,
+        ),
+        isTrue,
+      );
       for (final (locale, l) in [
         (const Locale('en'), en as AppLocalizations),
         (const Locale('es'), es as AppLocalizations),
       ]) {
-        await tester.pumpWidget(wrap(svc, const RequestsScreen(), locale: locale));
-        await until(tester,
-            () => find.text(l.requestsViaLink).evaluate().isNotEmpty,
-            'the request shown via the link');
+        await tester.pumpWidget(
+          wrap(svc, const RequestsScreen(), locale: locale),
+        );
+        await until(
+          tester,
+          () => find.text(l.requestsViaLink).evaluate().isNotEmpty,
+          'the request shown via the link',
+        );
         expect(find.text(l.requestsWantsToConnect), findsNothing);
       }
       expect(es.requestsViaLink, isNot(en.requestsViaLink));
@@ -1210,36 +1432,52 @@ void main() {
     final carl = await boot('Carl');
     await connected([cap, carl]);
     // A handle beside the link.
-    final draft =
-        await cap.handles.prepareClaim(Handle.parse('cap.39'), pow: 16);
+    final draft = await cap.handles.prepareClaim(
+      Handle.parse('cap.39'),
+      pow: 16,
+    );
     await cap.handles.commitClaim(draft);
-    await waitUntil(() => cap.handles.own?.phase == HandlePhase.live,
-        what: 'the handle published');
-    await waitUntil(() => cap.handles.drains >= 1,
-        what: 'the handle\'s mailbox drained and flagged');
+    await waitUntil(
+      () => cap.handles.own?.phase == HandlePhase.live,
+      what: 'the handle published',
+    );
+    await waitUntil(
+      () => cap.handles.drains >= 1,
+      what: 'the handle\'s mailbox drained and flagged',
+    );
     final link = await made(cap, pow: 16);
     final handleRid = cap.handles.own!.introRid;
-    final handleX = (await handleIntroIdentity(cap.handles.own!.introSeed)).xPub;
+    final handleX = (await handleIntroIdentity(
+      cap.handles.own!.introSeed,
+    ))
+        .xPub;
 
     // A request made with the code, unseen: the oldest of all.
     await carl.addContactFromCode(await cap.myContactCode());
-    await waitUntil(() => cap.requestsByRid.containsKey(carl.myRid),
-        what: 'the request by code pending');
+    await waitUntil(
+      () => cap.requestsByRid.containsKey(carl.myRid),
+      what: 'the request by code pending',
+    );
     expect(cap.requestsByRid[carl.myRid]!.viaIntro, isFalse);
 
     final raw = await rawSender();
     Future<String> viaHandle() async {
       final id = await ZIdentity.generate();
       final creq = await ContactRequest.create(
-          me: id, toRid: handleRid, displayName: 'h');
+        me: id,
+        toRid: handleRid,
+        displayName: 'h',
+      );
       await stamped(
-          raw,
-          handleRid,
-          await SealedEnvelope.seal(
-              toXPub: handleX,
-              fromRid: await id.routingId(),
-              payload: creq.encode()),
-          16);
+        raw,
+        handleRid,
+        await SealedEnvelope.seal(
+          toXPub: handleX,
+          fromRid: await id.routingId(),
+          payload: creq.encode(),
+        ),
+        16,
+      );
       return id.routingId();
     }
 
@@ -1250,7 +1488,8 @@ void main() {
     }
 
     Future<void> drainBoth() async {
-      while (await cap.handles.drain() > 0 || await cap.handles.drainLink() > 0) {}
+      while (
+          await cap.handles.drain() > 0 || await cap.handles.drainLink() > 0) {}
     }
 
     // Fifty through the handle, then fifty-one through the link: 101.
@@ -1260,63 +1499,87 @@ void main() {
     await drainBoth();
     final intro = {
       for (final r in cap.requests)
-        if (r.viaIntro) r.rid
+        if (r.viaIntro) r.rid,
     };
-    expect(intro, hasLength(handleInboundCap),
-        reason: 'one cap for both doors');
-    expect(intro.contains(handled.first), isFalse,
-        reason: 'the oldest unseen went, though it came through the handle');
+    expect(
+      intro,
+      hasLength(handleInboundCap),
+      reason: 'one cap for both doors',
+    );
+    expect(
+      intro.contains(handled.first),
+      isFalse,
+      reason: 'the oldest unseen went, though it came through the handle',
+    );
     expect(intro.containsAll(handled.skip(1)), isTrue);
     expect(intro.containsAll(linked), isTrue);
-    expect(cap.requestsByRid.containsKey(carl.myRid), isTrue,
-        reason: 'a request made with the code is never pushed out by them');
+    expect(
+      cap.requestsByRid.containsKey(carl.myRid),
+      isTrue,
+      reason: 'a request made with the code is never pushed out by them',
+    );
     expect(cap.handles.inboundFor(handled.first), isNull);
-    expect(await cap.vault.db.query('requests'), hasLength(handleInboundCap + 1));
+    expect(
+      await cap.vault.db.query('requests'),
+      hasLength(handleInboundCap + 1),
+    );
   });
 
-  test('7. asking more work re-flags at once, from the printed work up to 24',
-      () async {
-    final ivo = await boot('Ivo');
-    await connected([ivo]);
-    final link = await made(ivo, pow: 18);
-    for (final bad in [16, 17, 25, 28]) {
-      await expectLater(
-          ivo.handles.askMoreWork(bad), throwsA(isA<ArgumentError>()));
-    }
-    expect(ivo.handles.link!.askedPow, 18);
-    // Far from the next drain on the timer: what flags it is the asking.
-    final drainsBefore = ivo.handles.linkDrains;
-    await ivo.handles.askMoreWork(24);
-    expect(ivo.handles.link!.askedPow, 24);
-    expect(ivo.handles.link!.printedPow, 18, reason: 'the link does not change');
-    await waitUntil(
+  test(
+    '7. asking more work re-flags at once, from the printed work up to 24',
+    () async {
+      final ivo = await boot('Ivo');
+      await connected([ivo]);
+      final link = await made(ivo, pow: 18);
+      for (final bad in [16, 17, 25, 28]) {
+        await expectLater(
+          ivo.handles.askMoreWork(bad),
+          throwsA(isA<ArgumentError>()),
+        );
+      }
+      expect(ivo.handles.link!.askedPow, 18);
+      // Far from the next drain on the timer: what flags it is the asking.
+      final drainsBefore = ivo.handles.linkDrains;
+      await ivo.handles.askMoreWork(24);
+      expect(ivo.handles.link!.askedPow, 24);
+      expect(
+        ivo.handles.link!.printedPow,
+        18,
+        reason: 'the link does not change',
+      );
+      await waitUntil(
         () => tap
             .authedAs(link.introRid)
             .expand((c) => c.up)
             .any((f) => f['t'] == 'intro' && f['pow'] == 24),
-        what: 'the mailbox re-flagged at once');
-    await waitUntil(() => ivo.handles.linkDrains > drainsBefore,
-        what: 'the drain that flagged it done');
-    final stored = jsonDecode((await ivo.vault.kvGet(introLinkKey))!) as Map;
-    expect(stored['ask'], 24);
-    expect(stored['pow'], 18);
-    final raw = await rawSender();
-    final (_, payload, _) = await linkRequest(link.link);
-    RelayPowRequired? refused;
-    try {
-      await raw.send(
+        what: 'the mailbox re-flagged at once',
+      );
+      await waitUntil(
+        () => ivo.handles.linkDrains > drainsBefore,
+        what: 'the drain that flagged it done',
+      );
+      final stored = jsonDecode((await ivo.vault.kvGet(introLinkKey))!) as Map;
+      expect(stored['ask'], 24);
+      expect(stored['pow'], 18);
+      final raw = await rawSender();
+      final (_, payload, _) = await linkRequest(link.link);
+      RelayPowRequired? refused;
+      try {
+        await raw.send(
           to: link.introRid,
           id: newMessageId(),
           payload: payload,
-          pow: await stampBetween(link.introRid, payload, 18, 24));
-    } on RelayPowRequired catch (e) {
-      refused = e;
-    }
-    expect(refused?.bits, 24);
-    // And back to the printed work.
-    await ivo.handles.askMoreWork(18);
-    expect(ivo.handles.link!.askedPow, 18);
-  });
+          pow: await stampBetween(link.introRid, payload, 18, 24),
+        );
+      } on RelayPowRequired catch (e) {
+        refused = e;
+      }
+      expect(refused?.bits, 24);
+      // And back to the printed work.
+      await ivo.handles.askMoreWork(18);
+      expect(ivo.handles.link!.askedPow, 18);
+    },
+  );
 
   test(
       '8. replace: a new mailbox; the old one read once more without intro; a '
@@ -1325,8 +1588,10 @@ void main() {
     await connected([rex]);
     final old = await made(rex, pow: 16);
     final raw = await rawSender();
-    final (abel, abelPayload, abelCreq) =
-        await linkRequest(old.link, name: 'Abel');
+    final (abel, abelPayload, abelCreq) = await linkRequest(
+      old.link,
+      name: 'Abel',
+    );
     final abelRid = await abel.routingId();
     await stamped(raw, old.introRid, abelPayload, 16);
     await receives(rex, abelRid);
@@ -1338,14 +1603,25 @@ void main() {
     await rex.handles.replaceLink();
     final fresh = rex.handles.link!;
     expect(fresh.introRid, isNot(old.introRid));
-    expect(fresh.printedPow, 16, reason: 'printed at the work the old one asked');
-    expect(rex.requestsByRid.containsKey(await cleo.routingId()), isTrue,
-        reason: 'the old mailbox was read once more');
+    expect(
+      fresh.printedPow,
+      16,
+      reason: 'printed at the work the old one asked',
+    );
+    expect(
+      rex.requestsByRid.containsKey(await cleo.routingId()),
+      isTrue,
+      reason: 'the old mailbox was read once more',
+    );
     await waitUntil(() => tap.named, what: 'every connection named');
-    final lastOld = tap.conns.skip(connsBefore).where((c) => c.authRid == old.introRid);
+    final lastOld =
+        tap.conns.skip(connsBefore).where((c) => c.authRid == old.introRid);
     expect(lastOld, hasLength(1), reason: 'read once more');
-    expect(lastOld.single.upTypes, isNot(contains('intro')),
-        reason: 'and not flagged: its flag lapses with its ownership');
+    expect(
+      lastOld.single.upTypes,
+      isNot(contains('intro')),
+      reason: 'and not flagged: its flag lapses with its ownership',
+    );
 
     // The new mailbox takes requests; the old one is never read again.
     final (dora, doraPayload, _) = await linkRequest(fresh.link, name: 'Dora');
@@ -1356,26 +1632,35 @@ void main() {
     for (var i = 0; i < 2; i++) {
       await rex.handles.drainLink();
     }
-    expect(rex.requestsByRid.containsKey(await eli.routingId()), isFalse,
-        reason: 'nothing sent to the old link after it was replaced is filed');
+    expect(
+      rex.requestsByRid.containsKey(await eli.routingId()),
+      isFalse,
+      reason: 'nothing sent to the old link after it was replaced is filed',
+    );
     await waitUntil(() => tap.named, what: 'every connection named');
-    expect(tap.conns.skip(connsBefore).where((c) => c.authRid == old.introRid),
-        hasLength(1),
-        reason: 'the old mailbox is never read again');
+    expect(
+      tap.conns.skip(connsBefore).where((c) => c.authRid == old.introRid),
+      hasLength(1),
+      reason: 'the old mailbox is never read again',
+    );
 
     // Abel's request reached the old mailbox: accepted with its seed.
     await rex.acceptRequest(abelRid);
     String? ia;
-    await waitUntil(() async => (ia = await iaSentTo(rex, abel)) != null,
-        what: 'Abel\'s acceptance on the wire');
+    await waitUntil(
+      () async => (ia = await iaSentTo(rex, abel)) != null,
+      what: 'Abel\'s acceptance on the wire',
+    );
     expect(
-        await verifyIntroAck(
-            ia: ia!,
-            introPub: old.link.intro,
-            requesterRid: abelRid,
-            ownerAccountEdPub: rex.identity.edPub,
-            creqId: await contactRequestId(abelCreq)),
-        isTrue);
+      await verifyIntroAck(
+        ia: ia!,
+        introPub: old.link.intro,
+        requesterRid: abelRid,
+        ownerAccountEdPub: rex.identity.edPub,
+        creqId: await contactRequestId(abelCreq),
+      ),
+      isTrue,
+    );
     // The old seed is kept in the link's own row, beside the new link, and
     // not among the handle's; once Cleo's request — the last that needs it —
     // is answered, it goes, and the new link stays.
@@ -1385,10 +1670,16 @@ void main() {
         ((jsonDecode((await rex.vault.kvGet('handle_in'))!) as Map)['seeds']
             as Map?) ??
         const {};
-    expect(((await row())['old'] as Map).containsKey(old.introRid), isTrue,
-        reason: 'kept while a pending request needs it');
-    expect((await handleSeeds()).containsKey(old.introRid), isFalse,
-        reason: 'in the link\'s row, not among the handle\'s seeds');
+    expect(
+      ((await row())['old'] as Map).containsKey(old.introRid),
+      isTrue,
+      reason: 'kept while a pending request needs it',
+    );
+    expect(
+      (await handleSeeds()).containsKey(old.introRid),
+      isFalse,
+      reason: 'in the link\'s row, not among the handle\'s seeds',
+    );
     await rex.declineRequest(await cleo.routingId());
     expect((await row()).containsKey('old'), isFalse);
     expect((await row())['seed'], b64(fresh.seed));
@@ -1417,10 +1708,14 @@ void main() {
     expect(row.containsKey('seed'), isFalse, reason: 'no link');
     expect(((row['old'] as Map)[link.introRid] as Map)['seed'], b64(link.seed));
     final cyRid = await cy.routingId();
-    expect(wren.requestsByRid.containsKey(cyRid), isTrue,
-        reason: 'read once more');
+    expect(
+      wren.requestsByRid.containsKey(cyRid),
+      isTrue,
+      reason: 'read once more',
+    );
     await waitUntil(() => tap.named, what: 'every connection named');
-    final last = tap.conns.skip(connsBefore).where((c) => c.authRid == link.introRid);
+    final last =
+        tap.conns.skip(connsBefore).where((c) => c.authRid == link.introRid);
     expect(last, hasLength(1));
     expect(last.single.upTypes, isNot(contains('intro')));
     expect(await wren.handles.drainLink(), 0, reason: 'nothing to drain');
@@ -1430,23 +1725,29 @@ void main() {
     await wren.handles.drainLink();
     expect(wren.requestsByRid.containsKey(await dee.routingId()), isFalse);
     await waitUntil(() => tap.named, what: 'every connection named');
-    expect(tap.conns.skip(connsBefore).where((c) => c.authRid == link.introRid),
-        hasLength(1),
-        reason: 'never read again');
+    expect(
+      tap.conns.skip(connsBefore).where((c) => c.authRid == link.introRid),
+      hasLength(1),
+      reason: 'never read again',
+    );
 
     await wren.acceptRequest(boRid);
     String? ia;
-    await waitUntil(() async => (ia = await iaSentTo(wren, bo)) != null,
-        what: 'Bo\'s acceptance on the wire');
+    await waitUntil(
+      () async => (ia = await iaSentTo(wren, bo)) != null,
+      what: 'Bo\'s acceptance on the wire',
+    );
     expect(
-        await verifyIntroAck(
-            ia: ia!,
-            introPub: link.link.intro,
-            requesterRid: boRid,
-            ownerAccountEdPub: wren.identity.edPub,
-            creqId: await contactRequestId(boCreq)),
-        isTrue,
-        reason: 'the withdrawn link\'s seed kept while Bo\'s request needed it');
+      await verifyIntroAck(
+        ia: ia!,
+        introPub: link.link.intro,
+        requesterRid: boRid,
+        ownerAccountEdPub: wren.identity.edPub,
+        creqId: await contactRequestId(boCreq),
+      ),
+      isTrue,
+      reason: 'the withdrawn link\'s seed kept while Bo\'s request needed it',
+    );
     // Cy's answered too: neither a link nor a seed anyone needs, and the row
     // goes.
     expect(await wren.vault.kvGet(introLinkKey), isNotNull);
@@ -1472,8 +1773,10 @@ void main() {
       await connected([rex]);
       final old = await made(rex, pow: 16);
       final raw = await rawSender();
-      final (abel, abelPayload, abelCreq) =
-          await linkRequest(old.link, name: 'Abel');
+      final (abel, abelPayload, abelCreq) = await linkRequest(
+        old.link,
+        name: 'Abel',
+      );
       final abelRid = await abel.routingId();
       await stamped(raw, old.introRid, abelPayload, 16);
       await receives(rex, abelRid);
@@ -1487,11 +1790,13 @@ void main() {
           (withdraw ? rex.handles.withdrawLink() : rex.handles.replaceLink())
               .then((_) {}, onError: (_) {});
       await waitUntil(
-          () =>
-              tap.named &&
-              tap.conns.skip(connsBefore).any(
-                  (c) => c.authRid == old.introRid && c.down.isNotEmpty),
-          what: 'the old mailbox being read once more');
+        () =>
+            tap.named &&
+            tap.conns
+                .skip(connsBefore)
+                .any((c) => c.authRid == old.introRid && c.down.isNotEmpty),
+        what: 'the old mailbox being read once more',
+      );
       // What the disk holds now, inside the last read, is what a restart
       // starts from.
       final row = await rex.vault.kvGet(introLinkKey);
@@ -1506,36 +1811,47 @@ void main() {
       await outcome;
 
       // Started again on that disk, and Abel's request accepted.
-      final back = await boot(name,
-          id: rex.identity, vault: await Vault.open(rootOverride: dir));
+      final back = await boot(
+        name,
+        id: rex.identity,
+        vault: await Vault.open(rootOverride: dir),
+      );
       back.handles.onForeground(); // the shortened timings from here on
       await connected([back]);
       expect(back.requestsByRid[abelRid]?.viaLink, isTrue);
       await back.acceptRequest(abelRid);
       ContactRequest? accepted;
       await waitUntil(
-          () async => (accepted = await acceptanceTo(back, abel)) != null,
-          what: 'Abel\'s acceptance on the wire');
-      expect(accepted!.ia, isNotNull,
-          reason: 'ADR 0032 §4: an old seed stays while a pending request '
-              'needs it');
+        () async => (accepted = await acceptanceTo(back, abel)) != null,
+        what: 'Abel\'s acceptance on the wire',
+      );
       expect(
-          await verifyIntroAck(
-              ia: accepted!.ia!,
-              introPub: old.link.intro,
-              requesterRid: abelRid,
-              ownerAccountEdPub: back.identity.edPub,
-              creqId: await contactRequestId(abelCreq)),
-          isTrue,
-          reason: 'signed with the old link\'s seed');
+        accepted!.ia,
+        isNotNull,
+        reason: 'ADR 0032 §4: an old seed stays while a pending request '
+            'needs it',
+      );
+      expect(
+        await verifyIntroAck(
+          ia: accepted!.ia!,
+          introPub: old.link.intro,
+          requesterRid: abelRid,
+          ownerAccountEdPub: back.identity.edPub,
+          creqId: await contactRequestId(abelCreq),
+        ),
+        isTrue,
+        reason: 'signed with the old link\'s seed',
+      );
 
       // The disk at the kill: the link's row, holding what replaced the link
       // — a new one, or for a withdraw none — and the old seed beside it,
       // the two written together before the last read began; and none of it
       // among the handle's seeds.
       final r = jsonDecode(row!) as Map;
-      expect(((r['old'] as Map?)?[old.introRid] as Map?)?['seed'],
-          b64(old.seed));
+      expect(
+        ((r['old'] as Map?)?[old.introRid] as Map?)?['seed'],
+        b64(old.seed),
+      );
       if (withdraw) {
         expect(r.containsKey('seed'), isFalse, reason: 'no link');
         expect(back.handles.link, isNull);
@@ -1580,9 +1896,11 @@ void main() {
     expect(back.handles.linkDrains, 0);
     expect(back.requestsByRid.containsKey(annRid), isFalse);
     await waitUntil(() => tap.named, what: 'every connection named');
-    expect(tap.conns.skip(connsBefore).where((c) => c.authRid == link.introRid),
-        isEmpty,
-        reason: 'nothing connects as a held link\'s mailbox');
+    expect(
+      tap.conns.skip(connsBefore).where((c) => c.authRid == link.introRid),
+      isEmpty,
+      reason: 'nothing connects as a held link\'s mailbox',
+    );
 
     // The person says to use it again.
     await back.handles.useLinkAgain();
@@ -1594,8 +1912,11 @@ void main() {
         .where((c) => c.authRid == link.introRid)
         .expand((c) => c.up)
         .where((f) => f['t'] == 'intro');
-    expect(flagged.map((f) => f['pow']), everyElement(18),
-        reason: 'flagged with the work asked, as backed up');
+    expect(
+      flagged.map((f) => f['pow']),
+      everyElement(18),
+      reason: 'flagged with the work asked, as backed up',
+    );
 
     // Replaced while Ann's request waits: the old seed rides in the
     // `introlink` record, which a build that does not know it keeps as it
@@ -1607,14 +1928,22 @@ void main() {
     expect(record2['keep'], 1);
     final row2 = (record2['kv'] as Map)[introLinkKey] as Map;
     expect(row2['seed'], b64(replaced.seed));
-    expect(((row2['old'] as Map)[link.introRid] as Map)['seed'],
-        b64(link.seed));
+    expect(
+      ((row2['old'] as Map)[link.introRid] as Map)['seed'],
+      b64(link.seed),
+    );
     final handleRecord = (await HandleBackup.export(back.vault))!;
     final handleIn = (handleRecord['kv'] as Map)['handle_in'] as Map;
-    expect(((handleIn['reqs'] as Map)[annRid] as Map)['intro'], link.introRid,
-        reason: 'the handle record carries the request');
-    expect((handleIn['seeds'] as Map?) ?? const {}, isEmpty,
-        reason: 'and no link\'s seed');
+    expect(
+      ((handleIn['reqs'] as Map)[annRid] as Map)['intro'],
+      link.introRid,
+      reason: 'the handle record carries the request',
+    );
+    expect(
+      (handleIn['seeds'] as Map?) ?? const {},
+      isEmpty,
+      reason: 'and no link\'s seed',
+    );
 
     // Restored again: the request accepted with `ia` under the replaced
     // link's intro, its seed read from the link's row.
@@ -1626,39 +1955,53 @@ void main() {
     final restoredIn =
         jsonDecode((await again.vault.kvGet('handle_in'))!) as Map;
     expect(
-        ((restoredIn['seeds'] as Map?) ?? const {}).containsKey(link.introRid),
-        isFalse);
+      ((restoredIn['seeds'] as Map?) ?? const {}).containsKey(link.introRid),
+      isFalse,
+    );
     await again.acceptRequest(annRid);
     ContactRequest? accepted;
     await waitUntil(
-        () async => (accepted = await acceptanceTo(again, ann)) != null,
-        what: 'Ann\'s acceptance on the wire');
-    expect(accepted!.ia, isNotNull,
-        reason: 'the replaced link\'s seed came back with the link\'s row');
+      () async => (accepted = await acceptanceTo(again, ann)) != null,
+      what: 'Ann\'s acceptance on the wire',
+    );
     expect(
-        await verifyIntroAck(
-            ia: accepted!.ia!,
-            introPub: link.link.intro,
-            requesterRid: annRid,
-            ownerAccountEdPub: again.identity.edPub,
-            creqId: await contactRequestId(annCreq)),
-        isTrue);
+      accepted!.ia,
+      isNotNull,
+      reason: 'the replaced link\'s seed came back with the link\'s row',
+    );
+    expect(
+      await verifyIntroAck(
+        ia: accepted!.ia!,
+        introPub: link.link.intro,
+        requesterRid: annRid,
+        ownerAccountEdPub: again.identity.edPub,
+        creqId: await contactRequestId(annCreq),
+      ),
+      isTrue,
+    );
   });
 
-  testWidgets('10. (screens) a restored link is said to be held', (tester) async {
+  testWidgets('10. (screens) a restored link is said to be held', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(800, 2400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.runAsync(() async {
       final svc = await boot('Hal', relayUrl: 'ws://127.0.0.1:1');
       final restored = await IntroLinkBackup.restore({
         'kv': {
-          introLinkKey: (await OwnIntroLink.make(randomBytes(32),
-                  pow: 20, nowMs: DateTime.now().millisecondsSinceEpoch))
-              .toJson()
-        }
+          introLinkKey: (await OwnIntroLink.make(
+            randomBytes(32),
+            pow: 20,
+            nowMs: DateTime.now().millisecondsSinceEpoch,
+          ))
+              .toJson(),
+        },
       });
       expect(
-          jsonDecode(restored[introLinkKey]!), containsPair('phase', 'held'));
+        jsonDecode(restored[introLinkKey]!),
+        containsPair('phase', 'held'),
+      );
       await svc.vault.kvPut(introLinkKey, restored[introLinkKey]!);
       await svc.handles.load();
       expect(svc.handles.link!.phase, IntroLinkPhase.held);
@@ -1666,17 +2009,27 @@ void main() {
         (const Locale('en'), en as AppLocalizations),
         (const Locale('es'), es as AppLocalizations),
       ]) {
-        await settingsOf(tester, svc, 'the row saying it is held',
-            locale: locale,
-            ready: () => find.text(l.plinkRowHeld).evaluate().isNotEmpty);
+        await settingsOf(
+          tester,
+          svc,
+          'the row saying it is held',
+          locale: locale,
+          ready: () => find.text(l.plinkRowHeld).evaluate().isNotEmpty,
+        );
         await tester.pumpWidget(
-            wrap(svc, const IntroLinkScreen(), locale: locale));
-        await until(tester,
-            () => find.text(l.plinkHeldBody).evaluate().isNotEmpty,
-            'the held line');
+          wrap(svc, const IntroLinkScreen(), locale: locale),
+        );
+        await until(
+          tester,
+          () => find.text(l.plinkHeldBody).evaluate().isNotEmpty,
+          'the held line',
+        );
         expect(find.text(l.plinkUseAgain), findsOneWidget);
-        expect(find.byType(QrImageView), findsNothing,
-            reason: 'nothing offers a held link to be handed out');
+        expect(
+          find.byType(QrImageView),
+          findsNothing,
+          reason: 'nothing offers a held link to be handed out',
+        );
       }
       expect(es.plinkHeldBody, isNot(en.plinkHeldBody));
       await tester.pumpWidget(const SizedBox());
@@ -1684,406 +2037,549 @@ void main() {
   });
 
   testWidgets(
-      '11. with introLinksEnabled false, none of it is reachable: no row, no '
-      'link loaded, drained, made, parsed, opened or sent to, nothing matched',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 2400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    ChatService? svcOff;
-    OwnIntroLink? linkOff;
-    String? ownCodeOff;
-    await tester.runAsync(() async {
-      expect(introLinksEnabled, isFalse, reason: 'this build\'s constant');
-      // A vault that holds a link and a request recorded as through it — a
-      // restore from a build with links on — opened by this build as it ships.
-      final dir = await tempDir('off');
-      final vault = await Vault.open(rootOverride: dir);
-      final me = await ZIdentity.generate();
-      await vault.kvPut('identity', jsonEncode(me.toJson()));
-      final link = await OwnIntroLink.make(randomBytes(32),
-          pow: 16, nowMs: DateTime.now().millisecondsSinceEpoch);
-      await vault.kvPut(introLinkKey, jsonEncode(link.toJson()));
-      final svc = await ChatService.init(
+    '11. with introLinksEnabled false, none of it is reachable: no row, no '
+    'link loaded, drained, made, parsed, opened or sent to, nothing matched',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      ChatService? svcOff;
+      OwnIntroLink? linkOff;
+      String? ownCodeOff;
+      await tester.runAsync(() async {
+        expect(introLinksEnabled, isFalse, reason: 'this build\'s constant');
+        // A vault that holds a link and a request recorded as through it — a
+        // restore from a build with links on — opened by this build as it ships.
+        final dir = await tempDir('off');
+        final vault = await Vault.open(rootOverride: dir);
+        final me = await ZIdentity.generate();
+        await vault.kvPut('identity', jsonEncode(me.toJson()));
+        final link = await OwnIntroLink.make(
+          randomBytes(32),
+          pow: 16,
+          nowMs: DateTime.now().millisecondsSinceEpoch,
+        );
+        await vault.kvPut(introLinkKey, jsonEncode(link.toJson()));
+        final svc = await ChatService.init(
           vault: vault,
           identity: me,
           displayName: 'Off',
           transport: Transport(identity: me, serverUrl: tap.url),
-          ktConfig: KtConfig.off);
-      services.add(svc);
-      fast(svc);
-      await connected([svc]);
-      expect(svc.handles.linksEnabled, isFalse);
-      expect(svc.handles.canManageLink, isFalse);
-      expect(svc.handles.link, isNull, reason: 'not loaded');
-      expect(await svc.vault.kvGet(introLinkKey), isNotNull,
-          reason: 'kept, unread');
-      svc.handles.onForeground();
-      expect(await svc.handles.drainLink(), 0);
-      expect(svc.handles.linkDrains, 0);
-      expect(() => svc.handles.makeLink(), throwsStateError);
+          ktConfig: KtConfig.off,
+        );
+        services.add(svc);
+        fast(svc);
+        await connected([svc]);
+        expect(svc.handles.linksEnabled, isFalse);
+        expect(svc.handles.canManageLink, isFalse);
+        expect(svc.handles.link, isNull, reason: 'not loaded');
+        expect(
+          await svc.vault.kvGet(introLinkKey),
+          isNotNull,
+          reason: 'kept, unread',
+        );
+        svc.handles.onForeground();
+        expect(await svc.handles.drainLink(), 0);
+        expect(svc.handles.linkDrains, 0);
+        expect(() => svc.handles.makeLink(), throwsStateError);
 
-      final rick = await ZIdentity.generate();
-      final rid = await rick.routingId();
-      final creq = await ContactRequest.create(
-          me: rick, toRid: link.introRid, displayName: 'Rick');
-      await svc.addHandleRequest(creq,
-          requesterRid: rid, handle: '', viaLink: true);
-      await svc.handles.recordInbound(rid,
+        final rick = await ZIdentity.generate();
+        final rid = await rick.routingId();
+        final creq = await ContactRequest.create(
+          me: rick,
+          toRid: link.introRid,
+          displayName: 'Rick',
+        );
+        await svc.addHandleRequest(
+          creq,
+          requesterRid: rid,
+          handle: '',
+          viaLink: true,
+        );
+        await svc.handles.recordInbound(
+          rid,
           handle: '',
           link: true,
           introRid: link.introRid,
-          creqId: await contactRequestId(creq));
-      services.remove(svc);
-      svc.dispose();
-      await svc.transport.stop();
-      await svc.vault.db.close();
+          creqId: await contactRequestId(creq),
+        );
+        services.remove(svc);
+        svc.dispose();
+        await svc.transport.stop();
+        await svc.vault.db.close();
 
-      // And a request a backup says this device sent through a link, with
-      // the acknowledgement its owner would sign for it.
-      final elsewhere = randomBytes(32);
-      final sentLink = await IntroLink.fromSeed(elsewhere, pow: 16);
-      final sentId = randomBytes(32);
-      final reopened = await Vault.open(rootOverride: dir);
-      await reopened.kvPut(
+        // And a request a backup says this device sent through a link, with
+        // the acknowledgement its owner would sign for it.
+        final elsewhere = randomBytes(32);
+        final sentLink = await IntroLink.fromSeed(elsewhere, pow: 16);
+        final sentId = randomBytes(32);
+        final reopened = await Vault.open(rootOverride: dir);
+        await reopened.kvPut(
           'handle_out',
           jsonEncode([
             OutgoingHandleRequest.viaLink(
-                    link: sentLink,
-                    creqIds: [sentId],
-                    sentMs: DateTime.now().millisecondsSinceEpoch)
-                .toJson()
-          ]));
-      final again = await ChatService.init(
+              link: sentLink,
+              creqIds: [sentId],
+              sentMs: DateTime.now().millisecondsSinceEpoch,
+            ).toJson(),
+          ]),
+        );
+        final again = await ChatService.init(
           vault: reopened,
           identity: me,
           displayName: 'Off',
           transport: Transport(identity: me, serverUrl: tap.url),
-          ktConfig: KtConfig.off);
-      services.add(again);
-      fast(again);
-      await connected([again]);
-      expect(again.requestsByRid[rid]!.viaLink, isFalse,
-          reason: 'with links off, nothing says "link"');
-      expect(again.requestsByRid[rid]!.viaIntro, isFalse);
-      expect(again.handles.outgoing, isEmpty,
-          reason: 'a request through a link is not shown');
-      final owner = await ZIdentity.generate();
-      final ownerRid = await owner.routingId();
-      final ia = await signIntroAck(
+          ktConfig: KtConfig.off,
+        );
+        services.add(again);
+        fast(again);
+        await connected([again]);
+        expect(
+          again.requestsByRid[rid]!.viaLink,
+          isFalse,
+          reason: 'with links off, nothing says "link"',
+        );
+        expect(again.requestsByRid[rid]!.viaIntro, isFalse);
+        expect(
+          again.handles.outgoing,
+          isEmpty,
+          reason: 'a request through a link is not shown',
+        );
+        final owner = await ZIdentity.generate();
+        final ownerRid = await owner.routingId();
+        final ia = await signIntroAck(
           introSeed: elsewhere,
           requesterRid: again.myRid,
           ownerAccountEdPub: owner.edPub,
-          creqId: sentId);
-      final raw = await rawSender();
-      await raw.send(
+          creqId: sentId,
+        );
+        final raw = await rawSender();
+        await raw.send(
           to: again.myRid,
           id: newMessageId(),
-          payload: await sealedRequest(owner,
-              to: again.myRid, xPub: again.identity.xPub, ia: ia));
-      await waitUntil(() => again.requestsByRid.containsKey(ownerRid),
-          what: 'the acknowledged acceptance filed as an ordinary request');
-      expect(again.contacts.containsKey(ownerRid), isFalse,
-          reason: 'never matched to a request through a link');
+          payload: await sealedRequest(
+            owner,
+            to: again.myRid,
+            xPub: again.identity.xPub,
+            ia: ia,
+          ),
+        );
+        await waitUntil(
+          () => again.requestsByRid.containsKey(ownerRid),
+          what: 'the acknowledged acceptance filed as an ordinary request',
+        );
+        expect(
+          again.contacts.containsKey(ownerRid),
+          isFalse,
+          reason: 'never matched to a request through a link',
+        );
 
-      await settingsOf(tester, again, 'Settings without a link row',
-          ready: () => find.text(en.hdlYourHandle).evaluate().isNotEmpty);
-      expect(find.text(en.plinkYourLink), findsNothing);
-      expect(find.text(en.stLinkSection.toUpperCase()), findsNothing);
-      await tester.pumpWidget(wrap(again, const RequestsScreen()));
-      await until(tester,
+        await settingsOf(
+          tester,
+          again,
+          'Settings without a link row',
+          ready: () => find.text(en.hdlYourHandle).evaluate().isNotEmpty,
+        );
+        expect(find.text(en.plinkYourLink), findsNothing);
+        expect(find.text(en.stLinkSection.toUpperCase()), findsNothing);
+        await tester.pumpWidget(wrap(again, const RequestsScreen()));
+        await until(
+          tester,
           () => find.text(en.requestsWantsToConnect).evaluate().isNotEmpty,
-          'the request shown as an ordinary one');
-      expect(find.text(en.requestsViaLink), findsNothing);
+          'the request shown as an ordinary one',
+        );
+        expect(find.text(en.requestsViaLink), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        expect(
+          introLinkInField(link.url, enabled: again.handles.linksEnabled),
+          (link: null, problem: null),
+        );
+        svcOff = again;
+        linkOff = link;
+        ownCodeOff = await again.myContactCode();
+      });
+      final again = svcOff!;
+      final link = linkOff!;
+
+      // No field parses a link: Paste reads it as the contact code it is not,
+      // so do the Scan tab and a QR image, and the handle search, with no
+      // handle log, offers no field.
+      final sendsBefore = tap.sendsTo(link.introRid);
+      final (camera, picker) = await cameraAndPicker(tester);
+      await tester.pumpWidget(addContact(again, picker: picker));
+      await settle(
+        tester,
+        () => find.text(en.addPaste).evaluate().isNotEmpty,
+        'Add contact',
+      );
+      await toTab(tester, en.addPaste);
+      await tester.enterText(
+        find.widgetWithText(TextField, en.addTheirCode),
+        link.url,
+      );
+      await tester.tap(find.text(en.addVerifyAndAdd));
+      final notACode = contactCodeRefusalText(
+        en,
+        ContactCodeRefused(ContactCodeRefusal.invalidCode, '', ''),
+      );
+      await settle(
+        tester,
+        () => find.text(notACode).evaluate().isNotEmpty,
+        'the link refused as not a contact code',
+      );
+      expect(find.byType(OpenLinkScreen), findsNothing);
+      // Scanned, beside the account's own code: the link is passed over as
+      // nothing the Scan tab reads, and the code beside it is read — and
+      // refused as this account's own.
+      await toTab(tester, en.addScan);
+      await settle(tester, () => camera.on, 'the camera on');
+      camera.show([link.url, ownCodeOff!]);
+      final ownCode = contactCodeRefusalText(
+        en,
+        ContactCodeRefused(ContactCodeRefusal.ownCode, '', ''),
+      );
+      await settle(
+        tester,
+        () => find.text(ownCode).evaluate().isNotEmpty,
+        'the code beside the link read',
+      );
+      expect(find.byType(OpenLinkScreen), findsNothing);
+      // A QR image carrying the link: read, and refused as the contact code
+      // it is not.
+      await toTab(tester, en.addPaste);
+      picker.qr = link.url;
+      await tester.tap(find.text(en.addOpenImage));
+      await settle(
+        tester,
+        () => find.text(notACode).evaluate().isNotEmpty,
+        'the link in an image refused as not a contact code',
+      );
+      expect(picker.copies, hasLength(1));
+      expect(find.byType(OpenLinkScreen), findsNothing);
+      await toTab(tester, en.addHandle);
+      expect(find.text(en.hdlUnavailable), findsOneWidget);
+      expect(find.widgetWithText(TextField, en.hdlFindLabel), findsNothing);
+      expect(find.text(en.plinkFindAlso), findsNothing);
       await tester.pumpWidget(const SizedBox());
-      expect(introLinkInField(link.url, enabled: again.handles.linksEnabled),
-          (link: null, problem: null));
-      svcOff = again;
-      linkOff = link;
-      ownCodeOff = await again.myContactCode();
-    });
-    final again = svcOff!;
-    final link = linkOff!;
 
-    // No field parses a link: Paste reads it as the contact code it is not,
-    // so do the Scan tab and a QR image, and the handle search, with no
-    // handle log, offers no field.
-    final sendsBefore = tap.sendsTo(link.introRid);
-    final (camera, picker) = await cameraAndPicker(tester);
-    await tester.pumpWidget(addContact(again, picker: picker));
-    await settle(tester, () => find.text(en.addPaste).evaluate().isNotEmpty,
-        'Add contact');
-    await toTab(tester, en.addPaste);
-    await tester.enterText(
-        find.widgetWithText(TextField, en.addTheirCode), link.url);
-    await tester.tap(find.text(en.addVerifyAndAdd));
-    final notACode = contactCodeRefusalText(
-        en, ContactCodeRefused(ContactCodeRefusal.invalidCode, '', ''));
-    await settle(tester, () => find.text(notACode).evaluate().isNotEmpty,
-        'the link refused as not a contact code');
-    expect(find.byType(OpenLinkScreen), findsNothing);
-    // Scanned, beside the account's own code: the link is passed over as
-    // nothing the Scan tab reads, and the code beside it is read — and
-    // refused as this account's own.
-    await toTab(tester, en.addScan);
-    await settle(tester, () => camera.on, 'the camera on');
-    camera.show([link.url, ownCodeOff!]);
-    final ownCode = contactCodeRefusalText(
-        en, ContactCodeRefused(ContactCodeRefusal.ownCode, '', ''));
-    await settle(tester, () => find.text(ownCode).evaluate().isNotEmpty,
-        'the code beside the link read');
-    expect(find.byType(OpenLinkScreen), findsNothing);
-    // A QR image carrying the link: read, and refused as the contact code
-    // it is not.
-    await toTab(tester, en.addPaste);
-    picker.qr = link.url;
-    await tester.tap(find.text(en.addOpenImage));
-    await settle(tester, () => find.text(notACode).evaluate().isNotEmpty,
-        'the link in an image refused as not a contact code');
-    expect(picker.copies, hasLength(1));
-    expect(find.byType(OpenLinkScreen), findsNothing);
-    await toTab(tester, en.addHandle);
-    expect(find.text(en.hdlUnavailable), findsOneWidget);
-    expect(find.widgetWithText(TextField, en.hdlFindLabel), findsNothing);
-    expect(find.text(en.plinkFindAlso), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-
-    await tester.runAsync(() async {
-      // A tapped link is ignored, and nothing is sent through one.
-      final deep = DeepLinks(ConnectInvites(again),
-          introLinks: () => again.handles.linksEnabled);
-      expect(await deep.handle(link.url), isNull);
-      expect(deep.lastRejected, link.url);
-      expect(deep.takeUnshownLink(), isNull);
-      expect(() => again.handles.requestLink(link.link), throwsStateError);
-      expect(tap.sendsTo(link.introRid), sendsBefore);
-      await waitUntil(() => tap.named, what: 'every connection named');
-      expect(tap.authedAs(link.introRid), isEmpty,
-          reason: 'nothing ever connects as the link\'s mailbox');
-    });
-  });
+      await tester.runAsync(() async {
+        // A tapped link is ignored, and nothing is sent through one.
+        final deep = DeepLinks(
+          ConnectInvites(again),
+          introLinks: () => again.handles.linksEnabled,
+        );
+        expect(await deep.handle(link.url), isNull);
+        expect(deep.lastRejected, link.url);
+        expect(deep.takeUnshownLink(), isNull);
+        expect(() => again.handles.requestLink(link.link), throwsStateError);
+        expect(tap.sendsTo(link.introRid), sendsBefore);
+        await waitUntil(() => tap.named, what: 'every connection named');
+        expect(
+          tap.authedAs(link.introRid),
+          isEmpty,
+          reason: 'nothing ever connects as the link\'s mailbox',
+        );
+      });
+    },
+  );
 
   testWidgets(
-      '12. held: pasted, scanned, from an image, typed into the handle search '
-      'or tapped, nothing is sent until Send request', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 2400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    late ChatService ola, rick, other;
-    late OwnIntroLink link;
-    late String code, flipped;
-    late int connsBefore;
-    await tester.runAsync(() async {
-      ola = await boot('OlaHeld');
-      rick = await boot('RickHeld');
-      // Another app on the relay, with a link of its own.
-      other = await boot('OtherHeld');
-      await connected([ola, rick, other]);
-      link = await made(ola, pow: 16);
-      await made(other, pow: 16);
-      expect(rick.handles.available, isFalse, reason: 'no handle log');
+    '12. held: pasted, scanned, from an image, typed into the handle search '
+    'or tapped, nothing is sent until Send request',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      late ChatService ola, rick, other;
+      late OwnIntroLink link;
+      late String code, flipped;
+      late int connsBefore;
+      await tester.runAsync(() async {
+        ola = await boot('OlaHeld');
+        rick = await boot('RickHeld');
+        // Another app on the relay, with a link of its own.
+        other = await boot('OtherHeld');
+        await connected([ola, rick, other]);
+        link = await made(ola, pow: 16);
+        await made(other, pow: 16);
+        expect(rick.handles.available, isFalse, reason: 'no handle log');
 
-      // What the fields take: the link as printed, its bare code, either as a
-      // QR carries it or an image's decoder reads it, a copy with whitespace,
-      // and a link on any page; a handle that begins as a link does is a
-      // handle where handles are taken; a damaged link and a newer one are
-      // said as such; and a contact code is no link's business.
-      code = link.link.code;
-      for (final text in [
+        // What the fields take: the link as printed, its bare code, either as a
+        // QR carries it or an image's decoder reads it, a copy with whitespace,
+        // and a link on any page; a handle that begins as a link does is a
+        // handle where handles are taken; a damaged link and a newer one are
+        // said as such; and a contact code is no link's business.
+        code = link.link.code;
+        for (final text in [
+          link.url,
+          code,
+          '  ${link.url}\n',
+          'https://example.org/page?x=1#$code',
+        ]) {
+          expect(
+            introLinkInField(text, enabled: true).link,
+            link.link,
+            reason: text,
+          );
+        }
+        expect(introLinkInField('zi1.42', enabled: true, handleField: true), (
+          link: null,
+          problem: null,
+        ));
+        expect(
+          introLinkInField('zi1.42', enabled: true).problem,
+          IntroLinkProblem.wrongLength,
+        );
+        flipped = '${code.substring(0, 95)}${code[95] == 'A' ? 'B' : 'A'}';
+        expect(
+          introLinkInField(flipped, enabled: true).problem,
+          IntroLinkProblem.badCheck,
+        );
+        expect(
+          introLinkInField('zi2.${code.substring(4)}', enabled: true).problem,
+          IntroLinkProblem.newerVersion,
+        );
+        expect(introLinkInField(await rick.myContactCode(), enabled: true), (
+          link: null,
+          problem: null,
+        ));
+        await waitUntil(() => tap.named, what: 'every connection named');
+        connsBefore = tap.conns.length;
+      });
+
+      // Pasted: held on its screen, and nothing sent or opened.
+      final (camera, picker) = await cameraAndPicker(tester);
+      await tester.pumpWidget(addContact(rick, picker: picker));
+      await settle(
+        tester,
+        () => find.text(en.addPaste).evaluate().isNotEmpty,
+        'Add contact',
+      );
+      await toTab(tester, en.addPaste);
+      await tester.enterText(
+        find.widgetWithText(TextField, en.addTheirCode),
         link.url,
-        code,
-        '  ${link.url}\n',
-        'https://example.org/page?x=1#$code',
-      ]) {
-        expect(introLinkInField(text, enabled: true).link, link.link,
-            reason: text);
-      }
-      expect(introLinkInField('zi1.42', enabled: true, handleField: true),
-          (link: null, problem: null));
-      expect(introLinkInField('zi1.42', enabled: true).problem,
-          IntroLinkProblem.wrongLength);
-      flipped = '${code.substring(0, 95)}${code[95] == 'A' ? 'B' : 'A'}';
-      expect(introLinkInField(flipped, enabled: true).problem,
-          IntroLinkProblem.badCheck);
-      expect(introLinkInField('zi2.${code.substring(4)}', enabled: true).problem,
-          IntroLinkProblem.newerVersion);
-      expect(introLinkInField(await rick.myContactCode(), enabled: true),
-          (link: null, problem: null));
-      await waitUntil(() => tap.named, what: 'every connection named');
-      connsBefore = tap.conns.length;
-    });
-
-    // Pasted: held on its screen, and nothing sent or opened.
-    final (camera, picker) = await cameraAndPicker(tester);
-    await tester.pumpWidget(addContact(rick, picker: picker));
-    await settle(tester, () => find.text(en.addPaste).evaluate().isNotEmpty,
-        'Add contact');
-    await toTab(tester, en.addPaste);
-    await tester.enterText(
-        find.widgetWithText(TextField, en.addTheirCode), link.url);
-    await tester.tap(find.text(en.addVerifyAndAdd));
-    final send = find.text(en.hdlSendRequest).hitTestable();
-    await settle(tester, () => send.evaluate().isNotEmpty,
-        'the link held on its screen');
-    expect(find.text(en.plinkOpenBody), findsOneWidget);
-    expect(find.text(en.plinkOpenNote), findsOneWidget);
-    // Another app on the relay reads its own link's mailbox here, inside
-    // this count, as any app this file has started and left running can on
-    // its own clock: criterion 8's, started again on a disk that holds a
-    // live link, draws its first drain at production's 3 to 30 seconds, and
-    // until 2026-10-31, when every connection through the tap was counted,
-    // one that landed here failed this (Expected: <88> Actual: <89>). What
-    // is counted is what Rick's app could have opened: a connection that
-    // never authenticated, or one as him.
-    await tester.runAsync(() async {
-      await other.handles.drainLink();
-      await waitUntil(() => tap.named, what: 'every connection named');
-    });
-    expect(
+      );
+      await tester.tap(find.text(en.addVerifyAndAdd));
+      final send = find.text(en.hdlSendRequest).hitTestable();
+      await settle(
+        tester,
+        () => send.evaluate().isNotEmpty,
+        'the link held on its screen',
+      );
+      expect(find.text(en.plinkOpenBody), findsOneWidget);
+      expect(find.text(en.plinkOpenNote), findsOneWidget);
+      // Another app on the relay reads its own link's mailbox here, inside
+      // this count, as any app this file has started and left running can on
+      // its own clock: criterion 8's, started again on a disk that holds a
+      // live link, draws its first drain at production's 3 to 30 seconds, and
+      // until 2026-10-31, when every connection through the tap was counted,
+      // one that landed here failed this (Expected: <88> Actual: <89>). What
+      // is counted is what Rick's app could have opened: a connection that
+      // never authenticated, or one as him.
+      await tester.runAsync(() async {
+        await other.handles.drainLink();
+        await waitUntil(() => tap.named, what: 'every connection named');
+      });
+      expect(
         [
           for (final c in tap.conns.skip(connsBefore))
-            if (c.anonymous || c.authRid == rick.myRid) c.n
+            if (c.anonymous || c.authRid == rick.myRid) c.n,
         ],
         isEmpty,
-        reason: 'no connection opened');
-    expect(tap.sendsTo(link.introRid), 0, reason: 'nothing sent');
-    expect(rick.handles.outgoing, isEmpty);
-    expect(rick.handles.stampsMade, 0);
+        reason: 'no connection opened',
+      );
+      expect(tap.sendsTo(link.introRid), 0, reason: 'nothing sent');
+      expect(rick.handles.outgoing, isEmpty);
+      expect(rick.handles.stampsMade, 0);
 
-    // Sent, once its person says so: one request, on a connection opened for
-    // it alone.
-    await tester.tap(send);
-    await settle(
+      // Sent, once its person says so: one request, on a connection opened for
+      // it alone.
+      await tester.tap(send);
+      await settle(
         tester,
         () =>
             find.byType(OpenLinkScreen).evaluate().isEmpty &&
             find.text(en.plinkRequestSent).evaluate().isNotEmpty,
         'the request sent and the screen closed',
-        timeout: const Duration(seconds: 90));
-    // (Two sends, and two connections, only if the relay's day turned as it
-    // went: one stamp more for its day. The envelope is the same.)
-    final carriers = [
-      for (final c in tap.conns.skip(connsBefore))
-        if (c.sendsTo(link.introRid).isNotEmpty) c
-    ];
-    expect(carriers.length, inInclusiveRange(1, 2));
-    for (final c in carriers) {
-      expect(c.anonymous, isTrue);
-      expect(c.upTypes.where((t) => t == 'send'), hasLength(1),
-          reason: 'a connection opened for that send alone');
-    }
-    // One request in all: nothing went before Send request, whose one press
-    // sent this one.
-    expect({for (final f in sendsAfter(link.introRid, 0)) f['payload']},
-        hasLength(1));
-    expect(rick.handles.outgoing.single.link, link.link);
-    expect(rick.handles.outgoing.single.creqIds, hasLength(1));
-    // The snackbar's time, so that nothing of it is left at the end.
-    await tester.pump(const Duration(seconds: 5));
-    await settle(tester,
-        () => find.text(en.plinkRequestSent).evaluate().isEmpty, 'the snackbar gone');
-    await tester.runAsync(() async {
-      await receives(ola, rick.myRid);
-      expect(ola.requestsByRid[rick.myRid]!.viaLink, isTrue);
-    });
+        timeout: const Duration(seconds: 90),
+      );
+      // (Two sends, and two connections, only if the relay's day turned as it
+      // went: one stamp more for its day. The envelope is the same.)
+      final carriers = [
+        for (final c in tap.conns.skip(connsBefore))
+          if (c.sendsTo(link.introRid).isNotEmpty) c,
+      ];
+      expect(carriers.length, inInclusiveRange(1, 2));
+      for (final c in carriers) {
+        expect(c.anonymous, isTrue);
+        expect(
+          c.upTypes.where((t) => t == 'send'),
+          hasLength(1),
+          reason: 'a connection opened for that send alone',
+        );
+      }
+      // One request in all: nothing went before Send request, whose one press
+      // sent this one.
+      expect({
+        for (final f in sendsAfter(link.introRid, 0)) f['payload'],
+      }, hasLength(1));
+      expect(rick.handles.outgoing.single.link, link.link);
+      expect(rick.handles.outgoing.single.creqIds, hasLength(1));
+      // The snackbar's time, so that nothing of it is left at the end.
+      await tester.pump(const Duration(seconds: 5));
+      await settle(
+        tester,
+        () => find.text(en.plinkRequestSent).evaluate().isEmpty,
+        'the snackbar gone',
+      );
+      await tester.runAsync(() async {
+        await receives(ola, rick.myRid);
+        expect(ola.requestsByRid[rick.myRid]!.viaLink, isTrue);
+      });
 
-    // Typed into the handle search: held too, and the request already sent
-    // is said.
-    await toTab(tester, en.addHandle);
-    expect(find.text(en.plinkFindAlso), findsOneWidget);
-    expect(find.text(en.hdlUnavailable), findsOneWidget,
-        reason: 'no handle log: a handle cannot be found here, a link can');
-    final field = find.widgetWithText(TextField, en.hdlFindLabel);
-    await tester.enterText(field, code);
-    await tester.tap(find.text(en.hdlFind));
-    await settle(tester, () => send.evaluate().isNotEmpty,
-        'held from the handle search');
-    expect(find.text(en.plinkOpenSent(0)), findsOneWidget);
-    final sends = tap.sendsTo(link.introRid);
-    await tester.pageBack();
-    await settle(tester, () => find.byType(OpenLinkScreen).evaluate().isEmpty,
-        'closed without sending');
-    expect(tap.sendsTo(link.introRid), sends,
-        reason: 'nothing sent without Send request');
-    // A handle, with no handle log: said, and nothing opened. A damaged
-    // link: said as damaged.
-    await tester.enterText(field, 'zi1.42');
-    await tester.tap(find.text(en.hdlFind));
-    await settle(tester,
+      // Typed into the handle search: held too, and the request already sent
+      // is said.
+      await toTab(tester, en.addHandle);
+      expect(find.text(en.plinkFindAlso), findsOneWidget);
+      expect(
+        find.text(en.hdlUnavailable),
+        findsOneWidget,
+        reason: 'no handle log: a handle cannot be found here, a link can',
+      );
+      final field = find.widgetWithText(TextField, en.hdlFindLabel);
+      await tester.enterText(field, code);
+      await tester.tap(find.text(en.hdlFind));
+      await settle(
+        tester,
+        () => send.evaluate().isNotEmpty,
+        'held from the handle search',
+      );
+      expect(find.text(en.plinkOpenSent(0)), findsOneWidget);
+      final sends = tap.sendsTo(link.introRid);
+      await tester.pageBack();
+      await settle(
+        tester,
+        () => find.byType(OpenLinkScreen).evaluate().isEmpty,
+        'closed without sending',
+      );
+      expect(
+        tap.sendsTo(link.introRid),
+        sends,
+        reason: 'nothing sent without Send request',
+      );
+      // A handle, with no handle log: said, and nothing opened. A damaged
+      // link: said as damaged.
+      await tester.enterText(field, 'zi1.42');
+      await tester.tap(find.text(en.hdlFind));
+      await settle(
+        tester,
         () => find.text(en.hdlUnavailable).evaluate().length == 2,
-        'handles unavailable, said for the handle typed');
-    expect(find.byType(OpenLinkScreen), findsNothing);
-    await tester.enterText(field, flipped);
-    await tester.tap(find.text(en.hdlFind));
-    await settle(tester,
+        'handles unavailable, said for the handle typed',
+      );
+      expect(find.byType(OpenLinkScreen), findsNothing);
+      await tester.enterText(field, flipped);
+      await tester.tap(find.text(en.hdlFind));
+      await settle(
+        tester,
         () => find.text(en.plinkErrDamaged).evaluate().isNotEmpty,
-        'a damaged link said as damaged');
-    expect(find.byType(OpenLinkScreen), findsNothing);
+        'a damaged link said as damaged',
+      );
+      expect(find.byType(OpenLinkScreen), findsNothing);
 
-    // Scanned: the Scan tab's camera sees the link's QR — held on its screen
-    // too, and nothing sent.
-    await toTab(tester, en.addScan);
-    await settle(tester, () => camera.on, 'the camera on');
-    camera.show([link.url]);
-    await settle(tester, () => send.evaluate().isNotEmpty,
-        'a scanned link held on its screen');
-    expect(find.text(en.plinkOpenBody), findsOneWidget);
-    expect(find.text(en.plinkOpenNote), findsOneWidget);
-    await tester.pageBack();
-    await settle(tester, () => find.byType(OpenLinkScreen).evaluate().isEmpty,
-        'the scanned link closed without sending');
-    // Read from a QR image — Open a QR image on the Paste tab, the picker's
-    // copy read and then deleted — held too.
-    await toTab(tester, en.addPaste);
-    picker.qr = link.url;
-    await tester.tap(find.text(en.addOpenImage));
-    await settle(tester, () => send.evaluate().isNotEmpty,
-        'a link read from an image held on its screen');
-    expect(find.text(en.plinkOpenBody), findsOneWidget);
-    expect(picker.copies, hasLength(1));
-    expect(picker.copies.single.existsSync(), isFalse,
-        reason: 'the picker\'s copy deleted once read');
-    await tester.pageBack();
-    await settle(tester, () => find.byType(OpenLinkScreen).evaluate().isEmpty,
-        'the image\'s link closed without sending');
-    expect(tap.sendsTo(link.introRid), sends,
-        reason: 'nothing sent from a scan or an image without Send request');
-    await tester.pumpWidget(const SizedBox());
+      // Scanned: the Scan tab's camera sees the link's QR — held on its screen
+      // too, and nothing sent.
+      await toTab(tester, en.addScan);
+      await settle(tester, () => camera.on, 'the camera on');
+      camera.show([link.url]);
+      await settle(
+        tester,
+        () => send.evaluate().isNotEmpty,
+        'a scanned link held on its screen',
+      );
+      expect(find.text(en.plinkOpenBody), findsOneWidget);
+      expect(find.text(en.plinkOpenNote), findsOneWidget);
+      await tester.pageBack();
+      await settle(
+        tester,
+        () => find.byType(OpenLinkScreen).evaluate().isEmpty,
+        'the scanned link closed without sending',
+      );
+      // Read from a QR image — Open a QR image on the Paste tab, the picker's
+      // copy read and then deleted — held too.
+      await toTab(tester, en.addPaste);
+      picker.qr = link.url;
+      await tester.tap(find.text(en.addOpenImage));
+      await settle(
+        tester,
+        () => send.evaluate().isNotEmpty,
+        'a link read from an image held on its screen',
+      );
+      expect(find.text(en.plinkOpenBody), findsOneWidget);
+      expect(picker.copies, hasLength(1));
+      expect(
+        picker.copies.single.existsSync(),
+        isFalse,
+        reason: 'the picker\'s copy deleted once read',
+      );
+      await tester.pageBack();
+      await settle(
+        tester,
+        () => find.byType(OpenLinkScreen).evaluate().isEmpty,
+        'the image\'s link closed without sending',
+      );
+      expect(
+        tap.sendsTo(link.introRid),
+        sends,
+        reason: 'nothing sent from a scan or an image without Send request',
+      );
+      await tester.pumpWidget(const SizedBox());
 
-    // Tapped: held, and put in front of its person.
-    final deep = DeepLinks(ConnectInvites(rick),
-        introLinks: () => rick.handles.linksEnabled);
-    await tester.pumpWidget(MultiProvider(
-      providers: [
-        ChangeNotifierProvider<ChatService>.value(value: rick),
-        Provider<DeepLinks>.value(value: deep),
-      ],
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: ZTheme.light(),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: const InviteLinkWatcher(child: Scaffold(body: SizedBox())),
-      ),
-    ));
-    await tester.pump();
-    final opened = await tester.runAsync(() => deep.handle(link.url));
-    expect(opened, isNull, reason: 'a public link is not an invite');
-    await settle(tester, () => send.evaluate().isNotEmpty,
-        'a tapped link held on its screen');
-    expect(find.text(en.plinkOpenBody), findsOneWidget);
-    expect(tap.sendsTo(link.introRid), sends);
-    await tester.pumpWidget(const SizedBox());
+      // Tapped: held, and put in front of its person.
+      final deep = DeepLinks(
+        ConnectInvites(rick),
+        introLinks: () => rick.handles.linksEnabled,
+      );
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ChatService>.value(value: rick),
+            Provider<DeepLinks>.value(value: deep),
+          ],
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ZTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const InviteLinkWatcher(child: Scaffold(body: SizedBox())),
+          ),
+        ),
+      );
+      await tester.pump();
+      final opened = await tester.runAsync(() => deep.handle(link.url));
+      expect(opened, isNull, reason: 'a public link is not an invite');
+      await settle(
+        tester,
+        () => send.evaluate().isNotEmpty,
+        'a tapped link held on its screen',
+      );
+      expect(find.text(en.plinkOpenBody), findsOneWidget);
+      expect(tap.sendsTo(link.introRid), sends);
+      await tester.pumpWidget(const SizedBox());
 
-    // In Spanish, the held screen says the same.
-    await tester.pumpWidget(wrap(rick, OpenLinkScreen(link: link.link),
-        locale: const Locale('es')));
-    await settle(tester,
+      // In Spanish, the held screen says the same.
+      await tester.pumpWidget(
+        wrap(rick, OpenLinkScreen(link: link.link), locale: const Locale('es')),
+      );
+      await settle(
+        tester,
         () => find.text(es.hdlSendRequest).hitTestable().evaluate().isNotEmpty,
-        'the held screen in Spanish');
-    expect(find.text(es.plinkOpenBody), findsOneWidget);
-    expect(find.text(es.plinkOpenNote), findsOneWidget);
-    expect(es.plinkOpenBody, isNot(en.plinkOpenBody));
-    await tester.pumpWidget(const SizedBox());
-  });
+        'the held screen in Spanish',
+      );
+      expect(find.text(es.plinkOpenBody), findsOneWidget);
+      expect(find.text(es.plinkOpenNote), findsOneWidget);
+      expect(es.plinkOpenBody, isNot(en.plinkOpenBody));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   test(
       '13. the outgoing list: 20 entries for handles and links together, '
@@ -2097,15 +2593,18 @@ void main() {
     final earlier = [
       for (var i = 0; i < 10; i++)
         OutgoingHandleRequest(
-            handle: 'hand$i.39',
-            ownerPub: randomBytes(32),
-            introPub: randomBytes(32),
-            xintroPub: randomBytes(32),
-            creqIds: [randomBytes(32)],
-            sentMs: t0 + i)
+          handle: 'hand$i.39',
+          ownerPub: randomBytes(32),
+          introPub: randomBytes(32),
+          xintroPub: randomBytes(32),
+          creqIds: [randomBytes(32)],
+          sentMs: t0 + i,
+        ),
     ];
     await vault.kvPut(
-        'handle_out', jsonEncode([for (final o in earlier) o.toJson()]));
+      'handle_out',
+      jsonEncode([for (final o in earlier) o.toJson()]),
+    );
     final sam = await boot('Sam', id: me, vault: vault);
     await connected([sam]);
     expect(sam.handles.outgoing, hasLength(10));
@@ -2113,17 +2612,25 @@ void main() {
     // Eleven links, whose mailboxes nobody flagged: the relay takes them.
     final links = [
       for (var i = 0; i < 11; i++)
-        await IntroLink.fromSeed(randomBytes(32), pow: 16)
+        await IntroLink.fromSeed(randomBytes(32), pow: 16),
     ];
     for (final l in links) {
       await sam.handles.requestLink(l);
     }
     final out = sam.handles.outgoing;
     expect(out, hasLength(handleOutgoingCap));
-    expect([for (final o in out) if (o.viaLink) o.link], links.reversed.toList());
-    expect([for (final o in out) if (!o.viaLink) o.handle],
-        [for (final o in earlier.skip(1)) o.handle].reversed.toList(),
-        reason: 'the oldest went, though it was a handle\'s');
+    expect([
+      for (final o in out)
+        if (o.viaLink) o.link,
+    ], links.reversed.toList());
+    expect(
+      [
+        for (final o in out)
+          if (!o.viaLink) o.handle,
+      ],
+      [for (final o in earlier.skip(1)) o.handle].reversed.toList(),
+      reason: 'the oldest went, though it was a handle\'s',
+    );
 
     // Three more through the first link: its three latest ids, and it is
     // the newest entry.
@@ -2134,18 +2641,21 @@ void main() {
     }
     final e = sam.handles.outgoingFor(first)!;
     expect(e.creqIds, hasLength(handleOutgoingIdsPerHandle));
-    expect(e.creqIds.any((i) => constantTimeEquals(i, firstId)), isFalse,
-        reason: 'the three latest');
+    expect(
+      e.creqIds.any((i) => constantTimeEquals(i, firstId)),
+      isFalse,
+      reason: 'the three latest',
+    );
     expect(sam.handles.outgoing.first.link, first);
     expect(sam.handles.outgoing, hasLength(handleOutgoingCap));
 
     // Stored as its code, with no handle and no owner key — what a build
     // from before links, which requires both, skips — and read back.
-    final stored =
-        (jsonDecode((await sam.vault.kvGet('handle_out'))!) as List).cast<Map>();
+    final stored = (jsonDecode((await sam.vault.kvGet('handle_out'))!) as List)
+        .cast<Map>();
     final rows = [
       for (final r in stored)
-        if (r.containsKey('link')) r
+        if (r.containsKey('link')) r,
     ];
     expect(rows, hasLength(11));
     for (final r in rows) {
@@ -2169,51 +2679,65 @@ void main() {
     final link = await made(olga, pow: 16);
     final drains = olga.handles.linkDrains;
     await olga.handles.askMoreWork(20);
-    await waitUntil(() => olga.handles.linkDrains > drains,
-        what: 'flagged at 20');
+    await waitUntil(
+      () => olga.handles.linkDrains > drains,
+      what: 'flagged at 20',
+    );
 
     // Rex's clock is two days behind, so his first stamp is for a day the
     // relay does not take: refused, with the work it asks and its day.
-    rex.handles.now = () => DateTime.now().millisecondsSinceEpoch - 2 * 86400000;
+    rex.handles.now =
+        () => DateTime.now().millisecondsSinceEpoch - 2 * 86400000;
     final before = tap.sendsTo(link.introRid);
     await rex.handles.requestLink(link.link);
     expect(rex.handles.stampsMade, 2);
     final sends = sendsAfter(link.introRid, before);
     expect(sends, hasLength(2));
-    expect(sends[1]['payload'], sends[0]['payload'],
-        reason: 'the same envelope, stamped again');
     expect(
-        await verifyIntroPowStamp(
-            introRid: link.introRid,
-            day: today(),
-            envelope: utf8.encode(sends[1]['payload'] as String),
-            nonce: unb64url(sends[1]['pow'] as String),
-            bits: 20),
-        isTrue,
-        reason: 'for the relay\'s day, at the work its refusal asked');
+      sends[1]['payload'],
+      sends[0]['payload'],
+      reason: 'the same envelope, stamped again',
+    );
+    expect(
+      await verifyIntroPowStamp(
+        introRid: link.introRid,
+        day: today(),
+        envelope: utf8.encode(sends[1]['payload'] as String),
+        nonce: unb64url(sends[1]['pow'] as String),
+        bits: 20,
+      ),
+      isTrue,
+      reason: 'for the relay\'s day, at the work its refusal asked',
+    );
     await receives(olga, rex.myRid);
 
     // Stamps that never pass: two sends, then it stops.
     nina.handles.debugStampFilter = (_) => b64url(Uint8List(16));
     final b2 = tap.sendsTo(link.introRid);
     await expectLater(
-        nina.handles
-            .requestLink(link.link)
-            .timeout(const Duration(seconds: 60)),
-        failsWith(HandleFailure.powRefused));
+      nina.handles.requestLink(link.link).timeout(const Duration(seconds: 60)),
+      failsWith(HandleFailure.powRefused),
+    );
     expect(nina.handles.stampsMade, 2);
-    expect(tap.sendsTo(link.introRid), b2 + 2,
-        reason: 'the first send and one re-stamp, and no more');
+    expect(
+      tap.sendsTo(link.introRid),
+      b2 + 2,
+      reason: 'the first send and one re-stamp, and no more',
+    );
     expect(nina.handles.outgoing, isEmpty, reason: 'nothing to wait for');
 
     // A refusal asking more than a link may carry, from a relay that lies:
     // the one re-stamp stays at the printed work.
-    tap.rewriteDown = (c, f) =>
-        f['t'] == 'error' && f['code'] == 'pow_required' ? {...f, 'bits': 40} : f;
-    lia.handles.now = () => DateTime.now().millisecondsSinceEpoch - 2 * 86400000;
+    tap.rewriteDown = (c, f) => f['t'] == 'error' && f['code'] == 'pow_required'
+        ? {...f, 'bits': 40}
+        : f;
+    lia.handles.now =
+        () => DateTime.now().millisecondsSinceEpoch - 2 * 86400000;
     final b3 = tap.sendsTo(link.introRid);
     try {
-      await lia.handles.requestLink(link.link).timeout(const Duration(seconds: 60));
+      await lia.handles
+          .requestLink(link.link)
+          .timeout(const Duration(seconds: 60));
     } on HandleException catch (e) {
       // The relay asks 20 of a stamp of 16: refused, most of the time.
       expect(e.failure, HandleFailure.powRefused);
@@ -2223,14 +2747,16 @@ void main() {
     final liaSends = sendsAfter(link.introRid, b3);
     expect(liaSends, hasLength(2));
     expect(
-        await verifyIntroPowStamp(
-            introRid: link.introRid,
-            day: today(),
-            envelope: utf8.encode(liaSends[1]['payload'] as String),
-            nonce: unb64url(liaSends[1]['pow'] as String),
-            bits: 16),
-        isTrue,
-        reason: 'the printed work, for the relay\'s day');
+      await verifyIntroPowStamp(
+        introRid: link.introRid,
+        day: today(),
+        envelope: utf8.encode(liaSends[1]['payload'] as String),
+        nonce: unb64url(liaSends[1]['pow'] as String),
+        bits: 16,
+      ),
+      isTrue,
+      reason: 'the printed work, for the relay\'s day',
+    );
   });
 
   test(
@@ -2253,35 +2779,43 @@ void main() {
     expect(olga.requestsByRid[rick.myRid]!.viaLink, isTrue);
     await olga.acceptRequest(rick.myRid);
     await waitUntil(
-        () =>
-            rick.contacts.containsKey(olga.myRid) &&
-            rick.handles.outgoing.isEmpty,
-        what: 'Rick holding Olga, through her link');
-    expect(rick.requestsByRid.containsKey(olga.myRid), isFalse,
-        reason: 'an acknowledged acceptance is not a request');
+      () =>
+          rick.contacts.containsKey(olga.myRid) &&
+          rick.handles.outgoing.isEmpty,
+      what: 'Rick holding Olga, through her link',
+    );
+    expect(
+      rick.requestsByRid.containsKey(olga.myRid),
+      isFalse,
+      reason: 'an acknowledged acceptance is not a request',
+    );
     expect(rick.contacts[olga.myRid]!.verified, isFalse);
     expect(olga.contacts[rick.myRid]!.verified, isFalse);
     expect(rick.verificationWith(olga.myRid), VerificationState.unverified);
     expect(olga.verificationWith(rick.myRid), VerificationState.unverified);
     final said = systemBody(SystemKind.introLinkAccepted);
-    expect(
-        [
-          for (final m in rick.messagesByChat[olga.myRid]!)
-            if (m.kind == 'system') m.body
-        ],
-        contains(said));
+    expect([
+      for (final m in rick.messagesByChat[olga.myRid]!)
+        if (m.kind == 'system') m.body,
+    ], contains(said));
     expect(systemText(en, said), en.sysIntroLinkAccepted);
     expect(systemText(es, said), es.sysIntroLinkAccepted);
     expect(es.sysIntroLinkAccepted, isNot(en.sysIntroLinkAccepted));
-    expect(await rick.handleViaOf(olga.myRid), isNull,
-        reason: 'a link names no handle');
+    expect(
+      await rick.handleViaOf(olga.myRid),
+      isNull,
+      reason: 'a link names no handle',
+    );
     await rick.sendText(olga.myRid, 'found you by your link');
     await waitUntil(
-        () => texts(olga, rick.myRid).contains('found you by your link'),
-        what: 'Olga reading Rick');
+      () => texts(olga, rick.myRid).contains('found you by your link'),
+      what: 'Olga reading Rick',
+    );
     await olga.sendText(rick.myRid, 'so you did');
-    await waitUntil(() => texts(rick, olga.myRid).contains('so you did'),
-        what: 'Rick reading Olga');
+    await waitUntil(
+      () => texts(rick, olga.myRid).contains('so you did'),
+      what: 'Rick reading Olga',
+    );
 
     // Tess asks too, and Olga's app answers as one from before the
     // acknowledgement: an ordinary request.
@@ -2291,8 +2825,10 @@ void main() {
     olga.handles.debugOmitAcknowledgement = true;
     await olga.acceptRequest(tess.myRid);
     olga.handles.debugOmitAcknowledgement = false;
-    await waitUntil(() => tess.requestsByRid.containsKey(olga.myRid),
-        what: 'the bare acceptance filed as an ordinary request');
+    await waitUntil(
+      () => tess.requestsByRid.containsKey(olga.myRid),
+      what: 'the bare acceptance filed as an ordinary request',
+    );
     expect(tess.contacts.containsKey(olga.myRid), isFalse);
     expect(tess.handles.outgoing.single.viaLink, isTrue);
 
@@ -2300,134 +2836,195 @@ void main() {
     // An ia under another link's intro.
     final mallory = await ZIdentity.generate();
     final forged = await signIntroAck(
-        introSeed: randomBytes(32),
-        requesterRid: tess.myRid,
-        ownerAccountEdPub: mallory.edPub,
-        creqId: waiting.creqIds.last);
+      introSeed: randomBytes(32),
+      requesterRid: tess.myRid,
+      ownerAccountEdPub: mallory.edPub,
+      creqId: waiting.creqIds.last,
+    );
     await raw.send(
+      to: tess.myRid,
+      id: newMessageId(),
+      payload: await sealedRequest(
+        mallory,
         to: tess.myRid,
-        id: newMessageId(),
-        payload: await sealedRequest(mallory,
-            to: tess.myRid, xPub: tess.identity.xPub, ia: forged));
+        xPub: tess.identity.xPub,
+        ia: forged,
+      ),
+    );
     final malloryRid = await mallory.routingId();
-    await waitUntil(() => tess.requestsByRid.containsKey(malloryRid),
-        what: 'the forged acceptance filed as an ordinary request');
+    await waitUntil(
+      () => tess.requestsByRid.containsKey(malloryRid),
+      what: 'the forged acceptance filed as an ordinary request',
+    );
     expect(tess.contacts.containsKey(malloryRid), isFalse);
     // The genuine ia — the link's seed, for Olga's account — carried by
     // another account.
     final genuine = await signIntroAck(
-        introSeed: olga.handles.link!.seed,
-        requesterRid: tess.myRid,
-        ownerAccountEdPub: olga.identity.edPub,
-        creqId: waiting.creqIds.last);
+      introSeed: olga.handles.link!.seed,
+      requesterRid: tess.myRid,
+      ownerAccountEdPub: olga.identity.edPub,
+      creqId: waiting.creqIds.last,
+    );
     final eve = await ZIdentity.generate();
     await raw.send(
+      to: tess.myRid,
+      id: newMessageId(),
+      payload: await sealedRequest(
+        eve,
         to: tess.myRid,
-        id: newMessageId(),
-        payload: await sealedRequest(eve,
-            to: tess.myRid, xPub: tess.identity.xPub, ia: genuine));
+        xPub: tess.identity.xPub,
+        ia: genuine,
+      ),
+    );
     final eveRid = await eve.routingId();
-    await waitUntil(() => tess.requestsByRid.containsKey(eveRid),
-        what: 'the replayed acknowledgement filed as an ordinary request');
+    await waitUntil(
+      () => tess.requestsByRid.containsKey(eveRid),
+      what: 'the replayed acknowledgement filed as an ordinary request',
+    );
     expect(tess.contacts.containsKey(eveRid), isFalse);
-    expect(tess.handles.outgoing.single.viaLink, isTrue,
-        reason: 'none of those answered it');
+    expect(
+      tess.handles.outgoing.single.viaLink,
+      isTrue,
+      reason: 'none of those answered it',
+    );
     // The same acknowledgement from the account it names: linked.
     await raw.send(
+      to: tess.myRid,
+      id: newMessageId(),
+      payload: await sealedRequest(
+        olga.identity,
         to: tess.myRid,
-        id: newMessageId(),
-        payload: await sealedRequest(olga.identity,
-            to: tess.myRid, xPub: tess.identity.xPub, ia: genuine));
+        xPub: tess.identity.xPub,
+        ia: genuine,
+      ),
+    );
     await waitUntil(
-        () =>
-            tess.contacts.containsKey(olga.myRid) &&
-            tess.handles.outgoing.isEmpty,
-        what: 'Tess holding Olga, through her link');
+      () =>
+          tess.contacts.containsKey(olga.myRid) &&
+          tess.handles.outgoing.isEmpty,
+      what: 'Tess holding Olga, through her link',
+    );
   });
 
   testWidgets(
-      '16. after 30 days unanswered, the list and the link\'s screen say it '
-      'may have been replaced or withdrawn', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 2400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.runAsync(() async {
-      final svc = await boot('Una', relayUrl: 'ws://127.0.0.1:1');
-      final link = await IntroLink.fromSeed(randomBytes(32), pow: 16);
-      final sent = DateTime.now().millisecondsSinceEpoch;
-      await svc.vault.kvPut(
+    '16. after 30 days unanswered, the list and the link\'s screen say it '
+    'may have been replaced or withdrawn',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.runAsync(() async {
+        final svc = await boot('Una', relayUrl: 'ws://127.0.0.1:1');
+        final link = await IntroLink.fromSeed(randomBytes(32), pow: 16);
+        final sent = DateTime.now().millisecondsSinceEpoch;
+        await svc.vault.kvPut(
           'handle_out',
           jsonEncode([
             OutgoingHandleRequest.viaLink(
-                    link: link, creqIds: [randomBytes(32)], sentMs: sent)
-                .toJson()
-          ]));
-      await svc.handles.load();
-      expect(svc.handles.outgoingFor(link), isNotNull);
-      for (final (days, said) in [(29, false), (30, true), (45, true)]) {
-        svc.handles.now = () => sent + days * 86400000 + 1000;
-        expect(svc.handles.linkUnanswered(svc.handles.outgoingFor(link)!), said,
-            reason: '$days days');
-        for (final (locale, l) in [
-          (const Locale('en'), en as AppLocalizations),
-          (const Locale('es'), es as AppLocalizations),
-        ]) {
-          await tester.pumpWidget(wrap(
-              svc, Scaffold(body: FindHandleView(key: UniqueKey())),
-              locale: locale));
-          await until(
+              link: link,
+              creqIds: [randomBytes(32)],
+              sentMs: sent,
+            ).toJson(),
+          ]),
+        );
+        await svc.handles.load();
+        expect(svc.handles.outgoingFor(link), isNotNull);
+        for (final (days, said) in [(29, false), (30, true), (45, true)]) {
+          svc.handles.now = () => sent + days * 86400000 + 1000;
+          expect(
+            svc.handles.linkUnanswered(svc.handles.outgoingFor(link)!),
+            said,
+            reason: '$days days',
+          );
+          for (final (locale, l) in [
+            (const Locale('en'), en as AppLocalizations),
+            (const Locale('es'), es as AppLocalizations),
+          ]) {
+            await tester.pumpWidget(
+              wrap(
+                svc,
+                Scaffold(body: FindHandleView(key: UniqueKey())),
+                locale: locale,
+              ),
+            );
+            await until(
               tester,
               () => find
                   .text(l.plinkWaitingEntry(introLinkShort(link)))
                   .evaluate()
                   .isNotEmpty,
-              'the waiting list');
-          expect(find.text(l.plinkUnanswered), said ? findsOneWidget : findsNothing,
-              reason: '$days days, the list, ${locale.languageCode}');
-          await tester.pumpWidget(wrap(
-              svc, OpenLinkScreen(key: UniqueKey(), link: link),
-              locale: locale));
-          await until(tester,
+              'the waiting list',
+            );
+            expect(
+              find.text(l.plinkUnanswered),
+              said ? findsOneWidget : findsNothing,
+              reason: '$days days, the list, ${locale.languageCode}',
+            );
+            await tester.pumpWidget(
+              wrap(
+                svc,
+                OpenLinkScreen(key: UniqueKey(), link: link),
+                locale: locale,
+              ),
+            );
+            await until(
+              tester,
               () => find.text(l.plinkOpenSent(days)).evaluate().isNotEmpty,
-              'the link\'s screen');
-          expect(find.text(l.plinkUnanswered), said ? findsOneWidget : findsNothing,
-              reason: '$days days, the link\'s screen, ${locale.languageCode}');
+              'the link\'s screen',
+            );
+            expect(
+              find.text(l.plinkUnanswered),
+              said ? findsOneWidget : findsNothing,
+              reason: '$days days, the link\'s screen, ${locale.languageCode}',
+            );
+          }
         }
-      }
-      expect(es.plinkUnanswered, isNot(en.plinkUnanswered));
-      await tester.pumpWidget(const SizedBox());
-    });
-  });
+        expect(es.plinkUnanswered, isNot(en.plinkUnanswered));
+        await tester.pumpWidget(const SizedBox());
+      });
+    },
+  );
 
   testWidgets(
-      '17. a client recognises its own link: it says so, offers no Send '
-      'request, and sends nothing', (tester) async {
-    await tester.runAsync(() async {
-      final olga = await boot('OlgaOwn');
-      await connected([olga]);
-      final link = await made(olga, pow: 16);
-      expect(olga.handles.isOwnMailbox(link.introRid), isTrue);
-      final before = tap.sendsTo(link.introRid);
-      await expectLater(olga.handles.requestLink(link.link),
-          failsWith(HandleFailure.ownLink));
-      expect(olga.handles.stampsMade, 0);
-      expect(olga.handles.outgoing, isEmpty);
-      expect(tap.sendsTo(link.introRid), before);
-      expect(handleFailureText(en, HandleFailure.ownLink), en.plinkOwn);
-      for (final (locale, l) in [
-        (const Locale('en'), en as AppLocalizations),
-        (const Locale('es'), es as AppLocalizations),
-      ]) {
-        await tester.pumpWidget(wrap(
-            olga, OpenLinkScreen(key: UniqueKey(), link: link.link),
-            locale: locale));
-        await until(tester, () => find.text(l.plinkOwn).evaluate().isNotEmpty,
-            'its own link recognised');
-        expect(find.text(l.hdlSendRequest), findsNothing);
-        expect(find.text(l.plinkOpenBody), findsNothing);
-      }
-      expect(es.plinkOwn, isNot(en.plinkOwn));
-      await tester.pumpWidget(const SizedBox());
-      expect(tap.sendsTo(link.introRid), before);
-    });
-  });
+    '17. a client recognises its own link: it says so, offers no Send '
+    'request, and sends nothing',
+    (tester) async {
+      await tester.runAsync(() async {
+        final olga = await boot('OlgaOwn');
+        await connected([olga]);
+        final link = await made(olga, pow: 16);
+        expect(olga.handles.isOwnMailbox(link.introRid), isTrue);
+        final before = tap.sendsTo(link.introRid);
+        await expectLater(
+          olga.handles.requestLink(link.link),
+          failsWith(HandleFailure.ownLink),
+        );
+        expect(olga.handles.stampsMade, 0);
+        expect(olga.handles.outgoing, isEmpty);
+        expect(tap.sendsTo(link.introRid), before);
+        expect(handleFailureText(en, HandleFailure.ownLink), en.plinkOwn);
+        for (final (locale, l) in [
+          (const Locale('en'), en as AppLocalizations),
+          (const Locale('es'), es as AppLocalizations),
+        ]) {
+          await tester.pumpWidget(
+            wrap(
+              olga,
+              OpenLinkScreen(key: UniqueKey(), link: link.link),
+              locale: locale,
+            ),
+          );
+          await until(
+            tester,
+            () => find.text(l.plinkOwn).evaluate().isNotEmpty,
+            'its own link recognised',
+          );
+          expect(find.text(l.hdlSendRequest), findsNothing);
+          expect(find.text(l.plinkOpenBody), findsNothing);
+        }
+        expect(es.plinkOwn, isNot(en.plinkOwn));
+        await tester.pumpWidget(const SizedBox());
+        expect(tap.sendsTo(link.introRid), before);
+      });
+    },
+  );
 }

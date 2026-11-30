@@ -47,13 +47,17 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -81,10 +85,16 @@ void main() {
     final vault = await Vault.open(rootOverride: dir);
     final me = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(me.toJson()));
-    final transport =
-        Transport(identity: me, serverUrl: 'ws://127.0.0.1:$port');
+    final transport = Transport(
+      identity: me,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault, identity: me, displayName: name, transport: transport);
+      vault: vault,
+      identity: me,
+      displayName: name,
+      transport: transport,
+    );
     live.add(svc);
     for (var i = 0; i < 60 && !transport.isConnected; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -106,8 +116,11 @@ void main() {
     }
   }
 
-  Future<void> settle(List<ChatService> all,
-      {Duration each = const Duration(milliseconds: 250), int rounds = 12}) async {
+  Future<void> settle(
+    List<ChatService> all, {
+    Duration each = const Duration(milliseconds: 250),
+    int rounds = 12,
+  }) async {
     for (var i = 0; i < rounds; i++) {
       for (final s in all) {
         // Since phase 41 a receipt is held for a random moment (ADR 0028,
@@ -132,131 +145,178 @@ void main() {
   }
 
   Future<int> statusOf(ChatService s, String thread, String mid) async =>
-      (await s.vault.db.query('messages',
-              columns: ['status'],
-              where: 'mid = ? AND rid = ? AND outgoing = 1',
-              whereArgs: [mid, thread]))
+      (await s.vault.db.query(
+        'messages',
+        columns: ['status'],
+        where: 'mid = ? AND rid = ? AND outgoing = 1',
+        whereArgs: [mid, thread],
+      ))
           .single['status'] as int;
 
   Future<String> lastOutgoing(ChatService s, String thread) async =>
-      (await s.vault.db.query('messages',
-              columns: ['mid'],
-              where: 'rid = ? AND outgoing = 1 AND kind IN (?, ?)',
-              whereArgs: [thread, 'text', 'gtext'],
-              orderBy: 'ts_ms DESC',
-              limit: 1))
+      (await s.vault.db.query(
+        'messages',
+        columns: ['mid'],
+        where: 'rid = ? AND outgoing = 1 AND kind IN (?, ?)',
+        whereArgs: [thread, 'text', 'gtext'],
+        orderBy: 'ts_ms DESC',
+        limit: 1,
+      ))
           .first['mid'] as String;
 
-  test('1. a receipt for somebody else\'s conversation does nothing', () async {
-    final alice = await person('Alice');
-    final bob = await person('Bob');
-    final mallory = await person('Mallory');
-    await introduce([alice, bob, mallory]);
-    await settle([alice, bob, mallory], rounds: 6);
+  test(
+    '1. a receipt for somebody else\'s conversation does nothing',
+    () async {
+      final alice = await person('Alice');
+      final bob = await person('Bob');
+      final mallory = await person('Mallory');
+      await introduce([alice, bob, mallory]);
+      await settle([alice, bob, mallory], rounds: 6);
 
-    final bobRid = await bob.identity.routingId();
-    await offline(bob); // his phone is in a pocket
-    await alice.sendText(bobRid, 'for bob only');
-    await settle([alice], rounds: 4);
-    final mid = await lastOutgoing(alice, bobRid);
-    expect(await statusOf(alice, bobRid, mid), MsgStatus.sent);
+      final bobRid = await bob.identity.routingId();
+      await offline(bob); // his phone is in a pocket
+      await alice.sendText(bobRid, 'for bob only');
+      await settle([alice], rounds: 4);
+      final mid = await lastOutgoing(alice, bobRid);
+      expect(await statusOf(alice, bobRid, mid), MsgStatus.sent);
 
-    // Mallory is a contact of Alice's and shares no thread with this message.
-    // She names it anyway — which is all it ever took.
-    await mallory.debugClaimDelivery(await alice.identity.routingId(), [mid]);
-    await settle([mallory, alice], rounds: 8);
-    expect(await statusOf(alice, bobRid, mid), MsgStatus.sent,
-        reason: 'a claim about a conversation she is not in is not hers to make');
+      // Mallory is a contact of Alice's and shares no thread with this message.
+      // She names it anyway — which is all it ever took.
+      await mallory.debugClaimDelivery(await alice.identity.routingId(), [mid]);
+      await settle([mallory, alice], rounds: 8);
+      expect(
+        await statusOf(alice, bobRid, mid),
+        MsgStatus.sent,
+        reason:
+            'a claim about a conversation she is not in is not hers to make',
+      );
 
-    // Bob's own receipt still works, which is the point of scoping rather
-    // than removing.
-    await online(bob);
-    await settle([bob, alice], rounds: 10);
-    expect(await statusOf(alice, bobRid, mid), MsgStatus.delivered,
-        reason: "the recipient's own receipt is honoured");
-  }, timeout: const Timeout(Duration(minutes: 5)));
+      // Bob's own receipt still works, which is the point of scoping rather
+      // than removing.
+      await online(bob);
+      await settle([bob, alice], rounds: 10);
+      expect(
+        await statusOf(alice, bobRid, mid),
+        MsgStatus.delivered,
+        reason: "the recipient's own receipt is honoured",
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 
-  test('2. a group message is delivered when every member has confirmed',
-      () async {
-    final alice = await person('Alice');
-    final bob = await person('Bob');
-    final carol = await person('Carol');
-    await introduce([alice, bob, carol]);
-    await settle([alice, bob, carol], rounds: 6);
+  test(
+    '2. a group message is delivered when every member has confirmed',
+    () async {
+      final alice = await person('Alice');
+      final bob = await person('Bob');
+      final carol = await person('Carol');
+      await introduce([alice, bob, carol]);
+      await settle([alice, bob, carol], rounds: 6);
 
-    final gid = await alice.createGroup('Three', [
-      await bob.identity.routingId(),
-      await carol.identity.routingId(),
-    ]);
-    await settle([alice, bob, carol], rounds: 10);
-    await offline(carol); // her phone is off
-    await alice.sendGroupText(gid, 'all of you');
-    await settle([alice], rounds: 4);
-    final mid = await lastOutgoing(alice, gid);
+      final gid = await alice.createGroup('Three', [
+        await bob.identity.routingId(),
+        await carol.identity.routingId(),
+      ]);
+      await settle([alice, bob, carol], rounds: 10);
+      await offline(carol); // her phone is off
+      await alice.sendGroupText(gid, 'all of you');
+      await settle([alice], rounds: 4);
+      final mid = await lastOutgoing(alice, gid);
 
-    // Only Bob is listening. One of two is not "delivered".
-    await settle([bob, alice], rounds: 10);
-    expect(await statusOf(alice, gid, mid), MsgStatus.sent,
-        reason: 'one member of two has it; the tick says two');
-    final confirmers = await alice.vault.db.query('delivery',
-        columns: ['from_rid'], where: 'mid = ?', whereArgs: [mid]);
-    expect(confirmers.length, 1, reason: 'and the one is recorded');
+      // Only Bob is listening. One of two is not "delivered".
+      await settle([bob, alice], rounds: 10);
+      expect(
+        await statusOf(alice, gid, mid),
+        MsgStatus.sent,
+        reason: 'one member of two has it; the tick says two',
+      );
+      final confirmers = await alice.vault.db.query(
+        'delivery',
+        columns: ['from_rid'],
+        where: 'mid = ?',
+        whereArgs: [mid],
+      );
+      expect(confirmers.length, 1, reason: 'and the one is recorded');
 
-    // Now Carol too.
-    await online(carol);
-    await settle([carol, alice], rounds: 14);
-    expect(await statusOf(alice, gid, mid), MsgStatus.delivered,
-        reason: 'every member has it now');
-  }, timeout: const Timeout(Duration(minutes: 5)));
+      // Now Carol too.
+      await online(carol);
+      await settle([carol, alice], rounds: 14);
+      expect(
+        await statusOf(alice, gid, mid),
+        MsgStatus.delivered,
+        reason: 'every member has it now',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 
-  test('3. a member who leaves is not waited for', () async {
-    final alice = await person('Alice');
-    final bob = await person('Bob');
-    final carol = await person('Carol');
-    await introduce([alice, bob, carol]);
-    await settle([alice, bob, carol], rounds: 6);
-    final carolRid = await carol.identity.routingId();
-    final gid = await alice.createGroup('Three', [
-      await bob.identity.routingId(),
-      carolRid,
-    ]);
-    await settle([alice, bob, carol], rounds: 10);
-    await offline(carol);
-    await alice.sendGroupText(gid, 'one of you will go quiet');
-    await settle([alice, bob], rounds: 10);
-    final mid = await lastOutgoing(alice, gid);
-    expect(await statusOf(alice, gid, mid), MsgStatus.sent);
+  test(
+    '3. a member who leaves is not waited for',
+    () async {
+      final alice = await person('Alice');
+      final bob = await person('Bob');
+      final carol = await person('Carol');
+      await introduce([alice, bob, carol]);
+      await settle([alice, bob, carol], rounds: 6);
+      final carolRid = await carol.identity.routingId();
+      final gid = await alice.createGroup('Three', [
+        await bob.identity.routingId(),
+        carolRid,
+      ]);
+      await settle([alice, bob, carol], rounds: 10);
+      await offline(carol);
+      await alice.sendGroupText(gid, 'one of you will go quiet');
+      await settle([alice, bob], rounds: 10);
+      final mid = await lastOutgoing(alice, gid);
+      expect(await statusOf(alice, gid, mid), MsgStatus.sent);
 
-    // Carol never answers and is removed. The tick must not wait for her for
-    // ever: a message stuck on a departed member is a worse lie than the one
-    // this replaced.
-    await alice.removeGroupMember(gid, carolRid);
-    await settle([alice, bob], rounds: 10);
-    expect(await statusOf(alice, gid, mid), MsgStatus.delivered,
-        reason: 'every REMAINING member has it');
-  }, timeout: const Timeout(Duration(minutes: 5)));
+      // Carol never answers and is removed. The tick must not wait for her for
+      // ever: a message stuck on a departed member is a worse lie than the one
+      // this replaced.
+      await alice.removeGroupMember(gid, carolRid);
+      await settle([alice, bob], rounds: 10);
+      expect(
+        await statusOf(alice, gid, mid),
+        MsgStatus.delivered,
+        reason: 'every REMAINING member has it',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 
-  test('4. what recorded the confirmations goes when the message goes',
-      () async {
-    final alice = await person('Alice');
-    final bob = await person('Bob');
-    await introduce([alice, bob]);
-    await settle([alice, bob], rounds: 6);
-    final bobRid = await bob.identity.routingId();
-    await alice.sendText(bobRid, 'and then forget it');
-    await settle([alice, bob], rounds: 10);
-    final mid = await lastOutgoing(alice, bobRid);
-    expect(await statusOf(alice, bobRid, mid), MsgStatus.delivered);
-    expect(
-        (await alice.vault.db
-                .query('delivery', where: 'mid = ?', whereArgs: [mid]))
+  test(
+    '4. what recorded the confirmations goes when the message goes',
+    () async {
+      final alice = await person('Alice');
+      final bob = await person('Bob');
+      await introduce([alice, bob]);
+      await settle([alice, bob], rounds: 6);
+      final bobRid = await bob.identity.routingId();
+      await alice.sendText(bobRid, 'and then forget it');
+      await settle([alice, bob], rounds: 10);
+      final mid = await lastOutgoing(alice, bobRid);
+      expect(await statusOf(alice, bobRid, mid), MsgStatus.delivered);
+      expect(
+        (await alice.vault.db.query(
+          'delivery',
+          where: 'mid = ?',
+          whereArgs: [mid],
+        ))
             .length,
-        1);
+        1,
+      );
 
-    await alice.deleteMessage(bobRid, mid);
-    expect(
-        await alice.vault.db.query('delivery', where: 'mid = ?', whereArgs: [mid]),
+      await alice.deleteMessage(bobRid, mid);
+      expect(
+        await alice.vault.db.query(
+          'delivery',
+          where: 'mid = ?',
+          whereArgs: [mid],
+        ),
         isEmpty,
-        reason: 'a deleted message leaves no record of who received it');
-  }, timeout: const Timeout(Duration(minutes: 5)));
+        reason: 'a deleted message leaves no record of who received it',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 }

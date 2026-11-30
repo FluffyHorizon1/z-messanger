@@ -40,7 +40,9 @@ class ScriptedRelay {
   final Map<String, Object?> challenge;
   final auths = <Map<String, Object?>>[];
   final hosts = <String?>[];
-  final nonce = Uint8List.fromList(List<int>.generate(32, (i) => (i * 7 + 3) & 0xff));
+  final nonce = Uint8List.fromList(
+    List<int>.generate(32, (i) => (i * 7 + 3) & 0xff),
+  );
 
   static Future<ScriptedRelay> start({required bool advertiseV2}) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -74,51 +76,107 @@ class ScriptedRelay {
 }
 
 Future<bool> verifies(Uint8List pub, List<int> msg, Uint8List sig) =>
-    Ed25519().verify(msg,
-        signature: Signature(sig, publicKey: SimplePublicKey(pub, type: KeyPairType.ed25519)));
+    Ed25519().verify(
+      msg,
+      signature: Signature(
+        sig,
+        publicKey: SimplePublicKey(pub, type: KeyPairType.ed25519),
+      ),
+    );
 
 void main() {
-  test('1. the client signs v2 over the authority it dialled, and that alone', () async {
-    final relay = await ScriptedRelay.start(advertiseV2: true);
-    addTearDown(relay.close);
-    final me = await ZIdentity.generate();
-    final url = 'ws://127.0.0.1:${relay.port}';
-    final c = await RelayClient.connect(url, me);
-    addTearDown(c.close);
-    expect(relay.auths.length, 1);
-    final auth = relay.auths.single;
-    expect(auth['v'], 2, reason: 'the frame says which form it is');
-    expect(auth['pub'], b64(me.edPub));
-    final sig = unb64(auth['sig'] as String);
-    final authority = relayAuthority(url);
-    expect(authority, '127.0.0.1:${relay.port}');
-    expect(relay.hosts.single, authority, reason: 'and it is exactly the Host header the client sent');
-    final over = (String a) => concatBytes([utf8.encode(authContextV2), utf8.encode(a), relay.nonce]);
-    expect(await verifies(me.edPub, over(authority), sig), isTrue);
-    expect(await verifies(me.edPub, over('127.0.0.1'), sig), isFalse, reason: 'the port is part of the name');
-    expect(await verifies(me.edPub, over('evil.example'), sig), isFalse, reason: 'made for this relay and no other');
-    expect(await verifies(me.edPub, over(ScriptedRelay.decoy), sig), isFalse,
-        reason: 'the authority is what was dialled, not what the challenge says it is');
-    expect(await verifies(me.edPub, concatBytes([utf8.encode(authContext), relay.nonce]), sig), isFalse,
-        reason: 'and it is not a v1 signature under another name');
-  });
+  test(
+    '1. the client signs v2 over the authority it dialled, and that alone',
+    () async {
+      final relay = await ScriptedRelay.start(advertiseV2: true);
+      addTearDown(relay.close);
+      final me = await ZIdentity.generate();
+      final url = 'ws://127.0.0.1:${relay.port}';
+      final c = await RelayClient.connect(url, me);
+      addTearDown(c.close);
+      expect(relay.auths.length, 1);
+      final auth = relay.auths.single;
+      expect(auth['v'], 2, reason: 'the frame says which form it is');
+      expect(auth['pub'], b64(me.edPub));
+      final sig = unb64(auth['sig'] as String);
+      final authority = relayAuthority(url);
+      expect(authority, '127.0.0.1:${relay.port}');
+      expect(
+        relay.hosts.single,
+        authority,
+        reason: 'and it is exactly the Host header the client sent',
+      );
+      final over = (String a) => concatBytes([
+            utf8.encode(authContextV2),
+            utf8.encode(a),
+            relay.nonce,
+          ]);
+      expect(await verifies(me.edPub, over(authority), sig), isTrue);
+      expect(
+        await verifies(me.edPub, over('127.0.0.1'), sig),
+        isFalse,
+        reason: 'the port is part of the name',
+      );
+      expect(
+        await verifies(me.edPub, over('evil.example'), sig),
+        isFalse,
+        reason: 'made for this relay and no other',
+      );
+      expect(
+        await verifies(me.edPub, over(ScriptedRelay.decoy), sig),
+        isFalse,
+        reason:
+            'the authority is what was dialled, not what the challenge says it is',
+      );
+      expect(
+        await verifies(
+          me.edPub,
+          concatBytes([utf8.encode(authContext), relay.nonce]),
+          sig,
+        ),
+        isFalse,
+        reason: 'and it is not a v1 signature under another name',
+      );
+    },
+  );
 
-  test('2. a relay that does not advertise v2 gets no signature, and the connection fails with a reason', () async {
-    final relay = await ScriptedRelay.start(advertiseV2: false);
-    addTearDown(relay.close);
-    final me = await ZIdentity.generate();
-    await expectLater(
-        RelayClient.connect('ws://127.0.0.1:${relay.port}', me, timeout: const Duration(seconds: 3)),
-        throwsA(isA<RelayException>().having((e) => e.message, 'message', contains('relay too old'))));
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(relay.auths, isEmpty,
-        reason: 'no v1 signature was produced for a relay that asked for one — that is the signature a hostile relay wants');
-    // The anonymous connection is unaffected: it never answers the challenge.
-    final anon = await RelayClient.connectAnonymous('ws://127.0.0.1:${relay.port}', me);
-    addTearDown(anon.close);
-    expect(anon.routingId, '');
-    expect(relay.auths, isEmpty);
-  });
+  test(
+    '2. a relay that does not advertise v2 gets no signature, and the connection fails with a reason',
+    () async {
+      final relay = await ScriptedRelay.start(advertiseV2: false);
+      addTearDown(relay.close);
+      final me = await ZIdentity.generate();
+      await expectLater(
+        RelayClient.connect(
+          'ws://127.0.0.1:${relay.port}',
+          me,
+          timeout: const Duration(seconds: 3),
+        ),
+        throwsA(
+          isA<RelayException>().having(
+            (e) => e.message,
+            'message',
+            contains('relay too old'),
+          ),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(
+        relay.auths,
+        isEmpty,
+        reason:
+            'no v1 signature was produced for a relay that asked for one — that is the signature a hostile relay wants',
+      );
+      // The anonymous connection is unaffected: it never answers the challenge.
+      final anon = await RelayClient.connectAnonymous(
+        'ws://127.0.0.1:${relay.port}',
+        me,
+      );
+      addTearDown(anon.close);
+      expect(anon.routingId, '');
+      expect(relay.auths, isEmpty);
+    },
+  );
 
   test('3. relayAuthority spells the name the way the Host header does', () {
     expect(relayAuthority('wss://zmessengers.com'), 'zmessengers.com');

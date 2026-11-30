@@ -13,13 +13,13 @@ import 'app_localizations.dart';
 String contactCodeRefusalText(AppLocalizations l, ContactCodeRefused e) =>
     switch (e.kind) {
       ContactCodeRefusal.commitStripped => l.addRefusedCommitStripped(e.name),
-      ContactCodeRefusal.unsignedCommitMismatch =>
-        l.addRefusedUnsignedCommit(e.name),
+      ContactCodeRefusal.unsignedCommitMismatch => l.addRefusedUnsignedCommit(
+          e.name,
+        ),
       ContactCodeRefusal.ownCode => l.addRefusedOwnCode,
       ContactCodeRefusal.alreadyContact => l.addRefusedAlreadyContact(e.name),
       ContactCodeRefusal.otherIdentity => l.addRefusedOtherIdentity(e.name),
-      ContactCodeRefusal.provenElsewhere =>
-        l.addRefusedProvenElsewhere(e.name),
+      ContactCodeRefusal.provenElsewhere => l.addRefusedProvenElsewhere(e.name),
       ContactCodeRefusal.commitChanged => l.addRefusedCommitChanged(e.name),
       ContactCodeRefusal.commitMissesConfirmedKey =>
         l.addRefusedCommitMissesKey(e.name),

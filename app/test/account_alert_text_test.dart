@@ -41,7 +41,11 @@ void main() {
         if (e.key == 'k') continue;
         expect(e.value, isA<num>(), reason: '${e.key} is a number, not words');
       }
-      expect(s, isNot(contains(' ')), reason: 'the stored form has no sentence');
+      expect(
+        s,
+        isNot(contains(' ')),
+        reason: 'the stored form has no sentence',
+      );
     }
     expect((jsonDecode(older) as Map)['sent'], 5);
     expect((jsonDecode(older) as Map)['held'], 7);
@@ -61,8 +65,10 @@ void main() {
     expect(removedDeviceAlertText(en, removed), contains('v9'));
 
     // Spanish is a different string for the same kind — the point of the fix.
-    expect(ownAccountAlertText(es, older),
-        isNot(equals(ownAccountAlertText(en, older))));
+    expect(
+      ownAccountAlertText(es, older),
+      isNot(equals(ownAccountAlertText(en, older))),
+    );
     expect(ownAccountAlertText(es, older), contains('restablece'));
     expect(ownAccountAlertText(es, older), contains('v5'));
     expect(ownAccountAlertText(es, unissued), contains('nunca emitió'));
@@ -70,7 +76,8 @@ void main() {
   });
 
   test('3. a prose value from an earlier build is shown as it is', () {
-    const legacy = 'This device was removed from your account (device list v9).';
+    const legacy =
+        'This device was removed from your account (device list v9).';
     expect(removedDeviceAlertText(en, legacy), legacy);
     expect(ownAccountAlertText(es, 'Un mensaje antiguo'), 'Un mensaje antiguo');
     // A JSON object with a kind this build does not know: the object stands in

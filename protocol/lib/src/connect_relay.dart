@@ -79,8 +79,13 @@ mixin _Unposted {
   /// Posts [payload] as envelope [id] to [to], held until the relay takes
   /// it, and written down by [persist] with it held before it goes: once the
   /// relay may have it, the record says so.
-  Future<void> _post(RelayClient client, String to, String id, String payload,
-      Future<void> Function()? persist) async {
+  Future<void> _post(
+    RelayClient client,
+    String to,
+    String id,
+    String payload,
+    Future<void> Function()? persist,
+  ) async {
     _unposted = (id: id, payload: payload);
     if (persist != null) await persist();
     await client.send(to: to, id: id, payload: payload);
@@ -95,8 +100,11 @@ mixin _Unposted {
   /// before the post as well. Until 2026-10-29 it went unwritten, and an app
   /// that died after the relay took it came back to the record from before
   /// the message was drawn, and drew another.
-  Future<void> _repost(RelayClient client, String to,
-      Future<void> Function()? persist) async {
+  Future<void> _repost(
+    RelayClient client,
+    String to,
+    Future<void> Function()? persist,
+  ) async {
     final u = _unposted;
     if (u == null) return;
     if (persist != null) await persist();
@@ -150,8 +158,15 @@ class ConnectRun with _Unposted {
 
   bool _spent = false;
 
-  ConnectRun._(this.inviter, this.issuedMs, this._me, this._inviter,
-      this._acceptor, this.session, this._spent);
+  ConnectRun._(
+    this.inviter,
+    this.issuedMs,
+    this._me,
+    this._inviter,
+    this._acceptor,
+    this.session,
+    this._spent,
+  );
 
   /// Make an invite: generates the code and the ephemeral, posts nothing yet.
   ///
@@ -165,14 +180,22 @@ class ConnectRun with _Unposted {
   /// all that goes. Null writes no bit, as a client before ADR 0020 does; a
   /// client that implements it passes false for a plain invite, so the two
   /// kinds of message 3 are the same length (see [connectGroupMember]).
-  static Future<ConnectRun> invite(
-      {required ConnectIdentity me,
-      ConnectCode? code,
-      int? nowMs,
-      bool? group}) async {
+  static Future<ConnectRun> invite({
+    required ConnectIdentity me,
+    ConnectCode? code,
+    int? nowMs,
+    bool? group,
+  }) async {
     final i = await ConnectInviter.create(me: me, code: code, group: group);
-    return ConnectRun._(true, nowMs ?? DateTime.now().millisecondsSinceEpoch,
-        me, i, null, null, false);
+    return ConnectRun._(
+      true,
+      nowMs ?? DateTime.now().millisecondsSinceEpoch,
+      me,
+      i,
+      null,
+      null,
+      false,
+    );
   }
 
   /// Open an invite somebody sent: the acceptor side. Its own clock starts
@@ -186,17 +209,28 @@ class ConnectRun with _Unposted {
   ///
   /// A version-3 [code] is refused: it runs as [ConnectRunV3] and nothing
   /// else (§20.9).
-  static ConnectRun accept(
-      {required ConnectIdentity me,
-      required ConnectCode code,
-      int? nowMs,
-      bool groupAware = false}) {
+  static ConnectRun accept({
+    required ConnectIdentity me,
+    required ConnectCode code,
+    int? nowMs,
+    bool groupAware = false,
+  }) {
     if (code.version == 3) {
-      throw ArgumentError.value(code.version, 'code',
-          'a version-3 invite runs as version 3 and nothing else');
+      throw ArgumentError.value(
+        code.version,
+        'code',
+        'a version-3 invite runs as version 3 and nothing else',
+      );
     }
-    return ConnectRun._(false, nowMs ?? DateTime.now().millisecondsSinceEpoch,
-        me, null, null, null, false)
+    return ConnectRun._(
+      false,
+      nowMs ?? DateTime.now().millisecondsSinceEpoch,
+      me,
+      null,
+      null,
+      null,
+      false,
+    )
       .._code = code
       .._groupAware = groupAware;
   }
@@ -241,10 +275,14 @@ class ConnectRun with _Unposted {
       };
 
   static Future<ConnectRun> fromJson(Map<String, Object?> j) async {
-    final me = await ConnectIdentity.fromCode(j['me'] as String,
-        displayName: j['name'] as String?);
-    final code = ConnectCode(unb64(j['code'] as String),
-        version: connectRecordVersion(j['cv']));
+    final me = await ConnectIdentity.fromCode(
+      j['me'] as String,
+      displayName: j['name'] as String?,
+    );
+    final code = ConnectCode(
+      unb64(j['code'] as String),
+      version: connectRecordVersion(j['cv']),
+    );
     ConnectSession? session;
     final sj = j['session'];
     if (sj is Map) {
@@ -253,8 +291,10 @@ class ConnectRun with _Unposted {
       session = ConnectSession(
         channelKey: unb64(m['key'] as String),
         sas: m['sas'] as String,
-        peer: await ConnectIdentity.fromCode(m['peer'] as String,
-            displayName: m['peerName'] as String?),
+        peer: await ConnectIdentity.fromCode(
+          m['peer'] as String,
+          displayName: m['peerName'] as String?,
+        ),
         group: grp is bool ? grp : null,
       );
     }
@@ -264,12 +304,15 @@ class ConnectRun with _Unposted {
       me,
       j['i'] == null
           ? null
-          : await ConnectInviter.fromJson((j['i'] as Map).cast<String, Object?>()),
+          : await ConnectInviter.fromJson(
+              (j['i'] as Map).cast<String, Object?>(),
+            ),
       j['a'] == null
           ? null
           : await ConnectAcceptor.fromJson(
               (j['a'] as Map).cast<String, Object?>(),
-              code: code),
+              code: code,
+            ),
       session,
       j['spent'] as bool? ?? false,
     );
@@ -321,12 +364,13 @@ class ConnectRun with _Unposted {
   /// acceptor's message 4 never sent. It is how a person who has blocked
   /// that identity is kept from it — and it from them — through an invite
   /// (ADR 0024).
-  Future<ConnectProgress> step(
-      {required String relayUrl,
-      int? nowMs,
-      Duration poll = const Duration(milliseconds: 1500),
-      Future<bool> Function(ConnectIdentity peer)? refusePeer,
-      Future<void> Function()? persist}) async {
+  Future<ConnectProgress> step({
+    required String relayUrl,
+    int? nowMs,
+    Duration poll = const Duration(milliseconds: 1500),
+    Future<bool> Function(ConnectIdentity peer)? refusePeer,
+    Future<void> Function()? persist,
+  }) async {
     if (_spent) return ConnectProgress.spent;
     if (session != null) return ConnectProgress.done;
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
@@ -348,9 +392,22 @@ class ConnectRun with _Unposted {
       // Give the relay's flush a moment to deliver whatever was waiting.
       await Future<void>.delayed(poll);
       final progress = inviter
-          ? await _stepInviter(client, theirs, inbox, spent, refusePeer, persist)
+          ? await _stepInviter(
+              client,
+              theirs,
+              inbox,
+              spent,
+              refusePeer,
+              persist,
+            )
           : await _stepAcceptor(
-              client, theirs, inbox, spent, refusePeer, persist);
+              client,
+              theirs,
+              inbox,
+              spent,
+              refusePeer,
+              persist,
+            );
       // Nothing this side has read will be read again, and the ceremony is
       // over for good once the session exists: acknowledge, so the relay
       // wipes it from RAM. Two reasons, neither cosmetic. A mailbox left
@@ -401,26 +458,33 @@ class ConnectRun with _Unposted {
   }
 
   Future<ConnectProgress> _stepInviter(
-      RelayClient client,
-      String theirs,
-      List<RelayInbound> inbox,
-      List<RelayInbound> spent,
-      Future<bool> Function(ConnectIdentity peer)? refusePeer,
-      Future<void> Function()? persist) async {
+    RelayClient client,
+    String theirs,
+    List<RelayInbound> inbox,
+    List<RelayInbound> spent,
+    Future<bool> Function(ConnectIdentity peer)? refusePeer,
+    Future<void> Function()? persist,
+  ) async {
     final i = _inviter!;
     if (!i.opened) {
       final reply = _take(inbox, 'x2', spent);
       if (reply == null) {
         // Post (or re-post) the commitment and leave it there.
         await client.send(
-            to: theirs,
-            id: 'z-connect-c1',
-            payload: jsonEncode({'k': 'x1', ...await i.commit()}));
+          to: theirs,
+          id: 'z-connect-c1',
+          payload: jsonEncode({'k': 'x1', ...await i.commit()}),
+        );
         return ConnectProgress.waiting;
       }
       final open = await i.open(reply);
-      await _post(client, theirs, 'z-connect-c3',
-          jsonEncode({'k': 'x3', ...open}), persist);
+      await _post(
+        client,
+        theirs,
+        'z-connect-c3',
+        jsonEncode({'k': 'x3', ...open}),
+        persist,
+      );
       return ConnectProgress.waiting;
     }
     final reveal = _take(inbox, 'x4', spent);
@@ -439,20 +503,30 @@ class ConnectRun with _Unposted {
   }
 
   Future<ConnectProgress> _stepAcceptor(
-      RelayClient client,
-      String theirs,
-      List<RelayInbound> inbox,
-      List<RelayInbound> spent,
-      Future<bool> Function(ConnectIdentity peer)? refusePeer,
-      Future<void> Function()? persist) async {
+    RelayClient client,
+    String theirs,
+    List<RelayInbound> inbox,
+    List<RelayInbound> spent,
+    Future<bool> Function(ConnectIdentity peer)? refusePeer,
+    Future<void> Function()? persist,
+  ) async {
     if (_acceptor == null) {
       final commit = _take(inbox, 'x1', spent);
       if (commit == null) return ConnectProgress.waiting;
-      final (reply, acceptor) = await ConnectAcceptor.reply(commit,
-          me: _me, code: code, groupAware: _groupAware);
+      final (reply, acceptor) = await ConnectAcceptor.reply(
+        commit,
+        me: _me,
+        code: code,
+        groupAware: _groupAware,
+      );
       _acceptor = acceptor;
-      await _post(client, theirs, 'z-connect-c2',
-          jsonEncode({'k': 'x2', ...reply}), persist);
+      await _post(
+        client,
+        theirs,
+        'z-connect-c2',
+        jsonEncode({'k': 'x2', ...reply}),
+        persist,
+      );
       return ConnectProgress.waiting;
     }
     final open = _take(inbox, 'x3', spent);
@@ -469,9 +543,10 @@ class ConnectRun with _Unposted {
       throw const ConnectAbort('refused: whoever made it is refused here');
     }
     await client.send(
-        to: theirs,
-        id: 'z-connect-c4',
-        payload: jsonEncode({'k': 'x4', ...reveal}));
+      to: theirs,
+      id: 'z-connect-c4',
+      payload: jsonEncode({'k': 'x4', ...reveal}),
+    );
     session = s;
     return ConnectProgress.confirm;
   }
@@ -495,7 +570,10 @@ class ConnectRun with _Unposted {
   /// envelope can be read more than once. Only kinds this side has finished
   /// with are taken, never one it is still waiting for.
   static Map<String, Object?>? _take(
-      List<RelayInbound> inbox, String kind, List<RelayInbound> spent) {
+    List<RelayInbound> inbox,
+    String kind,
+    List<RelayInbound> spent,
+  ) {
     Map<String, Object?>? first;
     for (var n = 0; n < inbox.length;) {
       Map<String, Object?> j;
@@ -558,8 +636,12 @@ Future<ZIdentity> mailboxIdentity(ConnectCode code, String role) async {
 /// would leave its caller told of the link and never of the abort. Until
 /// 2026-10-30 an aborting round acknowledged nothing, and what it read waited
 /// out the queue lifetime (§20.5).
-Future<void> _acknowledgeAbort(RelayClient client, List<RelayInbound> spent,
-    List<RelayInbound> inbox, Future<void> Function()? persist) async {
+Future<void> _acknowledgeAbort(
+  RelayClient client,
+  List<RelayInbound> spent,
+  List<RelayInbound> inbox,
+  Future<void> Function()? persist,
+) async {
   final read = [...spent, ...inbox];
   if (read.isEmpty || persist == null) return;
   try {
@@ -606,46 +688,66 @@ class ConnectRunV3 with _Unposted {
   /// Set when [ConnectProgress.aborted] is returned.
   String? abortReason;
 
-  ConnectRunV3._(this.inviter, this.issuedMs, this._me, this._pqKey,
-      this._sealKey);
+  ConnectRunV3._(
+    this.inviter,
+    this.issuedMs,
+    this._me,
+    this._pqKey,
+    this._sealKey,
+  );
 
   /// Make a version-3 invite, as [ConnectRun.invite]: without a [code], a
   /// fresh one of version 3. [sealKey] and [pqKey] are this side's own,
   /// sealed into its reveal (see [ConnectInviterV3]).
-  static Future<ConnectRunV3> invite(
-      {required ConnectIdentity me,
-      required List<int> sealKey,
-      List<int>? pqKey,
-      ConnectCode? code,
-      int? nowMs,
-      bool? group}) async {
+  static Future<ConnectRunV3> invite({
+    required ConnectIdentity me,
+    required List<int> sealKey,
+    List<int>? pqKey,
+    ConnectCode? code,
+    int? nowMs,
+    bool? group,
+  }) async {
     final i = await ConnectInviterV3.create(
-        me: me, sealKey: sealKey, pqKey: pqKey, code: code, group: group);
-    return ConnectRunV3._(true, nowMs ?? DateTime.now().millisecondsSinceEpoch,
-        me, i.pqKey, i.sealKey)
-      .._inviter = i;
+      me: me,
+      sealKey: sealKey,
+      pqKey: pqKey,
+      code: code,
+      group: group,
+    );
+    return ConnectRunV3._(
+      true,
+      nowMs ?? DateTime.now().millisecondsSinceEpoch,
+      me,
+      i.pqKey,
+      i.sealKey,
+    ).._inviter = i;
   }
 
   /// Open a version-3 invite somebody sent, as [ConnectRun.accept]. A
   /// [code] of another version is refused here, before anything is posted.
-  static ConnectRunV3 accept(
-      {required ConnectIdentity me,
-      required List<int> sealKey,
-      List<int>? pqKey,
-      required ConnectCode code,
-      int? nowMs,
-      bool groupAware = false}) {
+  static ConnectRunV3 accept({
+    required ConnectIdentity me,
+    required List<int> sealKey,
+    List<int>? pqKey,
+    required ConnectCode code,
+    int? nowMs,
+    bool groupAware = false,
+  }) {
     if (code.version != 3) {
       throw ArgumentError.value(
-          code.version, 'code', 'a version-3 run needs a version-3 invite');
+        code.version,
+        'code',
+        'a version-3 run needs a version-3 invite',
+      );
     }
     checkConnectOwnKeysV3(me, sealKey: sealKey, pqKey: pqKey);
     return ConnectRunV3._(
-        false,
-        nowMs ?? DateTime.now().millisecondsSinceEpoch,
-        me,
-        pqKey == null ? null : Uint8List.fromList(pqKey),
-        Uint8List.fromList(sealKey))
+      false,
+      nowMs ?? DateTime.now().millisecondsSinceEpoch,
+      me,
+      pqKey == null ? null : Uint8List.fromList(pqKey),
+      Uint8List.fromList(sealKey),
+    )
       .._code = code
       .._groupAware = groupAware;
   }
@@ -689,24 +791,30 @@ class ConnectRunV3 with _Unposted {
     if (j['cv'] != 3) {
       throw const FormatException('not a version-3 invite record');
     }
-    final me = await ConnectIdentity.fromCode(j['me'] as String,
-        displayName: j['name'] as String?);
+    final me = await ConnectIdentity.fromCode(
+      j['me'] as String,
+      displayName: j['name'] as String?,
+    );
     final code = ConnectCode(unb64(j['code'] as String), version: 3);
     final pqk = j['pqk'];
     final run = ConnectRunV3._(
-        j['inviter'] as bool,
-        (j['issued'] as num).toInt(),
-        me,
-        pqk is String ? unb64(pqk) : null,
-        unb64(j['seal'] as String));
+      j['inviter'] as bool,
+      (j['issued'] as num).toInt(),
+      me,
+      pqk is String ? unb64(pqk) : null,
+      unb64(j['seal'] as String),
+    );
     final ij = j['i'], aj = j['a'], sj = j['session'];
     if (ij is Map) {
-      run._inviter = await ConnectInviterV3.fromJson(ij.cast<String, Object?>());
+      run._inviter = await ConnectInviterV3.fromJson(
+        ij.cast<String, Object?>(),
+      );
     }
     if (aj is Map) {
       run._acceptor = await ConnectAcceptorV3.fromJson(
-          aj.cast<String, Object?>(),
-          code: code);
+        aj.cast<String, Object?>(),
+        code: code,
+      );
     }
     if (sj is Map) {
       final m = sj.cast<String, Object?>();
@@ -714,8 +822,10 @@ class ConnectRunV3 with _Unposted {
       run.session = ConnectSessionV3(
         channelKey: unb64(m['key'] as String),
         sas: m['sas'] as String,
-        peer: await ConnectIdentity.fromCode(m['peer'] as String,
-            displayName: m['peerName'] as String?),
+        peer: await ConnectIdentity.fromCode(
+          m['peer'] as String,
+          displayName: m['peerName'] as String?,
+        ),
         group: grp is bool ? grp : null,
         peerPqKey: peerPq is String ? unb64(peerPq) : null,
         peerSealKey: unb64(m['pqseal'] as String),
@@ -734,12 +844,13 @@ class ConnectRunV3 with _Unposted {
   /// consumed, disconnect. The same answers, for the same reasons — a
   /// message 2 or 3 whose post failed among them, held and posted again
   /// ([_Unposted]) — and [persist] called at the same moments.
-  Future<ConnectProgress> step(
-      {required String relayUrl,
-      int? nowMs,
-      Duration poll = const Duration(milliseconds: 1500),
-      Future<bool> Function(ConnectIdentity peer)? refusePeer,
-      Future<void> Function()? persist}) async {
+  Future<ConnectProgress> step({
+    required String relayUrl,
+    int? nowMs,
+    Duration poll = const Duration(milliseconds: 1500),
+    Future<bool> Function(ConnectIdentity peer)? refusePeer,
+    Future<void> Function()? persist,
+  }) async {
     if (_spent) return ConnectProgress.spent;
     if (session != null) return ConnectProgress.done;
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
@@ -748,8 +859,11 @@ class ConnectRunV3 with _Unposted {
     }
 
     final mine = await mailboxIdentity(code, inviter ? 'i' : 'r');
-    final theirs =
-        await (await mailboxIdentity(code, inviter ? 'r' : 'i')).routingId();
+    final theirs = await (await mailboxIdentity(
+      code,
+      inviter ? 'r' : 'i',
+    ))
+        .routingId();
     final client = await RelayClient.connect(relayUrl, mine);
     final inbox = <RelayInbound>[];
     final spent = <RelayInbound>[];
@@ -758,9 +872,22 @@ class ConnectRunV3 with _Unposted {
       // Give the relay's flush a moment to deliver whatever was waiting.
       await Future<void>.delayed(poll);
       final progress = inviter
-          ? await _stepInviter(client, theirs, inbox, spent, refusePeer, persist)
+          ? await _stepInviter(
+              client,
+              theirs,
+              inbox,
+              spent,
+              refusePeer,
+              persist,
+            )
           : await _stepAcceptor(
-              client, theirs, inbox, spent, refusePeer, persist);
+              client,
+              theirs,
+              inbox,
+              spent,
+              refusePeer,
+              persist,
+            );
       if (progress == ConnectProgress.confirm) spent.addAll(inbox);
       // Written down before anything read is acknowledged, as for version 2.
       if (spent.isNotEmpty && persist != null) await persist();
@@ -783,27 +910,34 @@ class ConnectRunV3 with _Unposted {
   }
 
   Future<ConnectProgress> _stepInviter(
-      RelayClient client,
-      String theirs,
-      List<RelayInbound> inbox,
-      List<RelayInbound> spent,
-      Future<bool> Function(ConnectIdentity peer)? refusePeer,
-      Future<void> Function()? persist) async {
+    RelayClient client,
+    String theirs,
+    List<RelayInbound> inbox,
+    List<RelayInbound> spent,
+    Future<bool> Function(ConnectIdentity peer)? refusePeer,
+    Future<void> Function()? persist,
+  ) async {
     final i = _inviter!;
     if (!i.opened) {
       final reply = ConnectRun._take(inbox, 'x2', spent);
       if (reply == null) {
         await client.send(
-            to: theirs,
-            id: 'z-connect-c1',
-            payload: jsonEncode({'k': 'x1', ...await i.commit()}));
+          to: theirs,
+          id: 'z-connect-c1',
+          payload: jsonEncode({'k': 'x1', ...await i.commit()}),
+        );
         return ConnectProgress.waiting;
       }
       // Opens once: its KEM key decapsulates this one ciphertext, and a
       // message 3 whose post fails is posted again rather than made again.
       final open = await i.open(reply);
-      await _post(client, theirs, 'z-connect-c3',
-          jsonEncode({'k': 'x3', ...open}), persist);
+      await _post(
+        client,
+        theirs,
+        'z-connect-c3',
+        jsonEncode({'k': 'x3', ...open}),
+        persist,
+      );
       return ConnectProgress.waiting;
     }
     final reveal = ConnectRun._take(inbox, 'x4', spent);
@@ -821,24 +955,32 @@ class ConnectRunV3 with _Unposted {
   }
 
   Future<ConnectProgress> _stepAcceptor(
-      RelayClient client,
-      String theirs,
-      List<RelayInbound> inbox,
-      List<RelayInbound> spent,
-      Future<bool> Function(ConnectIdentity peer)? refusePeer,
-      Future<void> Function()? persist) async {
+    RelayClient client,
+    String theirs,
+    List<RelayInbound> inbox,
+    List<RelayInbound> spent,
+    Future<bool> Function(ConnectIdentity peer)? refusePeer,
+    Future<void> Function()? persist,
+  ) async {
     if (_acceptor == null) {
       final commit = ConnectRun._take(inbox, 'x1', spent);
       if (commit == null) return ConnectProgress.waiting;
-      final (reply, acceptor) = await ConnectAcceptorV3.reply(commit,
-          me: _me,
-          code: code,
-          sealKey: _sealKey,
-          pqKey: _pqKey,
-          groupAware: _groupAware);
+      final (reply, acceptor) = await ConnectAcceptorV3.reply(
+        commit,
+        me: _me,
+        code: code,
+        sealKey: _sealKey,
+        pqKey: _pqKey,
+        groupAware: _groupAware,
+      );
       _acceptor = acceptor;
-      await _post(client, theirs, 'z-connect-c2',
-          jsonEncode({'k': 'x2', ...reply}), persist);
+      await _post(
+        client,
+        theirs,
+        'z-connect-c2',
+        jsonEncode({'k': 'x2', ...reply}),
+        persist,
+      );
       return ConnectProgress.waiting;
     }
     final open = ConnectRun._take(inbox, 'x3', spent);
@@ -852,9 +994,10 @@ class ConnectRunV3 with _Unposted {
       throw const ConnectAbort('refused: whoever made it is refused here');
     }
     await client.send(
-        to: theirs,
-        id: 'z-connect-c4',
-        payload: jsonEncode({'k': 'x4', ...reveal}));
+      to: theirs,
+      id: 'z-connect-c4',
+      payload: jsonEncode({'k': 'x4', ...reveal}),
+    );
     session = s;
     return ConnectProgress.confirm;
   }

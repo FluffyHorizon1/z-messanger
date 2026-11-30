@@ -13,8 +13,11 @@ import 'app_localizations.dart';
 /// this build does not know — and is returned untouched, as `systemText` does:
 /// these carry no name and no secret, only public version numbers, so there is
 /// nothing to drop.
-String _text(AppLocalizations l, String stored,
-    String Function(AppLocalizations, Map<String, Object?>) render) {
+String _text(
+  AppLocalizations l,
+  String stored,
+  String Function(AppLocalizations, Map<String, Object?>) render,
+) {
   if (!stored.startsWith('{')) return stored;
   Map<String, Object?> m;
   try {
@@ -30,19 +33,25 @@ String _text(AppLocalizations l, String stored,
 int _n(Map<String, Object?> m, String key) => (m[key] as num?)?.toInt() ?? 0;
 
 /// The `ownAccountAlert` banner (`OwnAlertKind.olderList` / `unissued`).
-String ownAccountAlertText(AppLocalizations l, String stored) =>
-    _text(l, stored, (l, m) => switch (m['k'] as String) {
-          OwnAlertKind.olderList =>
-            l.homeOwnOlderList(_n(m, 'sent'), _n(m, 'held')),
-          OwnAlertKind.unissued => l.homeOwnUnissued,
-          // A kind written by a newer build. The stored object says plainly
-          // that something was raised here, which beats showing nothing.
-          _ => stored,
-        });
+String ownAccountAlertText(AppLocalizations l, String stored) => _text(
+      l,
+      stored,
+      (l, m) => switch (m['k'] as String) {
+        OwnAlertKind.olderList =>
+          l.homeOwnOlderList(_n(m, 'sent'), _n(m, 'held')),
+        OwnAlertKind.unissued => l.homeOwnUnissued,
+        // A kind written by a newer build. The stored object says plainly
+        // that something was raised here, which beats showing nothing.
+        _ => stored,
+      },
+    );
 
 /// The `removedDeviceAlert` banner (`OwnAlertKind.removed`).
-String removedDeviceAlertText(AppLocalizations l, String stored) =>
-    _text(l, stored, (l, m) => switch (m['k'] as String) {
-          OwnAlertKind.removed => l.homeRemovedDevice(_n(m, 'v')),
-          _ => stored,
-        });
+String removedDeviceAlertText(AppLocalizations l, String stored) => _text(
+      l,
+      stored,
+      (l, m) => switch (m['k'] as String) {
+        OwnAlertKind.removed => l.homeRemovedDevice(_n(m, 'v')),
+        _ => stored,
+      },
+    );

@@ -40,10 +40,11 @@ class LoopbackMediaServer {
 
   /// The URL the player opens. Only meaningful while the server is running.
   Uri get uri => Uri(
-      scheme: 'http',
-      host: _server!.address.address,
-      port: _server!.port,
-      path: '/$_token');
+        scheme: 'http',
+        host: _server!.address.address,
+        port: _server!.port,
+        path: '/$_token',
+      );
 
   bool get isRunning => _server != null;
 
@@ -95,18 +96,24 @@ class LoopbackMediaServer {
       res.headers.contentType = _contentType(mime);
       res.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
       res.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
-      final range = parseRange(req.headers.value(HttpHeaders.rangeHeader),
-          _bytes.length);
+      final range = parseRange(
+        req.headers.value(HttpHeaders.rangeHeader),
+        _bytes.length,
+      );
       switch (range) {
         case Unsatisfiable():
           res.statusCode = HttpStatus.requestedRangeNotSatisfiable;
           res.headers.set(
-              HttpHeaders.contentRangeHeader, 'bytes */${_bytes.length}');
+            HttpHeaders.contentRangeHeader,
+            'bytes */${_bytes.length}',
+          );
           return;
         case PartialBody(:final start, :final end):
           res.statusCode = HttpStatus.partialContent;
-          res.headers.set(HttpHeaders.contentRangeHeader,
-              'bytes $start-$end/${_bytes.length}');
+          res.headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes $start-$end/${_bytes.length}',
+          );
           res.contentLength = end - start + 1;
           if (req.method == 'GET') {
             res.add(Uint8List.sublistView(_bytes, start, end + 1));

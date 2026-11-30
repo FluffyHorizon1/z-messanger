@@ -41,8 +41,11 @@ void main() {
     }
   });
 
-  Future<ChatService> makeClient(String name,
-      {Directory? dir, ZIdentity? identity}) async {
+  Future<ChatService> makeClient(
+    String name, {
+    Directory? dir,
+    ZIdentity? identity,
+  }) async {
     dir ??= await Directory.systemTemp.createTemp('z_cold_$name');
     temps.add(dir);
     final vault = await Vault.open(rootOverride: dir);
@@ -51,68 +54,86 @@ void main() {
       await vault.kvPut('identity', jsonEncode(identity.toJson()));
     }
     return ChatService.init(
-        vault: vault,
-        identity: identity,
-        displayName: name,
-        transport:
-            Transport(identity: identity, serverUrl: 'ws://127.0.0.1:1'));
+      vault: vault,
+      identity: identity,
+      displayName: name,
+      transport: Transport(identity: identity, serverUrl: 'ws://127.0.0.1:1'),
+    );
   }
 
   Future<void> carry(ChatService from, ChatService to) async {
-    final rows = await from.vault.db
-        .query('outbox', where: 'rid = ?', whereArgs: [to.myRid]);
-    await from.vault.db
-        .delete('outbox', where: 'rid = ?', whereArgs: [to.myRid]);
+    final rows = await from.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+    );
+    await from.vault.db.delete(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+    );
     for (final r in rows) {
-      await to.debugInbound(RelayInbound(
+      await to.debugInbound(
+        RelayInbound(
           id: r['id'] as String,
           from: '',
           payload: r['payload'] as String,
-          serverTs: 0));
+          serverTs: 0,
+        ),
+      );
     }
   }
 
-  test('cold start against the number of contacts', () async {
-    final results = <int, int>{};
-    for (final n in [10, 100, 400]) {
-      final dir = await Directory.systemTemp.createTemp('z_cold_me_$n');
-      temps.add(dir);
-      final me = await ZIdentity.generate();
-      var svc = await makeClient('me', dir: dir, identity: me);
-      // n contacts, each with a settled session and one message each way.
-      for (var i = 0; i < n; i++) {
-        final p = await makeClient('p$i');
-        await svc.addContactFromCode(await p.myContactCode());
-        await p.addContactFromCode(await svc.myContactCode());
-        await svc.sendText(p.myRid, 'hi');
-        await carry(svc, p);
-        await p.sendText(svc.myRid, 'yo');
-        await carry(p, svc);
-        p.dispose();
-        await p.transport.stop();
-      }
-      await Future<void>.delayed(const Duration(seconds: 1));
-      svc.dispose();
-      await svc.transport.stop();
-      await svc.vault.db.close();
+  test(
+    'cold start against the number of contacts',
+    () async {
+      final results = <int, int>{};
+      for (final n in [10, 100, 400]) {
+        final dir = await Directory.systemTemp.createTemp('z_cold_me_$n');
+        temps.add(dir);
+        final me = await ZIdentity.generate();
+        var svc = await makeClient('me', dir: dir, identity: me);
+        // n contacts, each with a settled session and one message each way.
+        for (var i = 0; i < n; i++) {
+          final p = await makeClient('p$i');
+          await svc.addContactFromCode(await p.myContactCode());
+          await p.addContactFromCode(await svc.myContactCode());
+          await svc.sendText(p.myRid, 'hi');
+          await carry(svc, p);
+          await p.sendText(svc.myRid, 'yo');
+          await carry(p, svc);
+          p.dispose();
+          await p.transport.stop();
+        }
+        await Future<void>.delayed(const Duration(seconds: 1));
+        svc.dispose();
+        await svc.transport.stop();
+        await svc.vault.db.close();
 
-      // The app is opened again on the same vault.
-      final sw = Stopwatch()..start();
-      svc = await makeClient('me', dir: dir, identity: me);
-      final ms = sw.elapsedMilliseconds;
-      results[n] = ms;
-      expect(svc.contacts.length, n);
-      // ignore: avoid_print
-      print('contacts=$n  ChatService.init $ms ms  '
-          '(${(ms / n).toStringAsFixed(2)} ms/contact)');
-      svc.dispose();
-      await svc.transport.stop();
-      await svc.vault.db.close();
-    }
-    // Under 3 ms per contact at four hundred: measured 1.3 on this VM after
-    // the fix, 6.3 before it. A regression to one query per contact per key
-    // lands well above 3.
-    expect(results[400]! / 400, lessThan(3.0),
-        reason: 'cold start per contact, 400 contacts: $results');
-  }, timeout: const Timeout(Duration(minutes: 10)));
+        // The app is opened again on the same vault.
+        final sw = Stopwatch()..start();
+        svc = await makeClient('me', dir: dir, identity: me);
+        final ms = sw.elapsedMilliseconds;
+        results[n] = ms;
+        expect(svc.contacts.length, n);
+        // ignore: avoid_print
+        print(
+          'contacts=$n  ChatService.init $ms ms  '
+          '(${(ms / n).toStringAsFixed(2)} ms/contact)',
+        );
+        svc.dispose();
+        await svc.transport.stop();
+        await svc.vault.db.close();
+      }
+      // Under 3 ms per contact at four hundred: measured 1.3 on this VM after
+      // the fix, 6.3 before it. A regression to one query per contact per key
+      // lands well above 3.
+      expect(
+        results[400]! / 400,
+        lessThan(3.0),
+        reason: 'cold start per contact, 400 contacts: $results',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 10)),
+  );
 }

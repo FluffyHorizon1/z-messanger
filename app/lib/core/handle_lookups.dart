@@ -164,7 +164,8 @@ List<Uint8List> handleDecoyPoints(Uint8List key, Uint8List label) {
   return [
     for (var i = 0; i < handleDecoys; i++)
       Uint8List.fromList(
-          const DartSha256().hashSync([...key, ...ctx, ...label, i]).bytes),
+        const DartSha256().hashSync([...key, ...ctx, ...label, i]).bytes,
+      ),
   ];
 }
 
@@ -173,7 +174,10 @@ List<Uint8List> handleDecoyPoints(Uint8List key, Uint8List label) {
 /// which. At a k with few buckets some coincide, and fewer are asked — at
 /// k = 0, the one bucket that is the whole log.
 List<KtBucketQuery> handleLookupBuckets(
-    Uint8List key, Uint8List label, int bits) {
+  Uint8List key,
+  Uint8List label,
+  int bits,
+) {
   final prefixes = <String>{
     ktBucketPrefix(label, bits),
     for (final d in handleDecoyPoints(key, label)) ktBucketPrefix(d, bits),
@@ -251,7 +255,13 @@ class KnownHandle {
       }
       if (v is! int || v < 1 || v >= handleMaxVersion) return null;
       if (at is! int || at < 0) return null;
-      return KnownHandle(owner: owner, rc: rc, version: v, hash: hash, atMs: at);
+      return KnownHandle(
+        owner: owner,
+        rc: rc,
+        version: v,
+        hash: hash,
+        atMs: at,
+      );
     } catch (_) {
       return null;
     }
@@ -294,8 +304,7 @@ Future<HandleChange?> handleKnownChange(
   }
   if (constantTimeEquals(rec.owner, known.owner)) return null;
   if (rec.kind == HandleRecordKind.recover &&
-      constantTimeEquals(
-          await handleRecoveryCommitment(rec.rpub!), known.rc)) {
+      constantTimeEquals(await handleRecoveryCommitment(rec.rpub!), known.rc)) {
     return null;
   }
   return HandleChange.owner;
@@ -356,7 +365,12 @@ class HandleLookupMemory {
           if (h != null) known[id] = h;
         }
       }
-      final m = HandleLookupMemory(log: log, key: key, bits: k as int?, known: known);
+      final m = HandleLookupMemory(
+        log: log,
+        key: key,
+        bits: k as int?,
+        known: known,
+      );
       m._trim();
       return m;
     } catch (_) {

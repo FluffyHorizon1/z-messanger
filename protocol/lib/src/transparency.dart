@@ -70,14 +70,19 @@ Future<SecretKey> ktValueKey(Uint8List accountEdPub) {
 }
 
 /// Seal a signed device list's JSON for the log: `nonce || ct || tag`.
-Future<Uint8List> ktSealValue(Uint8List accountEdPub, List<int> listJson,
-    {Uint8List? nonce}) async {
+Future<Uint8List> ktSealValue(
+  Uint8List accountEdPub,
+  List<int> listJson, {
+  Uint8List? nonce,
+}) async {
   final n = nonce ?? randomBytes(12);
   if (n.length != 12) throw ArgumentError('a nonce is 12 bytes');
-  final box = await _aead.encrypt(listJson,
-      secretKey: await ktValueKey(accountEdPub),
-      nonce: n,
-      aad: await ktLabel(accountEdPub));
+  final box = await _aead.encrypt(
+    listJson,
+    secretKey: await ktValueKey(accountEdPub),
+    nonce: n,
+    aad: await ktLabel(accountEdPub),
+  );
   return concatBytes([n, box.cipherText, box.mac.bytes]);
 }
 
@@ -103,11 +108,20 @@ Future<Uint8List?> ktOpenValue(Uint8List accountEdPub, Uint8List value) async {
 
 // --- §19.3 the log tree --------------------------------------------------------
 
-Future<Uint8List> ktLeafHash(List<int> input) =>
-    sha256Bytes(concatBytes([const [0x00], input]));
+Future<Uint8List> ktLeafHash(List<int> input) => sha256Bytes(
+      concatBytes([
+        const [0x00],
+        input,
+      ]),
+    );
 
-Future<Uint8List> ktNodeHash(List<int> left, List<int> right) =>
-    sha256Bytes(concatBytes([const [0x01], left, right]));
+Future<Uint8List> ktNodeHash(List<int> left, List<int> right) => sha256Bytes(
+      concatBytes([
+        const [0x01],
+        left,
+        right,
+      ]),
+    );
 
 /// RFC 9162 §2.1.3.2 — does [path] prove [leafHash] at [index] in a tree of
 /// [size] whose root is [root]?
@@ -191,10 +205,21 @@ Future<bool> ktVerifyConsistency({
 
 Future<Uint8List> ktMapLeafHash(Uint8List label, int index, int version) =>
     sha256Bytes(
-        concatBytes([const [0x10], label, _u64be(index), _u64be(version)]));
+      concatBytes([
+        const [0x10],
+        label,
+        _u64be(index),
+        _u64be(version),
+      ]),
+    );
 
-Future<Uint8List> ktMapNodeHash(List<int> left, List<int> right) =>
-    sha256Bytes(concatBytes([const [0x11], left, right]));
+Future<Uint8List> ktMapNodeHash(List<int> left, List<int> right) => sha256Bytes(
+      concatBytes([
+        const [0x11],
+        left,
+        right,
+      ]),
+    );
 
 List<Uint8List>? _empty;
 
@@ -337,18 +362,21 @@ Future<void> ktCheckHeadExtends({
   if (held == null) return;
   if (fresh.size < held.size) {
     throw KtVerifyException(
-        'the log shrank: held size ${held.size}, served ${fresh.size}');
+      'the log shrank: held size ${held.size}, served ${fresh.size}',
+    );
   }
   if (fresh.size == held.size) {
     if (!held.sameRootsAs(fresh)) {
       throw KtVerifyException(
-          'same size ${held.size}, different roots — a fork');
+        'same size ${held.size}, different roots — a fork',
+      );
     }
     return;
   }
   if (consistency == null) {
     throw KtVerifyException(
-        'no consistency proof from ${held.size} to ${fresh.size}');
+      'no consistency proof from ${held.size} to ${fresh.size}',
+    );
   }
   final ok = await ktVerifyConsistency(
     first: held.size,
@@ -359,7 +387,8 @@ Future<void> ktCheckHeadExtends({
   );
   if (!ok) {
     throw KtVerifyException(
-        'the head of size ${fresh.size} does not extend the held head of size ${held.size} — a fork');
+      'the head of size ${fresh.size} does not extend the held head of size ${held.size} — a fork',
+    );
   }
 }
 
@@ -418,7 +447,11 @@ class KtInclusionProof {
   final int index;
   final int size;
   final List<Uint8List> path;
-  KtInclusionProof({required this.index, required this.size, required this.path});
+  KtInclusionProof({
+    required this.index,
+    required this.size,
+    required this.path,
+  });
 
   static KtInclusionProof fromJson(Map<String, Object?> j) {
     final path = j['path'];
@@ -493,7 +526,8 @@ Future<KtLookupResult> ktVerifyLookup(
   if (!lookup.map.present) {
     if (lookup.entry != null || lookup.inclusion != null) {
       throw KtVerifyException(
-          'lookup: an entry was served with a proof of absence');
+        'lookup: an entry was served with a proof of absence',
+      );
     }
     return KtLookupResult(head: lookup.head, latest: null);
   }
@@ -501,18 +535,21 @@ Future<KtLookupResult> ktVerifyLookup(
   final inc = lookup.inclusion;
   if (entry == null || inc == null) {
     throw KtVerifyException(
-        'lookup: the map names an entry the response does not carry');
+      'lookup: the map names an entry the response does not carry',
+    );
   }
   if (!constantTimeEquals(entry.label, label)) {
     throw KtVerifyException('lookup: the entry is for another label');
   }
   if (entry.index != lookup.map.index || entry.version != lookup.map.version) {
     throw KtVerifyException(
-        'lookup: the entry (${entry.index}, v${entry.version}) is not the one the map names (${lookup.map.index}, v${lookup.map.version})');
+      'lookup: the entry (${entry.index}, v${entry.version}) is not the one the map names (${lookup.map.index}, v${lookup.map.version})',
+    );
   }
   if (inc.index != entry.index || inc.size != lookup.head.size) {
     throw KtVerifyException(
-        'lookup: the inclusion proof is not for this entry at the head\'s size');
+      'lookup: the inclusion proof is not for this entry at the head\'s size',
+    );
   }
   final ok = await ktVerifyInclusion(
     leafHash: await entry.leafHash(),
@@ -522,7 +559,9 @@ Future<KtLookupResult> ktVerifyLookup(
     path: inc.path,
   );
   if (!ok) {
-    throw KtVerifyException('lookup: the inclusion proof does not hash to logRoot');
+    throw KtVerifyException(
+      'lookup: the inclusion proof does not hash to logRoot',
+    );
   }
   return KtLookupResult(head: lookup.head, latest: entry);
 }
@@ -545,7 +584,9 @@ Future<KtEntry> ktVerifyHistoryItem(
     throw KtVerifyException('history: an entry for another label');
   }
   if (inc.index != entry.index || inc.size != head.size) {
-    throw KtVerifyException('history: inclusion is not for this entry at the head\'s size');
+    throw KtVerifyException(
+      'history: inclusion is not for this entry at the head\'s size',
+    );
   }
   final ok = await ktVerifyInclusion(
     leafHash: await entry.leafHash(),
@@ -554,7 +595,8 @@ Future<KtEntry> ktVerifyHistoryItem(
     root: head.logRoot,
     path: inc.path,
   );
-  if (!ok) throw KtVerifyException('history: inclusion does not hash to logRoot');
+  if (!ok)
+    throw KtVerifyException('history: inclusion does not hash to logRoot');
   return entry;
 }
 
@@ -648,8 +690,10 @@ class KtWitnessRecord {
   ///
   /// So the pin is the argument. There is no way to ask this question without
   /// answering "against whose key?" first.
-  Future<bool> verify(Uint8List logPub,
-      {required Uint8List expectedWitnessPub}) async {
+  Future<bool> verify(
+    Uint8List logPub, {
+    required Uint8List expectedWitnessPub,
+  }) async {
     if (!constantTimeEquals(expectedWitnessPub, witnessPub)) return false;
     if (!await head.verify(logPub)) return false;
     return _verify(witnessPub, ktWitnessInput(head), witnessSig);

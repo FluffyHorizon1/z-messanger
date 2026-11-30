@@ -189,8 +189,10 @@ class Handle {
     if (s.isEmpty) throw HandleFormatException(HandleProblem.empty);
     for (final r in s.runes) {
       if (!(_isLower(r) || _isDigit(r) || r == 0x5f || r == 0x2e)) {
-        throw HandleFormatException(HandleProblem.badCharacter,
-            character: String.fromCharCode(r));
+        throw HandleFormatException(
+          HandleProblem.badCharacter,
+          character: String.fromCharCode(r),
+        );
       }
     }
     final dot = s.indexOf('.');
@@ -302,7 +304,11 @@ Future<Uint8List> handleLabel(Handle handle) async {
 /// except the recovery key, which [handleRecoveryKey] derives.
 Future<Uint8List> handleKeyPublic(Uint8List seed) async {
   if (seed.length != 32) {
-    throw ArgumentError.value(seed.length, 'seed', 'an Ed25519 seed is 32 bytes');
+    throw ArgumentError.value(
+      seed.length,
+      'seed',
+      'an Ed25519 seed is 32 bytes',
+    );
   }
   final kp = await _ed.newKeyPairFromSeed(seed);
   return Uint8List.fromList((await kp.extractPublicKey()).bytes);
@@ -313,7 +319,10 @@ Future<Uint8List> handleKeyPublic(Uint8List seed) async {
 Future<String> introRoutingId(Uint8List introPub) async {
   if (introPub.length != 32) {
     throw ArgumentError.value(
-        introPub.length, 'introPub', 'an Ed25519 public key is 32 bytes');
+      introPub.length,
+      'introPub',
+      'an Ed25519 public key is 32 bytes',
+    );
   }
   return b64url(await sha256Bytes(introPub));
 }
@@ -330,7 +339,10 @@ const String handleIntroXSalt = 'z-handle-intro-x-v1';
 Future<Uint8List> handleIntroXSeed(Uint8List introSeed) async {
   if (introSeed.length != 32) {
     throw ArgumentError.value(
-        introSeed.length, 'introSeed', 'an Ed25519 seed is 32 bytes');
+      introSeed.length,
+      'introSeed',
+      'an Ed25519 seed is 32 bytes',
+    );
   }
   final okm = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
     secretKey: SecretKey(introSeed),
@@ -347,8 +359,9 @@ Future<Uint8List> handleIntroXSeed(Uint8List introSeed) async {
 /// client and [SealedEnvelope.open] take it like any other identity.
 Future<ZIdentity> handleIntroIdentity(Uint8List introSeed) async =>
     ZIdentity.fromSeeds(
-        edSeed: Uint8List.fromList(introSeed),
-        xSeed: await handleIntroXSeed(introSeed));
+      edSeed: Uint8List.fromList(introSeed),
+      xSeed: await handleIntroXSeed(introSeed),
+    );
 
 const String handleRecoverySalt = 'z-handle-recovery-v1';
 const String handleRcContext = 'z-handle-rc-v1:';
@@ -378,20 +391,26 @@ class HandleRecoveryKey {
 /// `rc = SHA-256("z-handle-rc-v1:" || recoveryPub)`.
 Future<Uint8List> handleRecoveryCommitment(Uint8List recoveryPub) {
   if (recoveryPub.length != 32) {
-    throw ArgumentError.value(recoveryPub.length, 'recoveryPub',
-        'an Ed25519 public key is 32 bytes');
+    throw ArgumentError.value(
+      recoveryPub.length,
+      'recoveryPub',
+      'an Ed25519 public key is 32 bytes',
+    );
   }
-  return sha256Bytes(
-      concatBytes([utf8.encode(handleRcContext), recoveryPub]));
+  return sha256Bytes(concatBytes([utf8.encode(handleRcContext), recoveryPub]));
 }
 
 /// The recovery key [code] derives for the handle whose label is [label].
 /// The label is the HKDF info, so one code recovers one handle and says
 /// nothing about any other.
 Future<HandleRecoveryKey> handleRecoveryKey(
-    RecoveryCode code, Uint8List label) async {
+  RecoveryCode code,
+  Uint8List label,
+) async {
   if (code.entropy.length != RecoveryCode.entropyBytes) {
-    throw ArgumentError('a recovery code is ${RecoveryCode.entropyBytes} bytes');
+    throw ArgumentError(
+      'a recovery code is ${RecoveryCode.entropyBytes} bytes',
+    );
   }
   if (label.length != handleLabelLength) {
     throw ArgumentError.value(label.length, 'label', 'a label is 32 bytes');
@@ -429,7 +448,8 @@ Future<RecoveryCode> parseHandleRecoveryCode(String input) {
       RecoveryCode.totalChars + handleRecoveryCodePrefix.length) {
     if (cleaned.startsWith('ZBK')) {
       throw const FormatException(
-          'that is a backup recovery code; a handle has its own');
+        'that is a backup recovery code; a handle has its own',
+      );
     }
     if (cleaned.startsWith(handleRecoveryCodePrefix)) {
       body = cleaned.substring(handleRecoveryCodePrefix.length);
@@ -501,57 +521,93 @@ class HandleRecord {
   /// ([handleRecoverInput]).
   final Uint8List? rsig;
 
-  HandleRecord._(this.kind, this.owner, this.intro, this.xintro, this.pow,
-      this.rc, this.rpub, this.rsig) {
+  HandleRecord._(
+    this.kind,
+    this.owner,
+    this.intro,
+    this.xintro,
+    this.pow,
+    this.rc,
+    this.rpub,
+    this.rsig,
+  ) {
     final why = _problem(kind, owner, intro, xintro, pow, rc, rpub, rsig);
     if (why != null) throw ArgumentError(why);
   }
 
   /// The first entry for a label: it fixes the owner and the recovery
   /// commitment.
-  factory HandleRecord.claim(
-          {required Uint8List owner,
-          required Uint8List? intro,
-          required Uint8List? xintro,
-          required int pow,
-          required Uint8List rc}) =>
+  factory HandleRecord.claim({
+    required Uint8List owner,
+    required Uint8List? intro,
+    required Uint8List? xintro,
+    required int pow,
+    required Uint8List rc,
+  }) =>
       HandleRecord._(
-          HandleRecordKind.claim, owner, intro, xintro, pow, rc, null, null);
+        HandleRecordKind.claim,
+        owner,
+        intro,
+        xintro,
+        pow,
+        rc,
+        null,
+        null,
+      );
 
   /// A change by the current owner — of the introduction keys (rotate them,
   /// or null both to pause or retire the handle) or the difficulty. [owner]
   /// and [rc] must be the current ones: changing either is a recover.
-  factory HandleRecord.update(
-          {required Uint8List owner,
-          required Uint8List? intro,
-          required Uint8List? xintro,
-          required int pow,
-          required Uint8List rc}) =>
+  factory HandleRecord.update({
+    required Uint8List owner,
+    required Uint8List? intro,
+    required Uint8List? xintro,
+    required int pow,
+    required Uint8List rc,
+  }) =>
       HandleRecord._(
-          HandleRecordKind.update, owner, intro, xintro, pow, rc, null, null);
+        HandleRecordKind.update,
+        owner,
+        intro,
+        xintro,
+        pow,
+        rc,
+        null,
+        null,
+      );
 
   /// A new owner and a new commitment, authorised by the recovery key the
   /// current commitment names ([rpub], [rsig] from [signHandleRecovery]).
-  factory HandleRecord.recover(
-          {required Uint8List owner,
-          required Uint8List? intro,
-          required Uint8List? xintro,
-          required int pow,
-          required Uint8List rc,
-          required Uint8List rpub,
-          required Uint8List rsig}) =>
+  factory HandleRecord.recover({
+    required Uint8List owner,
+    required Uint8List? intro,
+    required Uint8List? xintro,
+    required int pow,
+    required Uint8List rc,
+    required Uint8List rpub,
+    required Uint8List rsig,
+  }) =>
       HandleRecord._(
-          HandleRecordKind.recover, owner, intro, xintro, pow, rc, rpub, rsig);
+        HandleRecordKind.recover,
+        owner,
+        intro,
+        xintro,
+        pow,
+        rc,
+        rpub,
+        rsig,
+      );
 
   static String? _problem(
-      HandleRecordKind kind,
-      Uint8List owner,
-      Uint8List? intro,
-      Uint8List? xintro,
-      int pow,
-      Uint8List rc,
-      Uint8List? rpub,
-      Uint8List? rsig) {
+    HandleRecordKind kind,
+    Uint8List owner,
+    Uint8List? intro,
+    Uint8List? xintro,
+    int pow,
+    Uint8List rc,
+    Uint8List? rpub,
+    Uint8List? rsig,
+  ) {
     // Every key a strong one (§21.4, [handleStrongEdKey]): a small-order key
     // is one any signature verifies under, and an encoding at or above p is
     // a second spelling of a key.
@@ -577,7 +633,8 @@ class HandleRecord {
     }
     if (rc.length != 32) return 'rc is ${rc.length} bytes, not 32';
     if (kind == HandleRecordKind.recover) {
-      if (rpub == null || rsig == null) return 'a recover carries rpub and rsig';
+      if (rpub == null || rsig == null)
+        return 'a recover carries rpub and rsig';
       if (rpub.length != 32) return 'rpub is ${rpub.length} bytes, not 32';
       if (!handleStrongEdKey(rpub)) return 'rpub is not a strong Ed25519 key';
       if (rsig.length != 64) return 'rsig is ${rsig.length} bytes, not 64';
@@ -600,7 +657,8 @@ class HandleRecord {
       };
 
   /// The value's bytes: [toJson] as compact JSON, UTF-8 (all ASCII).
-  Uint8List encode() => Uint8List.fromList(utf8.encode(canonicalJson(toJson())));
+  Uint8List encode() =>
+      Uint8List.fromList(utf8.encode(canonicalJson(toJson())));
 
   /// Parses a value and refuses it unless re-encoding what was parsed gives
   /// back exactly [value]: no whitespace, no other member order, no extra or
@@ -610,7 +668,8 @@ class HandleRecord {
   static HandleRecord decode(List<int> value) {
     if (value.length > handleMaxValueBytes) {
       throw HandleRecordFormatException(
-          '${value.length} bytes, over $handleMaxValueBytes');
+        '${value.length} bytes, over $handleMaxValueBytes',
+      );
     }
     final Object? j;
     try {
@@ -626,7 +685,9 @@ class HandleRecord {
       'claim' => HandleRecordKind.claim,
       'update' => HandleRecordKind.update,
       'recover' => HandleRecordKind.recover,
-      _ => throw HandleRecordFormatException('k is not claim, update or recover'),
+      _ => throw HandleRecordFormatException(
+          'k is not claim, update or recover',
+        ),
     };
     final pow = m['pow'];
     if (pow is! int) throw HandleRecordFormatException('pow is not an integer');
@@ -655,11 +716,20 @@ class HandleRecord {
     final rsig = recover ? bytes('rsig') : null;
     final why = _problem(kind, owner, intro, xintro, pow, rc, rpub, rsig);
     if (why != null) throw HandleRecordFormatException(why);
-    final record =
-        HandleRecord._(kind, owner, intro, xintro, pow, rc, rpub, rsig);
+    final record = HandleRecord._(
+      kind,
+      owner,
+      intro,
+      xintro,
+      pow,
+      rc,
+      rpub,
+      rsig,
+    );
     if (!constantTimeEquals(record.encode(), value)) {
       throw HandleRecordFormatException(
-          'not the canonical encoding of what it says');
+        'not the canonical encoding of what it says',
+      );
     }
     return record;
   }
@@ -687,11 +757,12 @@ class HandleEntry {
   /// Ed25519 by the owner key the rule names, over [handlePublishInput].
   final Uint8List sig;
 
-  HandleEntry(
-      {required this.label,
-      required this.version,
-      required this.value,
-      required this.sig});
+  HandleEntry({
+    required this.label,
+    required this.version,
+    required this.value,
+    required this.sig,
+  });
 
   /// The body of `POST /kt/v1/publish` to a handle-mode log (§21.4):
   /// the label `b64url`, the value and signature `b64` as the KT publish
@@ -711,10 +782,11 @@ Uint8List _u64be(int n) {
 }
 
 /// `utf8("z-handle-publish-v1:") || label || u64be(v) || SHA-256(value)`.
-Future<Uint8List> handlePublishInput(
-    {required Uint8List label,
-    required int version,
-    required Uint8List value}) async {
+Future<Uint8List> handlePublishInput({
+  required Uint8List label,
+  required int version,
+  required Uint8List value,
+}) async {
   if (label.length != handleLabelLength) {
     throw ArgumentError.value(label.length, 'label', 'a label is 32 bytes');
   }
@@ -729,27 +801,34 @@ Future<Uint8List> handlePublishInput(
 /// `utf8("z-handle-recover-v1:") || label || u64be(v) || owner || rc` —
 /// the new owner and the new commitment, which is what the recovery key
 /// authorises.
-Uint8List handleRecoverInput(
-    {required Uint8List label,
-    required int version,
-    required Uint8List owner,
-    required Uint8List rc}) {
+Uint8List handleRecoverInput({
+  required Uint8List label,
+  required int version,
+  required Uint8List owner,
+  required Uint8List rc,
+}) {
   if (label.length != 32 || owner.length != 32 || rc.length != 32) {
     throw ArgumentError('label, owner and rc are 32 bytes each');
   }
-  return concatBytes(
-      [utf8.encode(handleRecoverContext), label, _u64be(version), owner, rc]);
+  return concatBytes([
+    utf8.encode(handleRecoverContext),
+    label,
+    _u64be(version),
+    owner,
+    rc,
+  ]);
 }
 
 /// Signs [record] as entry [version] of [label] with the owner seed. The
 /// seed must be the key the record names as its owner: for a claim and an
 /// update that is the owner the rule checks, and for a recover it is the
 /// NEW owner, which signs the entry that installs it.
-Future<HandleEntry> signHandleEntry(
-    {required Uint8List label,
-    required int version,
-    required HandleRecord record,
-    required Uint8List ownerSeed}) async {
+Future<HandleEntry> signHandleEntry({
+  required Uint8List label,
+  required int version,
+  required HandleRecord record,
+  required Uint8List ownerSeed,
+}) async {
   if (version < 1 || version > handleMaxVersion) {
     throw ArgumentError.value(version, 'version', 'not in 1..2^53-1');
   }
@@ -760,27 +839,31 @@ Future<HandleEntry> signHandleEntry(
   }
   final value = record.encode();
   final sig = await _ed.sign(
-      await handlePublishInput(label: label, version: version, value: value),
-      keyPair: kp);
+    await handlePublishInput(label: label, version: version, value: value),
+    keyPair: kp,
+  );
   return HandleEntry(
-      label: label,
-      version: version,
-      value: value,
-      sig: Uint8List.fromList(sig.bytes));
+    label: label,
+    version: version,
+    value: value,
+    sig: Uint8List.fromList(sig.bytes),
+  );
 }
 
 /// `rsig`: the recovery key's signature authorising [owner] and [rc] as
 /// entry [version] of [label] ([handleRecoverInput]).
-Future<Uint8List> signHandleRecovery(
-    {required Uint8List recoverySeed,
-    required Uint8List label,
-    required int version,
-    required Uint8List owner,
-    required Uint8List rc}) async {
+Future<Uint8List> signHandleRecovery({
+  required Uint8List recoverySeed,
+  required Uint8List label,
+  required int version,
+  required Uint8List owner,
+  required Uint8List rc,
+}) async {
   final kp = await _ed.newKeyPairFromSeed(recoverySeed);
   final sig = await _ed.sign(
-      handleRecoverInput(label: label, version: version, owner: owner, rc: rc),
-      keyPair: kp);
+    handleRecoverInput(label: label, version: version, owner: owner, rc: rc),
+    keyPair: kp,
+  );
   return Uint8List.fromList(sig.bytes);
 }
 
@@ -850,7 +933,10 @@ class HandleState {
 /// §21.4 ([ed25519VerifyStrict]) — every handle signature, `sig`, `rsig`
 /// and `ia`, is checked with this and nothing else.
 Future<bool> verifyHandleSignature(
-        Uint8List pub, Uint8List data, Uint8List sig) async =>
+  Uint8List pub,
+  Uint8List data,
+  Uint8List sig,
+) async =>
     ed25519VerifyStrict(pub, data, sig);
 
 Future<bool> _verify(Uint8List pub, Uint8List data, Uint8List sig) =>
@@ -869,7 +955,9 @@ Future<bool> _verify(Uint8List pub, Uint8List data, Uint8List sig) =>
 /// and a client name the same refusal, and a refusal names the label's
 /// version only to an entry its owner or its recovery key signed.
 Future<HandleState> applyHandleEntry(
-    HandleState? current, HandleEntry entry) async {
+  HandleState? current,
+  HandleEntry entry,
+) async {
   Never refuse(HandleRefusal r, String d) => throw HandleRefusedException(r, d);
 
   // The entry's shape. Nothing here reads the value.
@@ -884,8 +972,10 @@ Future<HandleState> applyHandleEntry(
   }
   // Rule 6: nothing else is read from an oversize value.
   if (entry.value.length > handleMaxValueBytes) {
-    refuse(HandleRefusal.tooLarge,
-        'the value is ${entry.value.length} bytes, over $handleMaxValueBytes');
+    refuse(
+      HandleRefusal.tooLarge,
+      'the value is ${entry.value.length} bytes, over $handleMaxValueBytes',
+    );
   }
   final HandleRecord record;
   try {
@@ -898,20 +988,28 @@ Future<HandleState> applyHandleEntry(
   // the current owner (an update must name it: rule 3, below), or the new
   // owner a recover installs — and a recover's `rsig` by its `rpub`.
   final publishInput = await handlePublishInput(
-      label: entry.label, version: entry.version, value: entry.value);
+    label: entry.label,
+    version: entry.version,
+    value: entry.value,
+  );
   if (!await _verify(record.owner, publishInput, entry.sig)) {
-    refuse(HandleRefusal.badSignature,
-        'sig is not the signature of the owner the record names');
+    refuse(
+      HandleRefusal.badSignature,
+      'sig is not the signature of the owner the record names',
+    );
   }
   if (record.kind == HandleRecordKind.recover) {
     final rInput = handleRecoverInput(
-        label: entry.label,
-        version: entry.version,
-        owner: record.owner,
-        rc: record.rc);
+      label: entry.label,
+      version: entry.version,
+      owner: record.owner,
+      rc: record.rc,
+    );
     if (!await _verify(record.rpub!, rInput, record.rsig!)) {
-      refuse(HandleRefusal.badRecoverySignature,
-          'rsig does not verify under rpub over the new owner and rc');
+      refuse(
+        HandleRefusal.badRecoverySignature,
+        'rsig does not verify under rpub over the new owner and rc',
+      );
     }
   }
 
@@ -922,8 +1020,10 @@ Future<HandleState> applyHandleEntry(
   // Rules 1 and 2: the first entry is a claim, and no other entry is.
   if (current == null) {
     if (record.kind != HandleRecordKind.claim) {
-      refuse(HandleRefusal.notClaimed,
-          'the first entry for a label is a ${record.kind.name}, not a claim');
+      refuse(
+        HandleRefusal.notClaimed,
+        'the first entry for a label is a ${record.kind.name}, not a claim',
+      );
     }
   } else if (record.kind == HandleRecordKind.claim) {
     refuse(HandleRefusal.taken, 'the label is already claimed');
@@ -935,19 +1035,27 @@ Future<HandleState> applyHandleEntry(
       // Rule 3: an update keeps the owner — so the current owner signed it —
       // and the commitment.
       if (!constantTimeEquals(record.owner, current!.owner)) {
-        refuse(HandleRefusal.ownerChanged,
-            'an update names another owner; changing the owner is a recover');
+        refuse(
+          HandleRefusal.ownerChanged,
+          'an update names another owner; changing the owner is a recover',
+        );
       }
       if (!constantTimeEquals(record.rc, current.rc)) {
-        refuse(HandleRefusal.rcChanged,
-            'an update changes the recovery commitment');
+        refuse(
+          HandleRefusal.rcChanged,
+          'an update changes the recovery commitment',
+        );
       }
     case HandleRecordKind.recover:
       // Rule 4: the recovery key is the one the current rc commits to.
       if (!constantTimeEquals(
-          await handleRecoveryCommitment(record.rpub!), current!.rc)) {
-        refuse(HandleRefusal.wrongRecoveryKey,
-            'rpub is not the key the current commitment names');
+        await handleRecoveryCommitment(record.rpub!),
+        current!.rc,
+      )) {
+        refuse(
+          HandleRefusal.wrongRecoveryKey,
+          'rpub is not the key the current commitment names',
+        );
       }
   }
   // Rule 5, last: the label's NEXT version — 1 for a claim, the current one
@@ -957,11 +1065,12 @@ Future<HandleState> applyHandleEntry(
   final next = current == null ? 1 : current.version + 1;
   if (entry.version != next) {
     refuse(
-        HandleRefusal.staleVersion,
-        current == null
-            ? 'a claim is version 1, not ${entry.version}'
-            : 'the label is at version ${current.version}: the next entry is '
-                '$next, not ${entry.version}');
+      HandleRefusal.staleVersion,
+      current == null
+          ? 'a claim is version 1, not ${entry.version}'
+          : 'the label is at version ${current.version}: the next entry is '
+              '$next, not ${entry.version}',
+    );
   }
   return HandleState(Uint8List.fromList(entry.label), entry.version, record);
 }
@@ -987,7 +1096,8 @@ class HandleHistoryVerdict {
 /// could have served: a client treats the handle as unresolvable, a mirror
 /// reports the log, and the log refuses to start from such a file.
 Future<HandleHistoryVerdict> checkHandleHistory(
-    Iterable<HandleEntry> entries) async {
+  Iterable<HandleEntry> entries,
+) async {
   HandleState? state;
   var i = 0;
   for (final e in entries) {
@@ -1015,11 +1125,12 @@ int introPowDay(int unixMs) => (unixMs / _msPerDay).floor();
 /// `utf8("z-intro-pow-v1:") || ridBytes(32) || u32be(day) || envelopeHash(32)
 /// || nonce(16)` — 99 bytes, whose SHA-256 must start with the record's
 /// `pow` zero bits.
-Uint8List introPowInput(
-    {required Uint8List ridBytes,
-    required int day,
-    required Uint8List envelopeHash,
-    required Uint8List nonce}) {
+Uint8List introPowInput({
+  required Uint8List ridBytes,
+  required int day,
+  required Uint8List envelopeHash,
+  required Uint8List nonce,
+}) {
   if (ridBytes.length != 32 || envelopeHash.length != 32) {
     throw ArgumentError('the routing id and the envelope hash are 32 bytes');
   }
@@ -1082,12 +1193,13 @@ Uint8List _ridBytes(String rid) =>
 /// up, and the answer is re-checked with an independent SHA-256 before it is
 /// returned. A relay that refuses a stamp (`pow_required`) names its own
 /// `day`; a client re-stamps once with that day (§21.7).
-Uint8List createIntroPowStamp(
-    {required String introRid,
-    required int day,
-    required List<int> envelope,
-    required int bits,
-    Uint8List? startNonce}) {
+Uint8List createIntroPowStamp({
+  required String introRid,
+  required int day,
+  required List<int> envelope,
+  required int bits,
+  Uint8List? startNonce,
+}) {
   if (bits < 0 || bits > 32) {
     throw ArgumentError.value(bits, 'bits', 'a stamp is made for 0..32 bits');
   }
@@ -1095,12 +1207,17 @@ Uint8List createIntroPowStamp(
   const sha = DartSha256();
   final envHash = Uint8List.fromList(sha.hashSync(envelope).bytes);
   final nonce = Uint8List.fromList(
-      startNonce ?? randomBytes(introPowNonceLength));
+    startNonce ?? randomBytes(introPowNonceLength),
+  );
   if (nonce.length != introPowNonceLength) {
     throw ArgumentError('a nonce is $introPowNonceLength bytes');
   }
   final input = introPowInput(
-      ridBytes: rid, day: day, envelopeHash: envHash, nonce: nonce);
+    ridBytes: rid,
+    day: day,
+    envelopeHash: envHash,
+    nonce: nonce,
+  );
   // 99 bytes: block 1 (bytes 0..63) never changes, so its compression is
   // done once; block 2 holds the last 35 bytes (19 of the envelope hash, then
   // the nonce at 19..34) and the padding, and is the only one hashed per try.
@@ -1130,8 +1247,14 @@ Uint8List createIntroPowStamp(
     st.setAll(0, mid);
     _sha256Compress(st, w);
     if (st[0] & mask == 0) {
-      final check = sha.hashSync(introPowInput(
-          ridBytes: rid, day: day, envelopeHash: envHash, nonce: nonce));
+      final check = sha.hashSync(
+        introPowInput(
+          ridBytes: rid,
+          day: day,
+          envelopeHash: envHash,
+          nonce: nonce,
+        ),
+      );
       if (introPowZeroBits(check.bytes) < bits) {
         throw StateError('stamp search and SHA-256 disagree');
       }
@@ -1147,41 +1270,47 @@ Uint8List createIntroPowStamp(
 
 /// Whether [nonce] is a stamp of at least [bits] for ([introRid], [day],
 /// `SHA-256(envelope)`).
-Future<bool> verifyIntroPowStamp(
-    {required String introRid,
-    required int day,
-    required List<int> envelope,
-    required Uint8List nonce,
-    required int bits}) async {
+Future<bool> verifyIntroPowStamp({
+  required String introRid,
+  required int day,
+  required List<int> envelope,
+  required Uint8List nonce,
+  required int bits,
+}) async {
   if (nonce.length != introPowNonceLength || day < 0 || day > 0xffffffff) {
     return false;
   }
   final rid = _tryRidBytes(introRid);
   if (rid == null) return false;
-  final digest = await sha256Bytes(introPowInput(
+  final digest = await sha256Bytes(
+    introPowInput(
       ridBytes: rid,
       day: day,
       envelopeHash: await sha256Bytes(envelope),
-      nonce: nonce));
+      nonce: nonce,
+    ),
+  );
   return introPowZeroBits(digest) >= bits;
 }
 
 /// The relay's acceptance (§21.6, here so a client can check its own): a
 /// stamp made for the relay's today or yesterday, by the clock [nowMs].
-Future<bool> introPowAcceptable(
-    {required String introRid,
-    required List<int> envelope,
-    required Uint8List nonce,
-    required int bits,
-    required int nowMs}) async {
+Future<bool> introPowAcceptable({
+  required String introRid,
+  required List<int> envelope,
+  required Uint8List nonce,
+  required int bits,
+  required int nowMs,
+}) async {
   final today = introPowDay(nowMs);
   for (final day in [today, today - 1]) {
     if (await verifyIntroPowStamp(
-        introRid: introRid,
-        day: day,
-        envelope: envelope,
-        nonce: nonce,
-        bits: bits)) {
+      introRid: introRid,
+      day: day,
+      envelope: envelope,
+      nonce: nonce,
+      bits: bits,
+    )) {
       return true;
     }
   }
@@ -1264,19 +1393,23 @@ const String introAckContext = 'z-intro-ack-v1:';
 /// requester), and these are the only bytes both ends hold identically: the
 /// requester built them, and the owner verified the signature over them.
 Future<Uint8List> contactRequestId(ContactRequest request) => sha256Bytes(
-    ContactRequest.signingInput(request.bundle, request.toRid, request.ts));
+      ContactRequest.signingInput(request.bundle, request.toRid, request.ts),
+    );
 
 /// `utf8("z-intro-ack-v1:") || requesterRidBytes(32) || ownerAccountEdPub(32)
 /// || creqId(32)`.
-Uint8List introAckInput(
-    {required Uint8List requesterRidBytes,
-    required Uint8List ownerAccountEdPub,
-    required Uint8List creqId}) {
+Uint8List introAckInput({
+  required Uint8List requesterRidBytes,
+  required Uint8List ownerAccountEdPub,
+  required Uint8List creqId,
+}) {
   if (requesterRidBytes.length != 32 ||
       ownerAccountEdPub.length != 32 ||
       creqId.length != 32) {
-    throw ArgumentError('the requester, the owner and the request id are 32 '
-        'bytes each');
+    throw ArgumentError(
+      'the requester, the owner and the request id are 32 '
+      'bytes each',
+    );
   }
   return concatBytes([
     utf8.encode(introAckContext),
@@ -1290,18 +1423,21 @@ Uint8List introAckInput(
 /// [ownerAccountEdPub] accepts the request [creqId] that [requesterRid] sent
 /// to my mailbox" — `b64url(Ed25519(introSeed, introAckInput))`, carried on
 /// the `creq` an acceptance sends back (§21.7).
-Future<String> signIntroAck(
-    {required Uint8List introSeed,
-    required String requesterRid,
-    required Uint8List ownerAccountEdPub,
-    required Uint8List creqId}) async {
+Future<String> signIntroAck({
+  required Uint8List introSeed,
+  required String requesterRid,
+  required Uint8List ownerAccountEdPub,
+  required Uint8List creqId,
+}) async {
   final kp = await _ed.newKeyPairFromSeed(introSeed);
   final sig = await _ed.sign(
-      introAckInput(
-          requesterRidBytes: _ridBytes(requesterRid),
-          ownerAccountEdPub: ownerAccountEdPub,
-          creqId: creqId),
-      keyPair: kp);
+    introAckInput(
+      requesterRidBytes: _ridBytes(requesterRid),
+      ownerAccountEdPub: ownerAccountEdPub,
+      creqId: creqId,
+    ),
+    keyPair: kp,
+  );
   return b64url(sig.bytes);
 }
 
@@ -1310,12 +1446,13 @@ Future<String> signIntroAck(
 /// [requesterRid]. The requester checks it against the introduction key it
 /// resolved for its pending request, and the account key the acceptance
 /// itself came from.
-Future<bool> verifyIntroAck(
-    {required String ia,
-    required Uint8List introPub,
-    required String requesterRid,
-    required Uint8List ownerAccountEdPub,
-    required Uint8List creqId}) async {
+Future<bool> verifyIntroAck({
+  required String ia,
+  required Uint8List introPub,
+  required String requesterRid,
+  required Uint8List ownerAccountEdPub,
+  required Uint8List creqId,
+}) async {
   final Uint8List sig;
   try {
     sig = unb64url(ia);
@@ -1327,12 +1464,14 @@ Future<bool> verifyIntroAck(
     return false;
   }
   return _verify(
-      introPub,
-      introAckInput(
-          requesterRidBytes: rid,
-          ownerAccountEdPub: ownerAccountEdPub,
-          creqId: creqId),
-      sig);
+    introPub,
+    introAckInput(
+      requesterRidBytes: rid,
+      ownerAccountEdPub: ownerAccountEdPub,
+      creqId: creqId,
+    ),
+    sig,
+  );
 }
 
 // =============================================================================
@@ -1425,10 +1564,15 @@ class IntroLinkFormatException extends FormatException {
 Uint8List introLinkCheck(List<int> body) {
   if (body.length != introLinkBodyBytes) {
     throw ArgumentError.value(
-        body.length, 'body', 'a link body is $introLinkBodyBytes bytes');
+      body.length,
+      'body',
+      'a link body is $introLinkBodyBytes bytes',
+    );
   }
-  final digest = const DartSha256()
-      .hashSync([...utf8.encode(introLinkContext), ...body]).bytes;
+  final digest = const DartSha256().hashSync([
+    ...utf8.encode(introLinkContext),
+    ...body,
+  ]).bytes;
   return Uint8List.fromList(digest.sublist(0, introLinkCheckBytes));
 }
 
@@ -1498,10 +1642,11 @@ class IntroLink {
   /// The link naming [intro] and [xintro] at [pow]. Throws [ArgumentError]
   /// for anything [parse] would refuse to read back, so no code is made that
   /// a reader refuses.
-  factory IntroLink(
-      {required int pow,
-      required Uint8List intro,
-      required Uint8List xintro}) {
+  factory IntroLink({
+    required int pow,
+    required Uint8List intro,
+    required Uint8List xintro,
+  }) {
     if (intro.length != 32 || xintro.length != 32) {
       throw ArgumentError('intro and xintro are 32 bytes each');
     }
@@ -1510,14 +1655,19 @@ class IntroLink {
       throw ArgumentError('not a link a reader takes: ${why.name}');
     }
     return IntroLink._(
-        pow, Uint8List.fromList(intro), Uint8List.fromList(xintro));
+      pow,
+      Uint8List.fromList(intro),
+      Uint8List.fromList(xintro),
+    );
   }
 
   /// The link [introSeed] makes: `intro`, `xintro` and the mailbox exactly
   /// as §21.3 derives a handle's ([handleIntroIdentity]), so the owner
   /// drains it, opens its requests and signs `ia` as for a handle.
-  static Future<IntroLink> fromSeed(Uint8List introSeed,
-      {int pow = introLinkDefaultPow}) async {
+  static Future<IntroLink> fromSeed(
+    Uint8List introSeed, {
+    int pow = introLinkDefaultPow,
+  }) async {
     final id = await handleIntroIdentity(introSeed);
     return IntroLink(pow: pow, intro: id.edPub, xintro: id.xPub);
   }
@@ -1553,9 +1703,11 @@ class IntroLink {
     final hash = s.indexOf('#');
     if (hash >= 0) s = s.substring(hash + 1);
     if (!s.startsWith(introLinkPrefix)) {
-      refuse(_startsAsNewerLink(s)
-          ? IntroLinkProblem.newerVersion
-          : IntroLinkProblem.notALink);
+      refuse(
+        _startsAsNewerLink(s)
+            ? IntroLinkProblem.newerVersion
+            : IntroLinkProblem.notALink,
+      );
     }
     final encoded = s.substring(introLinkPrefix.length);
     if (!encoded.codeUnits.every(_isB64urlChar)) {
@@ -1567,7 +1719,9 @@ class IntroLink {
     final raw = unb64url(encoded);
     final body = Uint8List.sublistView(raw, 0, introLinkBodyBytes);
     if (!constantTimeEquals(
-        introLinkCheck(body), Uint8List.sublistView(raw, introLinkBodyBytes))) {
+      introLinkCheck(body),
+      Uint8List.sublistView(raw, introLinkBodyBytes),
+    )) {
       refuse(IntroLinkProblem.badCheck);
     }
     final intro = Uint8List.fromList(body.sublist(1, 33));
@@ -1600,7 +1754,10 @@ class IntroLink {
   /// then the two keys strong by §21.4's one rule — the rule a handle
   /// record's keys are held to.
   static IntroLinkProblem? _contentProblem(
-      int pow, Uint8List intro, Uint8List xintro) {
+    int pow,
+    Uint8List intro,
+    Uint8List xintro,
+  ) {
     if (pow < handlePowMinBits || pow > handlePowMaxBits) {
       return IntroLinkProblem.powOutOfRange;
     }

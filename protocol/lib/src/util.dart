@@ -98,6 +98,7 @@ String base32Groups(Uint8List data) {
   }
   return groups.join('-');
 }
+
 Uint8List unb64(String s) => Uint8List.fromList(base64Decode(s));
 
 String b64url(List<int> bytes) => base64UrlEncode(bytes).replaceAll('=', '');

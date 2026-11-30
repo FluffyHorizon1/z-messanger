@@ -111,8 +111,7 @@ class Tap {
   final int relayPort;
   final conns = <TapConn>[];
   String get url => 'ws://127.0.0.1:${server.port}';
-  int sendsTo(String rid) =>
-      conns.fold(0, (n, c) => n + c.sendsTo(rid).length);
+  int sendsTo(String rid) => conns.fold(0, (n, c) => n + c.sendsTo(rid).length);
 
   static Future<Tap> start(int relayPort) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -126,8 +125,10 @@ class Tap {
         await req.response.close();
         return;
       }
-      final up = await WebSocket.connect('ws://127.0.0.1:$relayPort',
-          headers: {'host': req.headers.value('host') ?? ''});
+      final up = await WebSocket.connect(
+        'ws://127.0.0.1:$relayPort',
+        headers: {'host': req.headers.value('host') ?? ''},
+      );
       final c = TapConn(tap.conns.length);
       tap.conns.add(c);
       Map<String, Object?>? parse(dynamic d) {
@@ -140,22 +141,33 @@ class Tap {
         }
       }
 
-      down.listen((d) {
-        final f = parse(d);
-        if (f != null) {
-          c.up.add(f);
-          if (f['t'] == 'auth' && f['pub'] is String) {
-            unawaited(sha256Bytes(base64Decode(f['pub'] as String))
-                .then((h) => c.authRid = b64url(h)));
+      down.listen(
+        (d) {
+          final f = parse(d);
+          if (f != null) {
+            c.up.add(f);
+            if (f['t'] == 'auth' && f['pub'] is String) {
+              unawaited(
+                sha256Bytes(
+                  base64Decode(f['pub'] as String),
+                ).then((h) => c.authRid = b64url(h)),
+              );
+            }
           }
-        }
-        up.add(d);
-      }, onDone: () => up.close(), onError: (_) => up.close());
-      up.listen((d) {
-        final f = parse(d);
-        if (f != null) c.down.add(f);
-        down.add(d);
-      }, onDone: () => down.close(), onError: (_) => down.close());
+          up.add(d);
+        },
+        onDone: () => up.close(),
+        onError: (_) => up.close(),
+      );
+      up.listen(
+        (d) {
+          final f = parse(d);
+          if (f != null) c.down.add(f);
+          down.add(d);
+        },
+        onDone: () => down.close(),
+        onError: (_) => down.close(),
+      );
     });
     return tap;
   }
@@ -177,8 +189,8 @@ class _CountingFetcher implements KtFetcher {
   }
 }
 
-Matcher failsWith(HandleFailure f) => throwsA(
-    isA<HandleException>().having((e) => e.failure, 'failure', f));
+Matcher failsWith(HandleFailure f) =>
+    throwsA(isA<HandleException>().having((e) => e.failure, 'failure', f));
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -193,8 +205,9 @@ void main() {
   late Uint8List logPub;
   late Tap tap;
   late Tap tapB; // the linked device's own way in (criterion 11)
-  final logSeed =
-      Uint8List.fromList(List<int>.generate(32, (i) => (i * 11 + 5) & 0xff));
+  final logSeed = Uint8List.fromList(
+    List<int>.generate(32, (i) => (i * 11 + 5) & 0xff),
+  );
   final temps = <Directory>[];
   final services = <ChatService>[];
   final raws = <RelayClient>[];
@@ -209,8 +222,9 @@ void main() {
   Future<void> healthy(int port, String what) async {
     for (var i = 0; i < 100; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -222,47 +236,58 @@ void main() {
 
   setUpAll(() async {
     relayPort = await freePort();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}server',
-        environment: {
-          'PORT': '$relayPort',
-          'LOG_LEVEL': 'silent',
-          'METRICS_TOKEN': metricsToken,
-          // The relay paces new flags per address and `intro` frames per
-          // mailbox (§21.6). Every account here comes from 127.0.0.1 and the
-          // tests drain in quick succession, so paced at the defaults some
-          // mailboxes would go unflagged, and this file asserts what the
-          // relay does for a flagged one. `handle_inbox_test.dart` 7 is where
-          // the pacing itself is tested.
-          'INTRO_NEW_PER_IP_PER_MIN': '100000',
-          'INTRO_PER_RID_PER_MIN': '100000',
-        });
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}server',
+      environment: {
+        'PORT': '$relayPort',
+        'LOG_LEVEL': 'silent',
+        'METRICS_TOKEN': metricsToken,
+        // The relay paces new flags per address and `intro` frames per
+        // mailbox (§21.6). Every account here comes from 127.0.0.1 and the
+        // tests drain in quick succession, so paced at the defaults some
+        // mailboxes would go unflagged, and this file asserts what the
+        // relay does for a flagged one. `handle_inbox_test.dart` 7 is where
+        // the pacing itself is tested.
+        'INTRO_NEW_PER_IP_PER_MIN': '100000',
+        'INTRO_PER_RID_PER_MIN': '100000',
+      },
+    );
     relay.stdout.drain<void>();
     relay.stderr.drain<void>();
     await healthy(relayPort, 'the relay');
     logPort = await freePort();
-    log = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}kt',
-        environment: {
-          'KT_MODE': 'handles',
-          'KT_SEED': [for (final b in logSeed) b.toRadixString(16).padLeft(2, '0')]
-              .join(),
-          'KT_EPHEMERAL': '1',
-          'KT_PORT': '$logPort',
-          // The publish gates are kt/test/publish_limits.test.js's business;
-          // every claim and update in this file shares them.
-          'PUBLISH_PER_MIN': '1000000',
-          'PUBLISH_PER_MIN_TOTAL': '1000000',
-          'PUBLISH_PER_ACCT_PER_DAY': '1000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_ADDR_PER_MIN': '1000000',
-        });
+    log = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}kt',
+      environment: {
+        'KT_MODE': 'handles',
+        'KT_SEED': [
+          for (final b in logSeed) b.toRadixString(16).padLeft(2, '0'),
+        ].join(),
+        'KT_EPHEMERAL': '1',
+        'KT_PORT': '$logPort',
+        // The publish gates are kt/test/publish_limits.test.js's business;
+        // every claim and update in this file shares them.
+        'PUBLISH_PER_MIN': '1000000',
+        'PUBLISH_PER_MIN_TOTAL': '1000000',
+        'PUBLISH_PER_ACCT_PER_DAY': '1000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_ADDR_PER_MIN': '1000000',
+      },
+    );
     log.stdout.drain<void>();
     log.stderr.drain<void>();
     await healthy(logPort, 'the handle log');
     logPub = Uint8List.fromList(
-        (await (await Ed25519().newKeyPairFromSeed(logSeed)).extractPublicKey())
-            .bytes);
+      (await (await Ed25519().newKeyPairFromSeed(
+        logSeed,
+      ))
+              .extractPublicKey())
+          .bytes,
+    );
     tap = await Tap.start(relayPort);
     tapB = await Tap.start(relayPort);
   });
@@ -270,9 +295,10 @@ void main() {
   tearDownAll(() async {
     for (final s in services) {
       s.dispose();
-      await s.transport
-          .stop()
-          .timeout(const Duration(seconds: 10), onTimeout: () {});
+      await s.transport.stop().timeout(
+            const Duration(seconds: 10),
+            onTimeout: () {},
+          );
     }
     for (final r in raws) {
       await r.close();
@@ -286,12 +312,14 @@ void main() {
     }
   });
 
-  HandleConfig handleCfg() => HandleConfig(
-      logUrl: 'http://127.0.0.1:$logPort', logPubB64: b64(logPub));
+  HandleConfig handleCfg() =>
+      HandleConfig(logUrl: 'http://127.0.0.1:$logPort', logPubB64: b64(logPub));
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {Duration timeout = const Duration(seconds: 40),
-      required String what}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    Duration timeout = const Duration(seconds: 40),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -322,27 +350,32 @@ void main() {
     h.drainEvery = const Duration(minutes: 30);
   }
 
-  Future<ChatService> boot(String name,
-      {ZIdentity? id,
-      Vault? vault,
-      Tap? via,
-      HandleConfig? config,
-      KtFetcher? fetcher}) async {
+  Future<ChatService> boot(
+    String name, {
+    ZIdentity? id,
+    Vault? vault,
+    Tap? via,
+    HandleConfig? config,
+    KtFetcher? fetcher,
+  }) async {
     final v = vault ?? await Vault.open(rootOverride: await tempDir(name));
     final identity = id ?? await ZIdentity.generate();
     if (vault == null) {
       await v.kvPut('identity', jsonEncode(identity.toJson()));
     }
-    final transport =
-        Transport(identity: identity, serverUrl: (via ?? tap).url);
+    final transport = Transport(
+      identity: identity,
+      serverUrl: (via ?? tap).url,
+    );
     final svc = await ChatService.init(
-        vault: v,
-        identity: identity,
-        displayName: name,
-        transport: transport,
-        ktConfig: KtConfig.off,
-        handleConfig: config ?? handleCfg(),
-        handleFetcher: fetcher);
+      vault: v,
+      identity: identity,
+      displayName: name,
+      transport: transport,
+      ktConfig: KtConfig.off,
+      handleConfig: config ?? handleCfg(),
+      handleFetcher: fetcher,
+    );
     fast(svc);
     services.add(svc);
     return svc;
@@ -352,17 +385,19 @@ void main() {
       s.transport.isConnected && s.transport.isSenderConnected;
 
   Future<void> connected(List<ChatService> ss) => waitUntil(
-      () => ss.every(up),
-      what: '${ss.map((s) => s.displayName).join(', ')} connected');
+        () => ss.every(up),
+        what: '${ss.map((s) => s.displayName).join(', ')} connected',
+      );
 
   List<String> texts(ChatService s, String rid) => [
         for (final m in s.messagesByChat[rid] ?? const <ChatMessage>[])
-          if (m.kind == 'text') m.body
+          if (m.kind == 'text') m.body,
       ];
 
   Future<Map<String, Object?>> logGet(String path) async {
-    final res = await (await HttpClient()
-            .getUrl(Uri.parse('http://127.0.0.1:$logPort$path')))
+    final res = await (await HttpClient().getUrl(
+      Uri.parse('http://127.0.0.1:$logPort$path'),
+    ))
         .close();
     return (jsonDecode(await res.transform(utf8.decoder).join()) as Map)
         .cast<String, Object?>();
@@ -375,14 +410,19 @@ void main() {
   Future<KtBucketLeaf?> logLeaf(Uint8List label) async {
     final sth = await logGet('/kt/v1/sth');
     final q = KtBucketQuery.forLabel(label, sth['bucketBits'] as int);
-    final v = await ktVerifyBucketAnswer(await logGet(q.path),
-        asked: [q], logPub: logPub, mode: KtLogMode.handles);
+    final v = await ktVerifyBucketAnswer(
+      await logGet(q.path),
+      asked: [q],
+      logPub: logPub,
+      mode: KtLogMode.handles,
+    );
     return v.buckets.single.leafFor(label);
   }
 
   Future<int> metric(String name) async {
-    final req = await HttpClient()
-        .getUrl(Uri.parse('http://127.0.0.1:$relayPort/metrics'));
+    final req = await HttpClient().getUrl(
+      Uri.parse('http://127.0.0.1:$relayPort/metrics'),
+    );
     req.headers.set('authorization', 'Bearer $metricsToken');
     final res = await req.close();
     final body = await res.transform(utf8.decoder).join();
@@ -394,14 +434,21 @@ void main() {
   /// Claim [handle] on [s] and wait for it to be published and its mailbox
   /// first drained (which flags it at the relay). Returns the draft: the
   /// code, the seeds, the label.
-  Future<HandleClaimDraft> claim(ChatService s, String handle,
-      {int pow = 16}) async {
+  Future<HandleClaimDraft> claim(
+    ChatService s,
+    String handle, {
+    int pow = 16,
+  }) async {
     final draft = await s.handles.prepareClaim(Handle.parse(handle), pow: pow);
     await s.handles.commitClaim(draft);
-    await waitUntil(() => s.handles.own?.phase == HandlePhase.live,
-        what: '$handle published');
-    await waitUntil(() => s.handles.drains >= 1,
-        what: '$handle\'s mailbox drained and flagged');
+    await waitUntil(
+      () => s.handles.own?.phase == HandlePhase.live,
+      what: '$handle published',
+    );
+    await waitUntil(
+      () => s.handles.drains >= 1,
+      what: '$handle\'s mailbox drained and flagged',
+    );
     return draft;
   }
 
@@ -411,58 +458,88 @@ void main() {
   /// the line is in the chat.
   Future<void> linked(ChatService asker, ChatService owner, String handle) =>
       waitUntil(
-          () =>
-              asker.contacts.containsKey(owner.myRid) &&
-              asker.handles.outgoing.every((o) => o.handle != handle),
-          what: '${asker.displayName} linked to ${owner.displayName} '
-              'through $handle');
+        () =>
+            asker.contacts.containsKey(owner.myRid) &&
+            asker.handles.outgoing.every((o) => o.handle != handle),
+        what: '${asker.displayName} linked to ${owner.displayName} '
+            'through $handle',
+      );
 
   /// Drain [owner]'s mailbox until the request from [rid] is filed.
-  Future<void> receives(ChatService owner, String rid) => waitUntil(
-      () async {
+  Future<void> receives(ChatService owner, String rid) => waitUntil(() async {
         await owner.handles.drain();
         return owner.requestsByRid.containsKey(rid);
-      },
-      what: '${owner.displayName} filing the request from $rid');
+      }, what: '${owner.displayName} filing the request from $rid');
 
   Future<RelayClient> rawSender() async {
     final c = await RelayClient.connectAnonymous(
-        tap.url, await ZIdentity.generate());
+      tap.url,
+      await ZIdentity.generate(),
+    );
     raws.add(c);
     return c;
   }
 
   /// A contact request from [from] to [to], sealed to [xPub] — what any
   /// client could build.
-  Future<String> sealedRequest(ZIdentity from,
-      {required String to, required Uint8List xPub, String? ia}) async {
+  Future<String> sealedRequest(
+    ZIdentity from, {
+    required String to,
+    required Uint8List xPub,
+    String? ia,
+  }) async {
     final creq = await ContactRequest.create(
-        me: from, toRid: to, displayName: 'raw', ia: ia);
+      me: from,
+      toRid: to,
+      displayName: 'raw',
+      ia: ia,
+    );
     return SealedEnvelope.seal(
-        toXPub: xPub, fromRid: await from.routingId(), payload: creq.encode());
+      toXPub: xPub,
+      fromRid: await from.routingId(),
+      payload: creq.encode(),
+    );
   }
 
   /// A send to an introduction mailbox with a stamp for today (and, near the
   /// relay's midnight, for its day).
   Future<void> stamped(
-      RelayClient c, String introRid, String payload, int bits) async {
+    RelayClient c,
+    String introRid,
+    String payload,
+    int bits,
+  ) async {
     final id = newMessageId();
     final env = utf8.encode(payload);
     final today = introPowDay(DateTime.now().millisecondsSinceEpoch);
     try {
       await c.send(
-          to: introRid,
-          id: id,
-          payload: payload,
-          pow: b64url(createIntroPowStamp(
-              introRid: introRid, day: today, envelope: env, bits: bits)));
+        to: introRid,
+        id: id,
+        payload: payload,
+        pow: b64url(
+          createIntroPowStamp(
+            introRid: introRid,
+            day: today,
+            envelope: env,
+            bits: bits,
+          ),
+        ),
+      );
     } on RelayPowRequired catch (e) {
       await c.send(
-          to: introRid,
-          id: id,
-          payload: payload,
-          pow: b64url(createIntroPowStamp(
-              introRid: introRid, day: e.day, envelope: env, bits: bits)));
+        to: introRid,
+        id: id,
+        payload: payload,
+        pow: b64url(
+          createIntroPowStamp(
+            introRid: introRid,
+            day: e.day,
+            envelope: env,
+            bits: bits,
+          ),
+        ),
+      );
     }
   }
 
@@ -472,27 +549,38 @@ void main() {
     final ann = await boot('ann');
     await connected([ann]);
     final before = await logSize();
-    final draft =
-        await ann.handles.prepareClaim(Handle.parse('Ann.11'), pow: 16);
-    expect(ann.handles.own, isNull, reason: 'nothing is kept before it is confirmed');
+    final draft = await ann.handles.prepareClaim(
+      Handle.parse('Ann.11'),
+      pow: 16,
+    );
+    expect(
+      ann.handles.own,
+      isNull,
+      reason: 'nothing is kept before it is confirmed',
+    );
     expect(draft.code, startsWith('ZHR-'));
     await ann.handles.commitClaim(draft);
-    expect(ann.handles.own!.phase, HandlePhase.pending,
-        reason: 'published later, not now');
-    await waitUntil(() => ann.handles.own!.phase == HandlePhase.live,
-        what: 'the claim published after its delay');
+    expect(
+      ann.handles.own!.phase,
+      HandlePhase.pending,
+      reason: 'published later, not now',
+    );
+    await waitUntil(
+      () => ann.handles.own!.phase == HandlePhase.live,
+      what: 'the claim published after its delay',
+    );
 
     // Exactly the expected record, recomputed here from the draft alone.
     expect(draft.label, await handleLabel(Handle.parse('ann.11')));
     final intro = await handleIntroIdentity(draft.introSeed);
     final rk = await handleRecoveryKey(draft.recoveryCode, draft.label);
     final expected = HandleRecord.claim(
-            owner: await handleKeyPublic(draft.ownerSeed),
-            intro: intro.edPub,
-            xintro: intro.xPub,
-            pow: 16,
-            rc: rk.rc)
-        .encode();
+      owner: await handleKeyPublic(draft.ownerSeed),
+      intro: intro.edPub,
+      xintro: intro.xPub,
+      pow: 16,
+      rc: rk.rc,
+    ).encode();
     final leaf = (await logLeaf(draft.label))!;
     expect(leaf.version, 1);
     expect(leaf.value, expected);
@@ -510,19 +598,26 @@ void main() {
       b64(rk.seed),
       b64url(rk.seed),
     ]) {
-      expect(everything.contains(s), isFalse,
-          reason: 'the recovery code is shown once and never stored');
+      expect(
+        everything.contains(s),
+        isFalse,
+        reason: 'the recovery code is shown once and never stored',
+      );
     }
 
     // A second claim of the same handle loses, and changes nothing.
     final bea = await boot('bea');
     await connected([bea]);
     expect(await bea.handles.isAvailable(Handle.parse('ann.11')), isFalse);
-    final second =
-        await bea.handles.prepareClaim(Handle.parse('ann.11'), pow: 16);
+    final second = await bea.handles.prepareClaim(
+      Handle.parse('ann.11'),
+      pow: 16,
+    );
     await bea.handles.commitClaim(second);
-    await waitUntil(() => bea.handles.own!.phase == HandlePhase.taken,
-        what: 'the later claim refused as taken');
+    await waitUntil(
+      () => bea.handles.own!.phase == HandlePhase.taken,
+      what: 'the later claim refused as taken',
+    );
     expect((await logLeaf(draft.label))!.value, expected);
     expect(await logSize(), before + 1);
 
@@ -566,14 +661,19 @@ void main() {
     expect(pending.via, 'olga.22');
     expect(pending.name, 'Rick');
     expect(olga.contacts.containsKey(rick.myRid), isFalse);
-    expect(olga.handles.inboundFor(rick.myRid)!.introRid,
-        olga.handles.own!.introRid);
+    expect(
+      olga.handles.inboundFor(rick.myRid)!.introRid,
+      olga.handles.own!.introRid,
+    );
 
     await olga.acceptRequest(rick.myRid);
     await linked(rick, olga, 'olga.22');
     expect(olga.contacts.containsKey(rick.myRid), isTrue);
-    expect(rick.requestsByRid.containsKey(olga.myRid), isFalse,
-        reason: 'an acknowledged acceptance is not a request');
+    expect(
+      rick.requestsByRid.containsKey(olga.myRid),
+      isFalse,
+      reason: 'an acknowledged acceptance is not a request',
+    );
     expect(await rick.handleViaOf(olga.myRid), 'olga.22');
     expect(rick.handles.outgoing, isEmpty, reason: 'answered');
     expect(olga.requestsByRid, isEmpty);
@@ -582,20 +682,21 @@ void main() {
     expect(olga.contacts[rick.myRid]!.verified, isFalse);
     expect(rick.verificationWith(olga.myRid), VerificationState.unverified);
     expect(olga.verificationWith(rick.myRid), VerificationState.unverified);
-    expect(
-        [
-          for (final m in rick.messagesByChat[olga.myRid]!)
-            if (m.kind == 'system') m.body
-        ],
-        contains(systemBody(SystemKind.handleAccepted, {'h': 'olga.22'})));
+    expect([
+      for (final m in rick.messagesByChat[olga.myRid]!)
+        if (m.kind == 'system') m.body,
+    ], contains(systemBody(SystemKind.handleAccepted, {'h': 'olga.22'})));
 
     await rick.sendText(olga.myRid, 'found you by your handle');
     await waitUntil(
-        () => texts(olga, rick.myRid).contains('found you by your handle'),
-        what: 'Olga reading Rick');
+      () => texts(olga, rick.myRid).contains('found you by your handle'),
+      what: 'Olga reading Rick',
+    );
     await olga.sendText(rick.myRid, 'so you did');
-    await waitUntil(() => texts(rick, olga.myRid).contains('so you did'),
-        what: 'Rick reading Olga');
+    await waitUntil(
+      () => texts(rick, olga.myRid).contains('so you did'),
+      what: 'Rick reading Olga',
+    );
   });
 
   test(
@@ -612,8 +713,10 @@ void main() {
     // Omar's app answers as one from before the acknowledgement.
     omar.handles.debugOmitAcknowledgement = true;
     await omar.acceptRequest(rita.myRid);
-    await waitUntil(() => rita.requestsByRid.containsKey(omar.myRid),
-        what: 'the bare acceptance filed as an ordinary request');
+    await waitUntil(
+      () => rita.requestsByRid.containsKey(omar.myRid),
+      what: 'the bare acceptance filed as an ordinary request',
+    );
     expect(rita.contacts.containsKey(omar.myRid), isFalse);
     expect(rita.handles.outgoing.single.handle, 'omar.33');
 
@@ -621,46 +724,70 @@ void main() {
     // An ia by a key that is not the introduction key.
     final mallory = await ZIdentity.generate();
     final forged = await signIntroAck(
-        introSeed: randomBytes(32),
-        requesterRid: rita.myRid,
-        ownerAccountEdPub: mallory.edPub,
-        creqId: waiting.creqIds.last);
+      introSeed: randomBytes(32),
+      requesterRid: rita.myRid,
+      ownerAccountEdPub: mallory.edPub,
+      creqId: waiting.creqIds.last,
+    );
     await raw.send(
+      to: rita.myRid,
+      id: newMessageId(),
+      payload: await sealedRequest(
+        mallory,
         to: rita.myRid,
-        id: newMessageId(),
-        payload: await sealedRequest(mallory,
-            to: rita.myRid, xPub: rita.identity.xPub, ia: forged));
+        xPub: rita.identity.xPub,
+        ia: forged,
+      ),
+    );
     final malloryRid = await mallory.routingId();
-    await waitUntil(() => rita.requestsByRid.containsKey(malloryRid),
-        what: 'the forged acceptance filed as an ordinary request');
+    await waitUntil(
+      () => rita.requestsByRid.containsKey(malloryRid),
+      what: 'the forged acceptance filed as an ordinary request',
+    );
     expect(rita.contacts.containsKey(malloryRid), isFalse);
 
     // The genuine introduction key's ia for Rita's request — for Omar's
     // account — carried by another account.
     final genuine = await signIntroAck(
-        introSeed: omar.handles.own!.introSeed,
-        requesterRid: rita.myRid,
-        ownerAccountEdPub: omar.identity.edPub,
-        creqId: waiting.creqIds.last);
+      introSeed: omar.handles.own!.introSeed,
+      requesterRid: rita.myRid,
+      ownerAccountEdPub: omar.identity.edPub,
+      creqId: waiting.creqIds.last,
+    );
     final eve = await ZIdentity.generate();
     await raw.send(
+      to: rita.myRid,
+      id: newMessageId(),
+      payload: await sealedRequest(
+        eve,
         to: rita.myRid,
-        id: newMessageId(),
-        payload: await sealedRequest(eve,
-            to: rita.myRid, xPub: rita.identity.xPub, ia: genuine));
+        xPub: rita.identity.xPub,
+        ia: genuine,
+      ),
+    );
     final eveRid = await eve.routingId();
-    await waitUntil(() => rita.requestsByRid.containsKey(eveRid),
-        what: 'the replayed acknowledgement filed as an ordinary request');
+    await waitUntil(
+      () => rita.requestsByRid.containsKey(eveRid),
+      what: 'the replayed acknowledgement filed as an ordinary request',
+    );
     expect(rita.contacts.containsKey(eveRid), isFalse);
-    expect(rita.handles.outgoing.single.handle, 'omar.33',
-        reason: 'none of those answered it');
+    expect(
+      rita.handles.outgoing.single.handle,
+      'omar.33',
+      reason: 'none of those answered it',
+    );
 
     // The same acknowledgement from the account it names: linked.
     await raw.send(
+      to: rita.myRid,
+      id: newMessageId(),
+      payload: await sealedRequest(
+        omar.identity,
         to: rita.myRid,
-        id: newMessageId(),
-        payload: await sealedRequest(omar.identity,
-            to: rita.myRid, xPub: rita.identity.xPub, ia: genuine));
+        xPub: rita.identity.xPub,
+        ia: genuine,
+      ),
+    );
     await linked(rita, omar, 'omar.33');
     expect(await rita.handleViaOf(omar.myRid), 'omar.33');
     expect(rita.handles.outgoing, isEmpty);
@@ -686,9 +813,10 @@ void main() {
     RelayPowRequired? refusal;
     try {
       await raw.send(
-          to: introRid,
-          id: newMessageId(),
-          payload: await sealedRequest(stranger, to: introRid, xPub: xintro));
+        to: introRid,
+        id: newMessageId(),
+        payload: await sealedRequest(stranger, to: introRid, xPub: xintro),
+      );
     } on RelayPowRequired catch (e) {
       refusal = e;
     }
@@ -706,7 +834,9 @@ void main() {
     ahmed.handles.now =
         () => DateTime.now().millisecondsSinceEpoch + 2 * 86400000;
     await expectLater(
-        ahmed.handles.find('oona.44'), failsWith(HandleFailure.stale));
+      ahmed.handles.find('oona.44'),
+      failsWith(HandleFailure.stale),
+    );
     ahmed.handles.now =
         () => DateTime.now().millisecondsSinceEpoch - 2 * 86400000;
     await ahmed.handles.request(await ahmed.handles.find('oona.44'));
@@ -716,11 +846,16 @@ void main() {
     // A sender whose stamps can never pass: two sends, then it stops.
     nina.handles.debugStampFilter = (_) => b64url(Uint8List(16));
     final sendsBefore = tap.sendsTo(introRid);
-    await expectLater(nina.handles.request(await nina.handles.find('oona.44')),
-        failsWith(HandleFailure.powRefused));
+    await expectLater(
+      nina.handles.request(await nina.handles.find('oona.44')),
+      failsWith(HandleFailure.powRefused),
+    );
     expect(nina.handles.stampsMade, 2);
-    expect(tap.sendsTo(introRid), sendsBefore + 2,
-        reason: 'the first send and one re-stamp, and no more');
+    expect(
+      tap.sendsTo(introRid),
+      sendsBefore + 2,
+      reason: 'the first send and one re-stamp, and no more',
+    );
     expect(nina.handles.outgoing, isEmpty, reason: 'nothing to wait for');
     expect(await oona.handles.drain(), 0);
     expect(oona.requestsByRid.containsKey(nina.myRid), isFalse);
@@ -744,8 +879,10 @@ void main() {
     // And they talk, so the requester's own links carry the account's
     // traffic too.
     await ruth.sendText(otto.myRid, 'hello');
-    await waitUntil(() => texts(otto, ruth.myRid).contains('hello'),
-        what: 'Otto reading Ruth');
+    await waitUntil(
+      () => texts(otto, ruth.myRid).contains('hello'),
+      what: 'Otto reading Ruth',
+    );
     await otto.handles.drain();
 
     final asOtto = tap.conns.where((c) => c.authRid == otto.myRid).toList();
@@ -754,36 +891,52 @@ void main() {
     expect(asIntro, isNotEmpty);
     expect(asOtto.expand((c) => c.upTypes), contains('push-register'));
     for (final c in asOtto) {
-      expect(c.upTypes, isNot(contains('intro')),
-          reason: 'the account\'s connection never flags anything');
+      expect(
+        c.upTypes,
+        isNot(contains('intro')),
+        reason: 'the account\'s connection never flags anything',
+      );
       expect(c.sendsTo(introRid), isEmpty);
     }
     for (final c in asIntro) {
       expect(c.upTypes.first, 'auth');
-      expect(c.upTypes, contains('intro'),
-          reason: 'flagged after every authentication');
+      expect(
+        c.upTypes,
+        contains('intro'),
+        reason: 'flagged after every authentication',
+      );
       expect(c.upTypes, isNot(contains('push-register')));
-      expect(c.upTypes, isNot(contains('send')),
-          reason: 'the mailbox\'s connection only reads');
+      expect(
+        c.upTypes,
+        isNot(contains('send')),
+        reason: 'the mailbox\'s connection only reads',
+      );
       expect(c.sendsTo(otto.myRid), isEmpty);
     }
-    expect(asIntro.expand((c) => c.down).where((f) => f['t'] == 'msg'),
-        isNotEmpty);
+    expect(
+      asIntro.expand((c) => c.down).where((f) => f['t'] == 'msg'),
+      isNotEmpty,
+    );
     expect(asIntro.expand((c) => c.upTypes), contains('recv'));
     final carriers = [
       for (final c in tap.conns)
-        if (c.sendsTo(introRid).isNotEmpty) c
+        if (c.sendsTo(introRid).isNotEmpty) c,
     ];
     expect(carriers, isNotEmpty);
-    expect(carriers.every((c) => c.anonymous), isTrue,
-        reason: 'a request reaches the mailbox only from a connection that '
-            'never authenticated');
+    expect(
+      carriers.every((c) => c.anonymous),
+      isTrue,
+      reason: 'a request reaches the mailbox only from a connection that '
+          'never authenticated',
+    );
     for (final c in carriers) {
-      expect(c.up.where((f) => f['t'] == 'send').every((f) => f['to'] == introRid),
-          isTrue,
-          reason: 'the connection that carries a request carries nothing '
-              'else — not the requester\'s later envelopes to the account '
-              'the handle introduced');
+      expect(
+        c.up.where((f) => f['t'] == 'send').every((f) => f['to'] == introRid),
+        isTrue,
+        reason: 'the connection that carries a request carries nothing '
+            'else — not the requester\'s later envelopes to the account '
+            'the handle introduced',
+      );
     }
     for (final c in tap.conns) {
       final touches = {
@@ -791,43 +944,50 @@ void main() {
         for (final f in c.up)
           if (f['t'] == 'send') '${f['to']}',
       };
-      expect(touches.containsAll({otto.myRid, introRid}), isFalse,
-          reason: 'connection ${c.n} carried both routing ids');
+      expect(
+        touches.containsAll({otto.myRid, introRid}),
+        isFalse,
+        reason: 'connection ${c.n} carried both routing ids',
+      );
     }
   });
 
-  test('6. pause: paused on lookup, nothing sent; resume: the same mailbox',
-      () async {
-    final pia = await boot('Pia');
-    final ray = await boot('Ray');
-    await connected([pia, ray]);
-    final draft = await claim(pia, 'pia.66');
-    final introRid = pia.handles.own!.introRid;
-    expect((await ray.handles.find('pia.66')).state, HandleLookupState.found);
+  test(
+    '6. pause: paused on lookup, nothing sent; resume: the same mailbox',
+    () async {
+      final pia = await boot('Pia');
+      final ray = await boot('Ray');
+      await connected([pia, ray]);
+      final draft = await claim(pia, 'pia.66');
+      final introRid = pia.handles.own!.introRid;
+      expect((await ray.handles.find('pia.66')).state, HandleLookupState.found);
 
-    await pia.handles.pause();
-    expect(pia.handles.own!.phase, HandlePhase.paused);
-    final record = HandleRecord.decode((await logLeaf(draft.label))!.value!);
-    expect(record.intro, isNull);
-    expect(record.xintro, isNull);
-    expect(record.kind, HandleRecordKind.update);
+      await pia.handles.pause();
+      expect(pia.handles.own!.phase, HandlePhase.paused);
+      final record = HandleRecord.decode((await logLeaf(draft.label))!.value!);
+      expect(record.intro, isNull);
+      expect(record.xintro, isNull);
+      expect(record.kind, HandleRecordKind.update);
 
-    final sendsBefore = tap.sendsTo(introRid);
-    final paused = await ray.handles.find('pia.66');
-    expect(paused.state, HandleLookupState.paused);
-    await expectLater(
-        ray.handles.request(paused), failsWith(HandleFailure.paused));
-    expect(tap.sendsTo(introRid), sendsBefore, reason: 'nothing sent');
-    expect(ray.handles.outgoing, isEmpty);
+      final sendsBefore = tap.sendsTo(introRid);
+      final paused = await ray.handles.find('pia.66');
+      expect(paused.state, HandleLookupState.paused);
+      await expectLater(
+        ray.handles.request(paused),
+        failsWith(HandleFailure.paused),
+      );
+      expect(tap.sendsTo(introRid), sendsBefore, reason: 'nothing sent');
+      expect(ray.handles.outgoing, isEmpty);
 
-    await pia.handles.resume();
-    final again = await ray.handles.find('pia.66');
-    expect(again.state, HandleLookupState.found);
-    expect(again.introRid, introRid, reason: 'the same mailbox');
-    expect(again.version, 3);
-    await ray.handles.request(again);
-    await receives(pia, ray.myRid);
-  });
+      await pia.handles.resume();
+      final again = await ray.handles.find('pia.66');
+      expect(again.state, HandleLookupState.found);
+      expect(again.introRid, introRid, reason: 'the same mailbox');
+      expect(again.version, 3);
+      await ray.handles.request(again);
+      await receives(pia, ray.myRid);
+    },
+  );
 
   test(
       '7. rotate: the new mailbox only; the old one gets nothing new; an old '
@@ -848,10 +1008,8 @@ void main() {
     expect(newRid, isNot(oldRid));
     final oldSends = tap.sendsTo(oldRid);
     // The old mailbox was read once more, and not re-flagged.
-    final lastOld = tap.conns
-        .skip(connsBefore)
-        .where((c) => c.authRid == oldRid)
-        .toList();
+    final lastOld =
+        tap.conns.skip(connsBefore).where((c) => c.authRid == oldRid).toList();
     expect(lastOld, isNotEmpty, reason: 'the old mailbox read once more');
     expect(lastOld.expand((c) => c.upTypes), isNot(contains('intro')));
 
@@ -881,7 +1039,11 @@ void main() {
     final draft = await claim(ada, 'ada.88');
 
     final rd = await cleo.handles.prepareRecover('ada.88', draft.code);
-    expect(cleo.handles.own, isNull, reason: 'nothing kept before it is published');
+    expect(
+      cleo.handles.own,
+      isNull,
+      reason: 'nothing kept before it is published',
+    );
     await cleo.handles.commitRecover(rd);
     expect(cleo.handles.own!.phase, HandlePhase.live);
     final leaf = (await logLeaf(draft.label))!;
@@ -890,10 +1052,14 @@ void main() {
     expect(rec.kind, HandleRecordKind.recover);
     expect(rec.owner, await handleKeyPublic(rd.ownerSeed));
     expect(rec.rc, rd.rc);
-    expect(rec.rpub,
-        (await handleRecoveryKey(draft.recoveryCode, draft.label)).pub);
-    await waitUntil(() => cleo.handles.drains >= 1,
-        what: 'the recovered mailbox drained');
+    expect(
+      rec.rpub,
+      (await handleRecoveryKey(draft.recoveryCode, draft.label)).pub,
+    );
+    await waitUntil(
+      () => cleo.handles.drains >= 1,
+      what: 'the recovered mailbox drained',
+    );
 
     await bo.handles.request(await bo.handles.find('ada.88'));
     await receives(cleo, bo.myRid);
@@ -901,16 +1067,26 @@ void main() {
     await linked(bo, cleo, 'ada.88');
     expect(await bo.handleViaOf(cleo.myRid), 'ada.88');
 
-    await expectLater(dora.handles.prepareRecover('ada.88', draft.code),
-        failsWith(HandleFailure.wrongCode));
-    expect((await dora.handles.prepareRecover('ada.88', rd.code)).version, 2,
-        reason: 'the code shown at the recovery recovers it');
     await expectLater(
-        dora.handles.prepareRecover(
-            'ada.88', await (await RecoveryCode.generate()).format()),
-        failsWith(HandleFailure.backupCode));
-    await expectLater(dora.handles.prepareRecover('ada.88', 'not a code'),
-        failsWith(HandleFailure.badCode));
+      dora.handles.prepareRecover('ada.88', draft.code),
+      failsWith(HandleFailure.wrongCode),
+    );
+    expect(
+      (await dora.handles.prepareRecover('ada.88', rd.code)).version,
+      2,
+      reason: 'the code shown at the recovery recovers it',
+    );
+    await expectLater(
+      dora.handles.prepareRecover(
+        'ada.88',
+        await (await RecoveryCode.generate()).format(),
+      ),
+      failsWith(HandleFailure.backupCode),
+    );
+    await expectLater(
+      dora.handles.prepareRecover('ada.88', 'not a code'),
+      failsWith(HandleFailure.badCode),
+    );
 
     await ada.handles.refresh();
     expect(ada.handles.own!.phase, HandlePhase.lost);
@@ -939,18 +1115,24 @@ void main() {
       dir.createSync(recursive: true);
     }
 
-    Future<ChatService> restore(Directory dir, File file, RecoveryCode code,
-        String name) async {
+    Future<ChatService> restore(
+      Directory dir,
+      File file,
+      RecoveryCode code,
+      String name,
+    ) async {
       final vault = await Vault.open(rootOverride: dir);
       await Restore.run(
-          vault: vault,
-          file: file,
-          secret: await code.format(),
-          kind: (await Restore.identify(file)).kind,
-          serverUrl: tap.url);
+        vault: vault,
+        file: file,
+        secret: await code.format(),
+        kind: (await Restore.identify(file)).kind,
+        serverUrl: tap.url,
+      );
       final id = await ZIdentity.fromJson(
-          (jsonDecode((await vault.kvGet('identity'))!) as Map)
-              .cast<String, Object?>());
+        (jsonDecode((await vault.kvGet('identity'))!) as Map)
+            .cast<String, Object?>(),
+      );
       final s = await boot(name, id: id, vault: vault);
       s.handles.onForeground(); // the shortened timings: drain soon
       return s;
@@ -975,15 +1157,20 @@ void main() {
     expect(back.handles.own!.introRid, introRid);
     expect(back.requestsByRid[ben.myRid]!.via, 'abe.99');
     await connected([back]);
-    await waitUntil(() => back.handles.drains >= 1,
-        what: 'the restored device draining its mailbox');
+    await waitUntil(
+      () => back.handles.drains >= 1,
+      what: 'the restored device draining its mailbox',
+    );
     final reflagged = tap.conns
         .skip(connsBefore)
         .where((c) => c.authRid == introRid)
         .expand((c) => c.upTypes);
     expect(reflagged, contains('intro'), reason: 're-registered at the relay');
-    expect(await logSize(), sizeAtBackup,
-        reason: 'a restore publishes nothing by itself');
+    expect(
+      await logSize(),
+      sizeAtBackup,
+      reason: 'a restore publishes nothing by itself',
+    );
 
     await eli.handles.request(await eli.handles.find('abe.99'));
     await receives(back, eli.myRid);
@@ -1006,52 +1193,73 @@ void main() {
     await connected([pamBack]);
     // Its start window is shortened to a tenth of a second: a claim that
     // came back pending would be in the log before this lookup returns.
-    expect((await eli.handles.find('pam.99')).state, HandleLookupState.notFound);
+    expect(
+      (await eli.handles.find('pam.99')).state,
+      HandleLookupState.notFound,
+    );
     expect(await logLeaf(pd.label), isNull);
     await pamBack.handles.publishHeld();
     expect(pamBack.handles.own!.phase, HandlePhase.live);
     expect((await eli.handles.find('pam.99')).state, HandleLookupState.found);
   });
 
-  test('10. the cap: past 100, the oldest unseen go and a seen request stays',
-      () async {
-    final cap = await boot('Cap');
-    await connected([cap]);
-    await claim(cap, 'cap.10');
-    final introRid = cap.handles.own!.introRid;
-    final xintro = (await handleIntroIdentity(cap.handles.own!.introSeed)).xPub;
-    final raw = await rawSender();
-    Future<String> one() async {
-      final id = await ZIdentity.generate();
-      await stamped(raw, introRid,
-          await sealedRequest(id, to: introRid, xPub: xintro), 16);
-      return id.routingId();
-    }
+  test(
+    '10. the cap: past 100, the oldest unseen go and a seen request stays',
+    () async {
+      final cap = await boot('Cap');
+      await connected([cap]);
+      await claim(cap, 'cap.10');
+      final introRid = cap.handles.own!.introRid;
+      final xintro = (await handleIntroIdentity(
+        cap.handles.own!.introSeed,
+      ))
+          .xPub;
+      final raw = await rawSender();
+      Future<String> one() async {
+        final id = await ZIdentity.generate();
+        await stamped(
+          raw,
+          introRid,
+          await sealedRequest(id, to: introRid, xPub: xintro),
+          16,
+        );
+        return id.routingId();
+      }
 
-    Future<void> drainAll() async {
-      while (await cap.handles.drain() > 0) {}
-    }
+      Future<void> drainAll() async {
+        while (await cap.handles.drain() > 0) {}
+      }
 
-    final first = [for (var i = 0; i < 3; i++) await one()];
-    await drainAll();
-    expect(first.every(cap.requestsByRid.containsKey), isTrue);
-    await cap.markRequestsSeen();
+      final first = [for (var i = 0; i < 3; i++) await one()];
+      await drainAll();
+      expect(first.every(cap.requestsByRid.containsKey), isTrue);
+      await cap.markRequestsSeen();
 
-    final wave = [for (var i = 0; i < 101; i++) await one()];
-    await drainAll();
-    final held = {
-      for (final r in cap.requests)
-        if (r.via == 'cap.10') r.rid
-    };
-    expect(held, hasLength(handleInboundCap));
-    expect(held.containsAll(first), isTrue,
-        reason: 'the three already seen stay');
-    expect(held.intersection(wave.take(4).toSet()), isEmpty,
-        reason: 'the four oldest unseen went');
-    expect(held.containsAll(wave.skip(4)), isTrue);
-    expect(await cap.vault.db.query('requests'), hasLength(handleInboundCap));
-    expect(wave.take(4).every((r) => cap.handles.inboundFor(r) == null), isTrue);
-  });
+      final wave = [for (var i = 0; i < 101; i++) await one()];
+      await drainAll();
+      final held = {
+        for (final r in cap.requests)
+          if (r.via == 'cap.10') r.rid,
+      };
+      expect(held, hasLength(handleInboundCap));
+      expect(
+        held.containsAll(first),
+        isTrue,
+        reason: 'the three already seen stay',
+      );
+      expect(
+        held.intersection(wave.take(4).toSet()),
+        isEmpty,
+        reason: 'the four oldest unseen went',
+      );
+      expect(held.containsAll(wave.skip(4)), isTrue);
+      expect(await cap.vault.db.query('requests'), hasLength(handleInboundCap));
+      expect(
+        wave.take(4).every((r) => cap.handles.inboundFor(r) == null),
+        isTrue,
+      );
+    },
+  );
 
   test(
       '11. a linked device neither manages nor drains the mailbox, and sees '
@@ -1062,7 +1270,10 @@ void main() {
     final account = await phone.accountIdentity();
     final devId = await ZIdentity.generate();
     final cert = await account.signDeviceCert(
-        deviceEdPub: devId.edPub, deviceXPub: devId.xPub, deviceId: 'laptop');
+      deviceEdPub: devId.edPub,
+      deviceXPub: devId.xPub,
+      deviceId: 'laptop',
+    );
     final vault = await Vault.open(rootOverride: await tempDir('laptop'));
     await vault.kvPut('identity', jsonEncode(devId.toJson()));
     final enrolled = await AccountIdentity.fromEnrollment(
@@ -1074,8 +1285,11 @@ void main() {
       deviceCert: cert,
     );
     await vault.kvPut('account', jsonEncode(enrolled.toJson()));
-    await vault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([account.deviceCert.toJson()]),
+      sensitive: false,
+    );
     final laptop = await boot('Laptop', id: devId, vault: vault, via: tapB);
     await connected([laptop]);
     await phone.addMyDevice(cert);
@@ -1085,25 +1299,34 @@ void main() {
     }
     laptop.handles.onForeground();
     expect(laptop.handles.canManage, isFalse);
-    await expectLater(laptop.handles.prepareClaim(Handle.parse('lap.11')),
-        failsWith(HandleFailure.linkedDevice));
+    await expectLater(
+      laptop.handles.prepareClaim(Handle.parse('lap.11')),
+      failsWith(HandleFailure.linkedDevice),
+    );
 
     await claim(phone, 'phone.11');
     final introRid = phone.handles.own!.introRid;
-    await waitUntil(() => phone.handles.drains >= 3,
-        what: 'the phone draining on its timer');
+    await waitUntil(
+      () => phone.handles.drains >= 3,
+      what: 'the phone draining on its timer',
+    );
     expect(laptop.handles.drains, 0);
     expect(laptop.handles.own, isNull);
-    expect(tapB.conns.where((c) => c.authRid == introRid), isEmpty,
-        reason: 'the linked device never connects as the mailbox');
+    expect(
+      tapB.conns.where((c) => c.authRid == introRid),
+      isEmpty,
+      reason: 'the linked device never connects as the mailbox',
+    );
     expect(tapB.conns.expand((c) => c.upTypes), isNot(contains('intro')));
 
     await lia.handles.request(await lia.handles.find('phone.11'));
     await receives(phone, lia.myRid);
     expect(laptop.requestsByRid.containsKey(lia.myRid), isFalse);
     await phone.acceptRequest(lia.myRid);
-    await waitUntil(() => laptop.contacts.containsKey(lia.myRid),
-        what: 'the laptop learning the contact by self-sync');
+    await waitUntil(
+      () => laptop.contacts.containsKey(lia.myRid),
+      what: 'the laptop learning the contact by self-sync',
+    );
     expect(tapB.conns.where((c) => c.authRid == introRid), isEmpty);
   });
 
@@ -1115,21 +1338,33 @@ void main() {
     final una = await boot('Una', config: HandleConfig.defaults);
     expect(una.handles.available, isFalse);
     await expectLater(
-        una.handles.find('alice.42'), failsWith(HandleFailure.unavailable));
-    await expectLater(una.handles.prepareClaim(Handle.parse('una.12')),
-        failsWith(HandleFailure.unavailable));
-    await expectLater(una.handles.isAvailable(Handle.parse('una.12')),
-        failsWith(HandleFailure.unavailable));
+      una.handles.find('alice.42'),
+      failsWith(HandleFailure.unavailable),
+    );
+    await expectLater(
+      una.handles.prepareClaim(Handle.parse('una.12')),
+      failsWith(HandleFailure.unavailable),
+    );
+    await expectLater(
+      una.handles.isAvailable(Handle.parse('una.12')),
+      failsWith(HandleFailure.unavailable),
+    );
     expect(await una.handles.drain(), 0);
 
     final counting = _CountingFetcher();
-    final far = await boot('Far',
-        config: HandleConfig(
-            logUrl: 'https://handles.example', logPubB64: b64(logPub)),
-        fetcher: counting);
+    final far = await boot(
+      'Far',
+      config: HandleConfig(
+        logUrl: 'https://handles.example',
+        logPubB64: b64(logPub),
+      ),
+      fetcher: counting,
+    );
     expect(far.handles.available, isFalse);
     await expectLater(
-        far.handles.find('alice.42'), failsWith(HandleFailure.unavailable));
+      far.handles.find('alice.42'),
+      failsWith(HandleFailure.unavailable),
+    );
     expect(counting.urls, isEmpty);
   });
 
@@ -1140,7 +1375,10 @@ void main() {
     await connected([wren]);
     await claim(wren, 'wren.13');
     final introRid = wren.handles.own!.introRid;
-    final xintro = (await handleIntroIdentity(wren.handles.own!.introSeed)).xPub;
+    final xintro = (await handleIntroIdentity(
+      wren.handles.own!.introSeed,
+    ))
+        .xPub;
     final raw = await rawSender();
     final mal = await ZIdentity.generate();
     final other = await (await ZIdentity.generate()).routingId();
@@ -1150,27 +1388,44 @@ void main() {
       'zs1.${b64url(randomBytes(200))}',
       // Sealed to the mailbox, and not a request.
       await SealedEnvelope.seal(
-          toXPub: xintro, fromRid: await mal.routingId(), payload: 'hello?'),
+        toXPub: xintro,
+        fromRid: await mal.routingId(),
+        payload: 'hello?',
+      ),
       // A genuine request, addressed to someone else.
       await sealedRequest(mal, to: other, xPub: xintro),
       // A request whose sealed sender is not the identity that signed it.
       await SealedEnvelope.seal(
-          toXPub: xintro,
-          fromRid: other,
-          payload: (await ContactRequest.create(
-                  me: mal, toRid: introRid, displayName: 'mal'))
-              .encode()),
+        toXPub: xintro,
+        fromRid: other,
+        payload: (await ContactRequest.create(
+          me: mal,
+          toRid: introRid,
+          displayName: 'mal',
+        ))
+            .encode(),
+      ),
     ];
     for (final j in junk) {
       await stamped(raw, introRid, j, 16);
     }
     await stamped(
-        raw, introRid, await sealedRequest(good, to: introRid, xPub: xintro), 16);
-    expect(await wren.handles.drain(), 5,
-        reason: 'every envelope decided and acknowledged');
+      raw,
+      introRid,
+      await sealedRequest(good, to: introRid, xPub: xintro),
+      16,
+    );
+    expect(
+      await wren.handles.drain(),
+      5,
+      reason: 'every envelope decided and acknowledged',
+    );
     expect(wren.requests.map((r) => r.rid), [await good.routingId()]);
     expect(wren.requestsByRid.containsKey(await mal.routingId()), isFalse);
-    expect(await wren.handles.drain(), 0,
-        reason: 'nothing left for the relay to hand over again');
+    expect(
+      await wren.handles.drain(),
+      0,
+      reason: 'nothing left for the relay to hand over again',
+    );
   });
 }

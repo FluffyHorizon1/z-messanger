@@ -94,7 +94,12 @@ void main() {
   int now = 1000000;
 
   AppLock makeLock() => AppLock(
-      root: dir, gate: gate, store: store, bound: bound, clock: () => now);
+        root: dir,
+        gate: gate,
+        store: store,
+        bound: bound,
+        clock: () => now,
+      );
 
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('z_applock');
@@ -111,34 +116,45 @@ void main() {
 
   test('lockDue: boundary is inclusive, 0 means immediately', () {
     expect(
-        lockDue(backgroundedAtMs: 0, nowMs: 59999, lockAfterSec: 60), isFalse);
+      lockDue(backgroundedAtMs: 0, nowMs: 59999, lockAfterSec: 60),
+      isFalse,
+    );
     expect(
-        lockDue(backgroundedAtMs: 0, nowMs: 60000, lockAfterSec: 60), isTrue);
+      lockDue(backgroundedAtMs: 0, nowMs: 60000, lockAfterSec: 60),
+      isTrue,
+    );
     expect(lockDue(backgroundedAtMs: 5, nowMs: 5, lockAfterSec: 0), isTrue);
   });
 
-  test('settings persist in lock.json; a missing file means defaults',
-      () async {
-    final a = makeLock();
-    await a.load();
-    expect(a.settings.screenLock, isFalse);
-    expect(a.settings.biometricUnlock, isFalse);
-    expect(a.settings.lockAfterSec, 300);
+  test(
+    'settings persist in lock.json; a missing file means defaults',
+    () async {
+      final a = makeLock();
+      await a.load();
+      expect(a.settings.screenLock, isFalse);
+      expect(a.settings.biometricUnlock, isFalse);
+      expect(a.settings.lockAfterSec, 300);
 
-    await a.save(const LockSettings(
-        screenLock: true, lockAfterSec: 60, biometricUnlock: true));
-    final b = makeLock();
-    await b.load();
-    expect(b.settings.screenLock, isTrue);
-    expect(b.settings.lockAfterSec, 60);
-    expect(b.settings.biometricUnlock, isTrue);
+      await a.save(
+        const LockSettings(
+          screenLock: true,
+          lockAfterSec: 60,
+          biometricUnlock: true,
+        ),
+      );
+      final b = makeLock();
+      await b.load();
+      expect(b.settings.screenLock, isTrue);
+      expect(b.settings.lockAfterSec, 60);
+      expect(b.settings.biometricUnlock, isTrue);
 
-    // Garbage on disk falls back to defaults rather than crashing.
-    await File('${dir.path}/lock.json').writeAsString('{nope');
-    final c = makeLock();
-    await c.load();
-    expect(c.settings.screenLock, isFalse);
-  });
+      // Garbage on disk falls back to defaults rather than crashing.
+      await File('${dir.path}/lock.json').writeAsString('{nope');
+      final c = makeLock();
+      await c.load();
+      expect(c.settings.screenLock, isFalse);
+    },
+  );
 
   test('enabling the screen lock needs one successful prompt', () async {
     final lock = makeLock();
@@ -265,12 +281,16 @@ void main() {
 
     // Needs a passphrase first.
     await expectLater(
-        lock.enrolBiometricUnlock(vault, pass), throwsA(isA<StateError>()));
+      lock.enrolBiometricUnlock(vault, pass),
+      throwsA(isA<StateError>()),
+    );
     await vault.setPassphrase(pass);
 
     // Wrong passphrase: rejected before any prompt, nothing stored.
-    await expectLater(lock.enrolBiometricUnlock(vault, 'wrong'),
-        throwsA(isA<WrongPassphraseException>()));
+    await expectLater(
+      lock.enrolBiometricUnlock(vault, 'wrong'),
+      throwsA(isA<WrongPassphraseException>()),
+    );
     expect(gate.calls, 0);
     expect(store.map, isEmpty);
 
@@ -308,8 +328,10 @@ void main() {
     await v.setPassphrase(pass2);
     await launch.onPassphraseChanged(v, pass2);
     await v.db.close();
-    await expectLater(Vault.open(rootOverride: dir, passKey: pk),
-        throwsA(isA<WrongPassphraseException>()));
+    await expectLater(
+      Vault.open(rootOverride: dir, passKey: pk),
+      throwsA(isA<WrongPassphraseException>()),
+    );
     gate.answers.add(GateResult.ok);
     final pk2 = await launch.passKeyAfterPrompt();
     expect(pk2, isNot(pk));
@@ -332,109 +354,119 @@ void main() {
 
   // 7.8b: with a hardware-bound store the keystore's own prompt replaces
   // ours, the entry is a sealed blob, and a reset key fails closed.
-  test('bound store: sealed entry, no UI prompt, invalidation resets',
-      () async {
-    const pass = 'correct horse battery staple';
-    bound.isAvailable = true;
-    final vault = await Vault.open(rootOverride: dir);
-    await vault.kvPut('identity', '{"x":2}');
-    await vault.setPassphrase(pass);
-    final lock = makeLock();
-    await lock.load();
-    expect(await lock.boundAvailable, isTrue);
+  test(
+    'bound store: sealed entry, no UI prompt, invalidation resets',
+    () async {
+      const pass = 'correct horse battery staple';
+      bound.isAvailable = true;
+      final vault = await Vault.open(rootOverride: dir);
+      await vault.kvPut('identity', '{"x":2}');
+      await vault.setPassphrase(pass);
+      final lock = makeLock();
+      await lock.load();
+      expect(await lock.boundAvailable, isTrue);
 
-    // The seal's own prompt cancelled: nothing stored, feature off.
-    bound.nextSeal = 'cancelled';
-    expect(await lock.enrolBiometricUnlock(vault, pass), isFalse);
-    expect(store.map, isEmpty);
-    expect(gate.calls, 0, reason: 'our prompt is never shown');
+      // The seal's own prompt cancelled: nothing stored, feature off.
+      bound.nextSeal = 'cancelled';
+      expect(await lock.enrolBiometricUnlock(vault, pass), isFalse);
+      expect(store.map, isEmpty);
+      expect(gate.calls, 0, reason: 'our prompt is never shown');
 
-    // Enrolled: the entry is a v2 blob, not the pass key.
-    expect(await lock.enrolBiometricUnlock(vault, pass), isTrue);
-    expect(lock.biometricUnlockBound, isTrue);
-    final raw = store.map[AppLock.passKeyStorageKey]!;
-    expect(raw.startsWith('{'), isTrue);
-    expect(raw, contains('"v":2'));
-    final pk = await vault.passKeyFor(pass);
-    expect(raw.contains(base64Encode(pk)), isFalse,
-        reason: 'the pass key itself is not in the entry');
-    await vault.db.close();
+      // Enrolled: the entry is a v2 blob, not the pass key.
+      expect(await lock.enrolBiometricUnlock(vault, pass), isTrue);
+      expect(lock.biometricUnlockBound, isTrue);
+      final raw = store.map[AppLock.passKeyStorageKey]!;
+      expect(raw.startsWith('{'), isTrue);
+      expect(raw, contains('"v":2'));
+      final pk = await vault.passKeyFor(pass);
+      expect(
+        raw.contains(base64Encode(pk)),
+        isFalse,
+        reason: 'the pass key itself is not in the entry',
+      );
+      await vault.db.close();
 
-    // Launch: the bound open (with the OS prompt inside) yields the key.
-    final launch = makeLock();
-    await launch.load();
-    expect(launch.biometricUnlockBound, isTrue, reason: 'learned from entry');
-    launch.lockNow();
-    bound.nextOpen = 'cancelled';
-    expect(await launch.passKeyAfterPrompt(), isNull);
-    expect(launch.lastResult, GateResult.cancelled);
-    expect(launch.locked, isTrue);
-    final got = await launch.passKeyAfterPrompt();
-    expect(got, pk);
-    expect(launch.locked, isFalse);
-    expect(gate.calls, 0);
-    var v = await Vault.open(rootOverride: dir, passKey: got);
-    expect(await v.kvGet('identity'), '{"x":2}');
+      // Launch: the bound open (with the OS prompt inside) yields the key.
+      final launch = makeLock();
+      await launch.load();
+      expect(launch.biometricUnlockBound, isTrue, reason: 'learned from entry');
+      launch.lockNow();
+      bound.nextOpen = 'cancelled';
+      expect(await launch.passKeyAfterPrompt(), isNull);
+      expect(launch.lastResult, GateResult.cancelled);
+      expect(launch.locked, isTrue);
+      final got = await launch.passKeyAfterPrompt();
+      expect(got, pk);
+      expect(launch.locked, isFalse);
+      expect(gate.calls, 0);
+      var v = await Vault.open(rootOverride: dir, passKey: got);
+      expect(await v.kvGet('identity'), '{"x":2}');
 
-    // Passphrase change re-seals (a new hardware key each time).
-    const pass2 = 'a different much longer passphrase';
-    await v.setPassphrase(pass2);
-    final sealsBefore = bound.seals;
-    await launch.onPassphraseChanged(v, pass2);
-    expect(bound.seals, sealsBefore + 1);
-    expect(launch.settings.biometricUnlock, isTrue);
-    await v.db.close();
-    expect(
+      // Passphrase change re-seals (a new hardware key each time).
+      const pass2 = 'a different much longer passphrase';
+      await v.setPassphrase(pass2);
+      final sealsBefore = bound.seals;
+      await launch.onPassphraseChanged(v, pass2);
+      expect(bound.seals, sealsBefore + 1);
+      expect(launch.settings.biometricUnlock, isTrue);
+      await v.db.close();
+      expect(
         await launch.passKeyAfterPrompt(),
         await (() async {
           final t = await Vault.open(rootOverride: dir, passphrase: pass2);
           final k = await t.passKeyFor(pass2);
           await t.db.close();
           return k;
-        })());
+        })(),
+      );
 
-    // Biometrics re-enrolled: the key is gone → entry removed, feature off,
-    // and the caller is told so it can explain.
-    bound.invalidate();
-    await expectLater(launch.passKeyAfterPrompt(),
-        throwsA(isA<BiometricKeyInvalidatedException>()));
-    expect(launch.settings.biometricUnlock, isFalse);
-    expect(store.map, isEmpty);
-    expect(launch.biometricUnlockBound, isFalse);
+      // Biometrics re-enrolled: the key is gone → entry removed, feature off,
+      // and the caller is told so it can explain.
+      bound.invalidate();
+      await expectLater(
+        launch.passKeyAfterPrompt(),
+        throwsA(isA<BiometricKeyInvalidatedException>()),
+      );
+      expect(launch.settings.biometricUnlock, isFalse);
+      expect(store.map, isEmpty);
+      expect(launch.biometricUnlockBound, isFalse);
 
-    // A re-seal that cannot happen (prompt dismissed) switches off too.
-    v = await Vault.open(rootOverride: dir, passphrase: pass2);
-    expect(await launch.enrolBiometricUnlock(v, pass2), isTrue);
-    await v.setPassphrase(pass);
-    bound.nextSeal = 'cancelled';
-    await launch.onPassphraseChanged(v, pass);
-    expect(launch.settings.biometricUnlock, isFalse);
-    expect(store.map, isEmpty);
-    await v.db.close();
-  });
+      // A re-seal that cannot happen (prompt dismissed) switches off too.
+      v = await Vault.open(rootOverride: dir, passphrase: pass2);
+      expect(await launch.enrolBiometricUnlock(v, pass2), isTrue);
+      await v.setPassphrase(pass);
+      bound.nextSeal = 'cancelled';
+      await launch.onPassphraseChanged(v, pass);
+      expect(launch.settings.biometricUnlock, isFalse);
+      expect(store.map, isEmpty);
+      await v.db.close();
+    },
+  );
 
-  test('bound store that cannot make a key falls back to a plain entry',
-      () async {
-    const pass = 'correct horse battery staple';
-    bound.isAvailable = true;
-    bound.nextSeal = 'unavailable'; // e.g. key generation refused
-    final vault = await Vault.open(rootOverride: dir);
-    await vault.setPassphrase(pass);
-    final lock = makeLock();
-    await lock.load();
-    gate.answers.add(GateResult.ok);
-    expect(await lock.enrolBiometricUnlock(vault, pass), isTrue);
-    expect(gate.calls, 1, reason: 'our prompt gates the plain entry');
-    expect(lock.biometricUnlockBound, isFalse);
-    expect(store.map[AppLock.passKeyStorageKey]!.startsWith('{'), isFalse);
-    await vault.db.close();
+  test(
+    'bound store that cannot make a key falls back to a plain entry',
+    () async {
+      const pass = 'correct horse battery staple';
+      bound.isAvailable = true;
+      bound.nextSeal = 'unavailable'; // e.g. key generation refused
+      final vault = await Vault.open(rootOverride: dir);
+      await vault.setPassphrase(pass);
+      final lock = makeLock();
+      await lock.load();
+      gate.answers.add(GateResult.ok);
+      expect(await lock.enrolBiometricUnlock(vault, pass), isTrue);
+      expect(gate.calls, 1, reason: 'our prompt gates the plain entry');
+      expect(lock.biometricUnlockBound, isFalse);
+      expect(store.map[AppLock.passKeyStorageKey]!.startsWith('{'), isFalse);
+      await vault.db.close();
 
-    // …and opens through our prompt, as in 7.8.
-    gate.answers.add(GateResult.ok);
-    final pk = await lock.passKeyAfterPrompt();
-    expect(pk, isNotNull);
-    final v = await Vault.open(rootOverride: dir, passKey: pk);
-    expect(v.hasPassphrase, isTrue);
-    await v.db.close();
-  });
+      // …and opens through our prompt, as in 7.8.
+      gate.answers.add(GateResult.ok);
+      final pk = await lock.passKeyAfterPrompt();
+      expect(pk, isNotNull);
+      final v = await Vault.open(rootOverride: dir, passKey: pk);
+      expect(v.hasPassphrase, isTrue);
+      await v.db.close();
+    },
+  );
 }

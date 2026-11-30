@@ -146,8 +146,10 @@ int ktRefreshBits({
   required int headSize,
   required int ceiling,
 }) {
-  final k = min((recommended ?? 0).clamp(0, ktMaxBucketBits),
-      ktSizeBits(headSize));
+  final k = min(
+    (recommended ?? 0).clamp(0, ktMaxBucketBits),
+    ktSizeBits(headSize),
+  );
   return min(k, max(0, ceiling));
 }
 
@@ -267,7 +269,12 @@ class KtDecoys {
         asked.add(x);
       }
       return KtDecoys(
-          key: key, pool: pool, bits: k as int?, asked: asked, ceiling: c as int?);
+        key: key,
+        pool: pool,
+        bits: k as int?,
+        asked: asked,
+        ceiling: c as int?,
+      );
     } catch (_) {
       return null;
     }
@@ -277,8 +284,11 @@ class KtDecoys {
   /// decoys, sorted by prefix so the order says nothing about which is which.
   /// Updates this state; the caller persists it before asking, so a refresh
   /// that fails is asked again the same way.
-  List<KtBucketQuery> plan(Iterable<Uint8List> labels, int bits,
-      {Uint8List Function(int n) random = randomBytes}) {
+  List<KtBucketQuery> plan(
+    Iterable<Uint8List> labels,
+    int bits, {
+    Uint8List Function(int n) random = randomBytes,
+  }) {
     final asked = <String>{
       for (final l in labels) ktBucketPrefix(l, bits),
       for (final d in pool) ktBucketPrefix(d, bits),
@@ -288,9 +298,8 @@ class KtDecoys {
     // would say which ones were real.
     final last = this.bits;
     if (last != null) {
-      final up = last <= bits
-          ? {for (final x in asked) _cut(x, bits, last)}
-          : null;
+      final up =
+          last <= bits ? {for (final x in asked) _cut(x, bits, last)} : null;
       for (final p in this.asked) {
         final covered =
             up != null ? up.contains(p) : asked.contains(_cut(p, last, bits));
@@ -304,8 +313,13 @@ class KtDecoys {
     // that lands in a bucket already asked is not kept: it would change
     // nothing today, and at another k it would add a bucket nothing chose.
     final everyBucket = 1 << bits;
-    final target = min(everyBucket,
-        max(ktDecoyBlock, (asked.length + ktDecoyBlock - 1) ~/ ktDecoyBlock * ktDecoyBlock));
+    final target = min(
+      everyBucket,
+      max(
+        ktDecoyBlock,
+        (asked.length + ktDecoyBlock - 1) ~/ ktDecoyBlock * ktDecoyBlock,
+      ),
+    );
     var draws = 0;
     while (asked.length < target && draws++ < 1 << 20) {
       final d = random(32);
@@ -368,22 +382,31 @@ List<int> ktEntriesToFetch({
 }) {
   var take = leaves;
   if (seen != null) {
-    final fresh = {for (final i in leaves) if (!seen.contains(i)) i};
+    final fresh = {
+      for (final i in leaves)
+        if (!seen.contains(i)) i,
+    };
     if (fresh.isEmpty && needed.isEmpty) return const [];
     final made = <int>{
       ...fresh,
-      ..._first([for (final i in leaves) if (!fresh.contains(i)) i],
-          max(0, ktEntryFloor - fresh.length), key),
+      ..._first(
+        [
+          for (final i in leaves)
+            if (!fresh.contains(i)) i,
+        ],
+        max(0, ktEntryFloor - fresh.length),
+        key,
+      ),
     };
     if (made.containsAll(needed)) take = made;
   }
   if (take.length <= ktMaxEntries) return take.toList()..sort();
-  final rest = [for (final i in take) if (!needed.contains(i)) i];
+  final rest = [
+    for (final i in take)
+      if (!needed.contains(i)) i,
+  ];
   final room = max(ktMaxEntries - needed.length, needed.length);
-  final out = <int>{
-    ...needed,
-    ..._first(rest, room, _sampleKey(key, needed)),
-  };
+  final out = <int>{...needed, ..._first(rest, room, _sampleKey(key, needed))};
   return out.toList()..sort();
 }
 
@@ -391,12 +414,14 @@ List<int> ktEntriesToFetch({
 /// bound to the entries the fetch needs.
 Uint8List _sampleKey(Uint8List key, Set<int> needed) {
   final b = ByteData(8);
-  return Uint8List.fromList(const DartSha256().hashSync([
-    ...key,
-    ...utf8.encode(_sampleContext),
-    for (final i in needed.toList()..sort())
-      ...(b..setUint64(0, i)).buffer.asUint8List(),
-  ]).bytes);
+  return Uint8List.fromList(
+    const DartSha256().hashSync([
+      ...key,
+      ...utf8.encode(_sampleContext),
+      for (final i in needed.toList()..sort())
+        ...(b..setUint64(0, i)).buffer.asUint8List(),
+    ]).bytes,
+  );
 }
 
 /// The first [n] of [indexes] in the order [key] gives them.
@@ -407,8 +432,11 @@ List<int> _first(List<int> indexes, int n, Uint8List key) {
   final rank = <int, List<int>>{};
   for (final i in indexes) {
     final b = ByteData(8)..setUint64(0, i);
-    rank[i] = const DartSha256()
-        .hashSync([...key, ...ctx, ...b.buffer.asUint8List()]).bytes;
+    rank[i] = const DartSha256().hashSync([
+      ...key,
+      ...ctx,
+      ...b.buffer.asUint8List(),
+    ]).bytes;
   }
   final sorted = [...indexes]..sort((a, b) {
       final x = rank[a]!, y = rank[b]!;
@@ -439,7 +467,11 @@ class KtRefreshSchedule {
 
   static KtRefreshSchedule fromJson(Map<String, Object?> j) {
     int? n(Object? v) => v is int ? v : null;
-    return KtRefreshSchedule(lastMs: n(j['last']), window: n(j['w']), atMs: n(j['at']));
+    return KtRefreshSchedule(
+      lastMs: n(j['last']),
+      window: n(j['w']),
+      atMs: n(j['at']),
+    );
   }
 
   KtRefreshSchedule withLast(int ms) =>
@@ -491,7 +523,10 @@ class KtRefreshSchedule {
       final end = start + w;
       if (lo < end) {
         return KtRefreshSchedule(
-            lastMs: last, window: target, atMs: lo + _below(random, end - lo));
+          lastMs: last,
+          window: target,
+          atMs: lo + _below(random, end - lo),
+        );
       }
       target++;
     }

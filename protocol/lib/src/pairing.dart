@@ -95,18 +95,21 @@ class PairingCode {
   }
 
   /// The relay mailbox both sides use to find each other.
-  Future<String> rendezvousRoutingId() async => b64url(await sha256Bytes(
-      concatBytes([utf8.encode(_rendezvousCtx), secret])));
+  Future<String> rendezvousRoutingId() async => b64url(
+        await sha256Bytes(concatBytes([utf8.encode(_rendezvousCtx), secret])),
+      );
 
   /// The same for a v2 ceremony (§10.1) — a different mailbox from the same
   /// code, so a v2 device and a v1 device never meet at all.
-  Future<String> rendezvousRoutingIdV2() async => b64url(await sha256Bytes(
-      concatBytes([utf8.encode(_rendezvousCtxV2), secret])));
+  Future<String> rendezvousRoutingIdV2() async => b64url(
+        await sha256Bytes(concatBytes([utf8.encode(_rendezvousCtxV2), secret])),
+      );
 
   /// The same for a v3 ceremony (§10.2): a third mailbox from the same code,
   /// so a v3 device meets neither a v2 one nor a v1 one there.
-  Future<String> rendezvousRoutingIdV3() async => b64url(await sha256Bytes(
-      concatBytes([utf8.encode(_rendezvousCtxV3), secret])));
+  Future<String> rendezvousRoutingIdV3() async => b64url(
+        await sha256Bytes(concatBytes([utf8.encode(_rendezvousCtxV3), secret])),
+      );
 
   Future<Uint8List>? _pairKey;
 
@@ -130,7 +133,8 @@ class PairingCode {
 /// What the new device ends up installing.
 class EnrollmentData {
   final Uint8List accountEdPub;
-  final Uint8List? accountEdSeed; // present iff the new device may enroll others
+  final Uint8List?
+      accountEdSeed; // present iff the new device may enroll others
 
   /// v3 (§18): the ACCOUNT's ML-DSA public key.
   ///
@@ -203,13 +207,20 @@ class PairingSession {
   });
 
   Future<Uint8List> _seal(Uint8List plain) async {
-    final box = await _aead.encrypt(plain,
-        secretKey: SecretKey(channelKey), nonce: randomBytes(12));
+    final box = await _aead.encrypt(
+      plain,
+      secretKey: SecretKey(channelKey),
+      nonce: randomBytes(12),
+    );
     return Uint8List.fromList(box.concatenation());
   }
 
   Future<Uint8List> _open(Uint8List sealed) async {
-    final box = SecretBox.fromConcatenation(sealed, nonceLength: 12, macLength: 16);
+    final box = SecretBox.fromConcatenation(
+      sealed,
+      nonceLength: 12,
+      macLength: 16,
+    );
     final clear = await _aead.decrypt(box, secretKey: SecretKey(channelKey));
     return Uint8List.fromList(clear);
   }
@@ -266,19 +277,22 @@ class PairingSession {
   /// confirmed on both screens. Each `cstate` record is checked again,
   /// member by member, by the app that installs it.
   Future<EnrollmentData> openEnrollment(Uint8List sealed) async {
-    final j = jsonDecode(utf8.decode(await _open(sealed))) as Map<String, Object?>;
+    final j =
+        jsonDecode(utf8.decode(await _open(sealed))) as Map<String, Object?>;
     return EnrollmentData(
       accountEdPub: unb64(j['acct'] as String),
       accountEdSeed: j['root'] == null ? null : unb64(j['root'] as String),
       accountMlPub: j['pqpub'] == null ? null : unb64(j['pqpub'] as String),
       displayName: j['name'] as String?,
-      deviceCert:
-          DeviceCertificate.fromJson((j['cert'] as Map).cast<String, Object?>()),
+      deviceCert: DeviceCertificate.fromJson(
+        (j['cert'] as Map).cast<String, Object?>(),
+      ),
       hostDeviceCert: DeviceCertificate.fromJson(
-          (j['hostcert'] as Map).cast<String, Object?>()),
+        (j['hostcert'] as Map).cast<String, Object?>(),
+      ),
       contacts: [
         for (final c in (j['contacts'] as List))
-          AccountBundle.fromJson((c as Map).cast<String, Object?>())
+          AccountBundle.fromJson((c as Map).cast<String, Object?>()),
       ],
       contactState: _contactState(j['cstate']),
       hostBundle: _hostBundle(j['hostbundle']),
@@ -289,7 +303,7 @@ class PairingSession {
     if (v is! List) return null;
     return [
       for (final r in v)
-        if (r is Map && r['rid'] is String) r.cast<String, Object?>()
+        if (r is Map && r['rid'] is String) r.cast<String, Object?>(),
     ];
   }
 
@@ -316,7 +330,11 @@ Future<Uint8List> _deriveChannelKey(Uint8List dh) async {
 /// SAS binds both ephemeral keys and the new device's identity key, so a MITM
 /// (different ephemeral on each leg) yields a different string on each screen.
 Future<String> _deriveSas(
-    Uint8List dh, Uint8List ephA, Uint8List ephB, Uint8List deviceEdPub) async {
+  Uint8List dh,
+  Uint8List ephA,
+  Uint8List ephB,
+  Uint8List deviceEdPub,
+) async {
   final lo = _lexLess(ephA, ephB) ? ephA : ephB;
   final hi = identical(lo, ephA) ? ephB : ephA;
   final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 8);
@@ -356,8 +374,10 @@ class PairingAbort implements Exception {
 class PairingPeerOutdated extends PairingAbort {
   final int version;
   const PairingPeerOutdated(this.version)
-      : super('the other device is running an older version of Z: update '
-            'it, then pair again');
+      : super(
+          'the other device is running an older version of Z: update '
+          'it, then pair again',
+        );
 }
 
 /// A new device heard nothing where its existing device would answer
@@ -367,9 +387,11 @@ class PairingPeerOutdated extends PairingAbort {
 /// to update. Never a reason to fall back.
 class PairingNoAnswer extends PairingAbort {
   const PairingNoAnswer()
-      : super('the other device did not answer — it may be running an older '
-            'version of Z, which cannot pair with this one until it is '
-            'updated');
+      : super(
+          'the other device did not answer — it may be running an older '
+          'version of Z, which cannot pair with this one until it is '
+          'updated',
+        );
 }
 
 /// A v3 existing device's person confirmed the digits, and the new device
@@ -398,8 +420,10 @@ class PairingNoEnrolment extends PairingAbort {
 class PairingPeerGaveUp extends PairingAbort {
   final Duration since;
   const PairingPeerGaveUp(this.since)
-      : super('the new device has stopped waiting for this one, or will '
-            'before the enrolment could reach it');
+      : super(
+          'the new device has stopped waiting for this one, or will '
+          'before the enrolment could reach it',
+        );
 }
 
 /// A v3 existing device sent the enrolment, and the relay did not report
@@ -426,8 +450,10 @@ class PairingPeerUnfinished extends PairingAbort {
 /// it may wait out its wait and be sent nothing.
 class PairingEnrolmentInterrupted extends PairingAbort {
   const PairingEnrolmentInterrupted()
-      : super("this device's connection to the relay closed while it sent "
-            'the enrolment, before the new device said it had it');
+      : super(
+          "this device's connection to the relay closed while it sent "
+          'the enrolment, before the new device said it had it',
+        );
 }
 
 /// The relay refused a v3 existing device's enrolment (§10.2, §12.2): an
@@ -550,14 +576,20 @@ const int maxDeviceIdLength = 64;
 /// exactly 32 bytes each, which [_fixed] enforces on every frame before
 /// anything is hashed.
 Future<Uint8List> _commitmentV2(
-    Uint8List ephXPub, Uint8List deviceEdPub, Uint8List deviceXPub, String deviceId) {
-  return sha256Bytes(concatBytes([
-    utf8.encode(_commitCtxV2),
-    ephXPub,
-    deviceEdPub,
-    deviceXPub,
-    utf8.encode(deviceId),
-  ]));
+  Uint8List ephXPub,
+  Uint8List deviceEdPub,
+  Uint8List deviceXPub,
+  String deviceId,
+) {
+  return sha256Bytes(
+    concatBytes([
+      utf8.encode(_commitCtxV2),
+      ephXPub,
+      deviceEdPub,
+      deviceXPub,
+      utf8.encode(deviceId),
+    ]),
+  );
 }
 
 /// v2 SAS: eight digits, over both ephemerals AND the device fields.
@@ -580,8 +612,14 @@ Future<Uint8List> _commitmentV2(
 /// Eight digits, and taken from seven bytes rather than four: the modulo of a
 /// 31-bit value by 10^8 is visibly biased, and the point of the extra width is
 /// to make a guess expensive.
-Future<String> _deriveSasV2(Uint8List dh, Uint8List ephI, Uint8List ephR,
-    Uint8List deviceEdPub, Uint8List deviceXPub, String deviceId) async {
+Future<String> _deriveSasV2(
+  Uint8List dh,
+  Uint8List ephI,
+  Uint8List ephR,
+  Uint8List deviceEdPub,
+  Uint8List deviceXPub,
+  String deviceId,
+) async {
   final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 8);
   final k = await hkdf.deriveKey(
     secretKey: SecretKey(dh),
@@ -627,47 +665,73 @@ class PairingInitiatorV2 {
   final String deviceId;
   final Uint8List ephXSeed, ephXPub;
 
-  PairingInitiatorV2._(this.code, this.deviceEdSeed, this.deviceXSeed,
-      this.deviceEdPub, this.deviceXPub, this.deviceId, this.ephXSeed,
-      this.ephXPub);
+  PairingInitiatorV2._(
+    this.code,
+    this.deviceEdSeed,
+    this.deviceXSeed,
+    this.deviceEdPub,
+    this.deviceXPub,
+    this.deviceId,
+    this.ephXSeed,
+    this.ephXPub,
+  );
 
-  static Future<PairingInitiatorV2> create(
-      {PairingCode? code, String? deviceId}) async {
+  static Future<PairingInitiatorV2> create({
+    PairingCode? code,
+    String? deviceId,
+  }) async {
     final edSeed = randomBytes(32);
     final xSeed = randomBytes(32);
     final ephSeed = randomBytes(32);
-    final edPub =
-        Uint8List.fromList((await (await Ed25519().newKeyPairFromSeed(edSeed))
-                .extractPublicKey())
-            .bytes);
+    final edPub = Uint8List.fromList(
+      (await (await Ed25519().newKeyPairFromSeed(
+        edSeed,
+      ))
+              .extractPublicKey())
+          .bytes,
+    );
     final xPub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(xSeed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(xSeed)).extractPublicKey()).bytes,
+    );
     final ephPub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes,
+    );
     return PairingInitiatorV2._(
       code ?? PairingCode.generate(),
-      edSeed, xSeed, edPub, xPub,
+      edSeed,
+      xSeed,
+      edPub,
+      xPub,
       deviceId ?? b64url(randomBytes(9)),
-      ephSeed, ephPub,
+      ephSeed,
+      ephPub,
     );
   }
 
   /// Message 1: the commitment, and nothing else. The relay and the responder
   /// learn nothing from it that they could grind against.
   Future<Map<String, Object?>> commit() async => {
-        'c': b64(await _commitmentV2(ephXPub, deviceEdPub, deviceXPub, deviceId)),
+        'c': b64(
+            await _commitmentV2(ephXPub, deviceEdPub, deviceXPub, deviceId)),
       };
 
   /// Message 3, with the session it derives: the opening, sent only after the
   /// responder's reply is in hand.
   Future<(Map<String, Object?>, PairingSession)> open(
-      Map<String, Object?> responderReply) async {
+    Map<String, Object?> responderReply,
+  ) async {
     final theirEph = _fixed(responderReply, 'ephx', 32);
     final dh = await _dh(ephXSeed, theirEph);
     final session = PairingSession(
       channelKey: await _deriveChannelKeyV2(dh),
       sas: await _deriveSasV2(
-          dh, ephXPub, theirEph, deviceEdPub, deviceXPub, deviceId),
+        dh,
+        ephXPub,
+        theirEph,
+        deviceEdPub,
+        deviceXPub,
+        deviceId,
+      ),
     );
     return (
       {
@@ -681,9 +745,14 @@ class PairingInitiatorV2 {
   }
 
   /// Same as v1: adopt the account this enrollment describes.
-  Future<AccountIdentity> installFromData(EnrollmentData d) =>
-      _installFromData(d, deviceEdSeed, deviceXSeed, deviceEdPub, deviceXPub,
-          deviceId);
+  Future<AccountIdentity> installFromData(EnrollmentData d) => _installFromData(
+        d,
+        deviceEdSeed,
+        deviceXSeed,
+        deviceEdPub,
+        deviceXPub,
+        deviceId,
+      );
 }
 
 /// EXISTING device, v2. Holds its ephemeral and the commitment it answered,
@@ -697,11 +766,13 @@ class PairingResponderV2 {
   /// Message 2: answer a commitment with a fresh ephemeral. This side cannot
   /// know what it is committing against, which is the point.
   static Future<(Map<String, Object?>, PairingResponderV2)> reply(
-      Map<String, Object?> commit) async {
+    Map<String, Object?> commit,
+  ) async {
     final commitment = _fixed(commit, 'c', 32);
     final ephSeed = randomBytes(32);
     final ephPub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes,
+    );
     return (
       {'ephx': b64(ephPub)},
       PairingResponderV2._(ephSeed, ephPub, commitment),
@@ -717,8 +788,12 @@ class PairingResponderV2 {
     final deviceEdPub = _fixed(open, 'ded', 32);
     final deviceXPub = _fixed(open, 'dx', 32);
     final deviceId = _deviceIdField(open);
-    final expected =
-        await _commitmentV2(theirEph, deviceEdPub, deviceXPub, deviceId);
+    final expected = await _commitmentV2(
+      theirEph,
+      deviceEdPub,
+      deviceXPub,
+      deviceId,
+    );
     if (!constantTimeEquals(expected, _commitment)) {
       throw const PairingAbort('the opening does not match the commitment');
     }
@@ -727,7 +802,13 @@ class PairingResponderV2 {
     return PairingSession(
       channelKey: await _deriveChannelKeyV2(dh),
       sas: await _deriveSasV2(
-          dh, theirEph, _ephPub, deviceEdPub, deviceXPub, deviceId),
+        dh,
+        theirEph,
+        _ephPub,
+        deviceEdPub,
+        deviceXPub,
+        deviceId,
+      ),
       peerDeviceEdPub: deviceEdPub,
       peerDeviceXPub: deviceXPub,
       peerDeviceId: deviceId,
@@ -742,28 +823,46 @@ class PairingInitiator {
   final String deviceId;
   final Uint8List ephXSeed, ephXPub;
 
-  PairingInitiator._(this.code, this.deviceEdSeed, this.deviceXSeed,
-      this.deviceEdPub, this.deviceXPub, this.deviceId, this.ephXSeed,
-      this.ephXPub);
+  PairingInitiator._(
+    this.code,
+    this.deviceEdSeed,
+    this.deviceXSeed,
+    this.deviceEdPub,
+    this.deviceXPub,
+    this.deviceId,
+    this.ephXSeed,
+    this.ephXPub,
+  );
 
-  static Future<PairingInitiator> create(
-      {PairingCode? code, String? deviceId}) async {
+  static Future<PairingInitiator> create({
+    PairingCode? code,
+    String? deviceId,
+  }) async {
     final edSeed = randomBytes(32);
     final xSeed = randomBytes(32);
     final ephSeed = randomBytes(32);
-    final edPub =
-        Uint8List.fromList((await (await Ed25519().newKeyPairFromSeed(edSeed))
-                .extractPublicKey())
-            .bytes);
+    final edPub = Uint8List.fromList(
+      (await (await Ed25519().newKeyPairFromSeed(
+        edSeed,
+      ))
+              .extractPublicKey())
+          .bytes,
+    );
     final xPub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(xSeed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(xSeed)).extractPublicKey()).bytes,
+    );
     final ephPub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes,
+    );
     return PairingInitiator._(
       code ?? PairingCode.generate(),
-      edSeed, xSeed, edPub, xPub,
+      edSeed,
+      xSeed,
+      edPub,
+      xPub,
       deviceId ?? b64url(randomBytes(9)),
-      ephSeed, ephPub,
+      ephSeed,
+      ephPub,
     );
   }
 
@@ -788,7 +887,9 @@ class PairingInitiator {
   /// After the SAS matches and the sealed blob arrives, build the local
   /// account identity for this newly-linked device.
   Future<AccountIdentity> install(
-      PairingSession session, Uint8List sealed) async {
+    PairingSession session,
+    Uint8List sealed,
+  ) async {
     return installFromData(await session.openEnrollment(sealed));
   }
 
@@ -796,7 +897,13 @@ class PairingInitiator {
   /// certificate is for OUR device keys and signed by the account we joined.
   Future<AccountIdentity> installFromData(EnrollmentData data) =>
       _installFromData(
-          data, deviceEdSeed, deviceXSeed, deviceEdPub, deviceXPub, deviceId);
+        data,
+        deviceEdSeed,
+        deviceXSeed,
+        deviceEdPub,
+        deviceXPub,
+        deviceId,
+      );
 }
 
 /// Shared by both ceremonies: adopt the account an enrollment describes, after
@@ -831,7 +938,8 @@ Future<AccountIdentity> _installFromData(
 /// the shared session (which also carries the new device's identifiers).
 class PairingResponder {
   static Future<(Map<String, Object?>, PairingSession)> respond(
-      Map<String, Object?> hello) async {
+    Map<String, Object?> hello,
+  ) async {
     final theirEph = _fixed(hello, 'ephx', 32);
     final deviceEdPub = _fixed(hello, 'ded', 32);
     final deviceXPub = _fixed(hello, 'dx', 32);
@@ -839,7 +947,8 @@ class PairingResponder {
     _strongDeviceKeys(deviceEdPub, deviceXPub);
     final ephSeed = randomBytes(32);
     final ephPub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes,
+    );
     final dh = await _dh(ephSeed, theirEph);
     final session = PairingSession(
       channelKey: await _deriveChannelKey(dh),
@@ -898,7 +1007,8 @@ Future<Uint8List> _dhV3(Uint8List seed, Uint8List remotePub) async {
   }
   if (any == 0) {
     throw const PairingAbort(
-        "the other device's ephemeral key is a point of small order");
+      "the other device's ephemeral key is a point of small order",
+    );
   }
   return out;
 }
@@ -925,24 +1035,26 @@ Uint8List _kemKeyField(Map<String, Object?> frame) {
 /// last. Every field before it is exactly 32 bytes, which every frame is
 /// checked for before anything is hashed (§10.1 rule 6 stands).
 Future<Uint8List> _commitmentV3(
-    Uint8List pairKey,
-    Uint8List ephXPub,
-    Uint8List deviceEdPub,
-    Uint8List deviceXPub,
-    Uint8List kemEk,
-    Uint8List sk,
-    String deviceId) async {
+  Uint8List pairKey,
+  Uint8List ephXPub,
+  Uint8List deviceEdPub,
+  Uint8List deviceXPub,
+  Uint8List kemEk,
+  Uint8List sk,
+  String deviceId,
+) async {
   final mac = await Hmac.sha256().calculateMac(
-      concatBytes([
-        utf8.encode(_commitCtxV3),
-        ephXPub,
-        deviceEdPub,
-        deviceXPub,
-        await sha256Bytes(kemEk),
-        sk,
-        utf8.encode(deviceId),
-      ]),
-      secretKey: SecretKey(pairKey));
+    concatBytes([
+      utf8.encode(_commitCtxV3),
+      ephXPub,
+      deviceEdPub,
+      deviceXPub,
+      await sha256Bytes(kemEk),
+      sk,
+      utf8.encode(deviceId),
+    ]),
+    secretKey: SecretKey(pairKey),
+  );
   return Uint8List.fromList(mac.bytes);
 }
 
@@ -967,15 +1079,16 @@ Future<Uint8List> _deriveChannelKeyV3(Uint8List ikm, Uint8List pairKey) async {
 /// ceremony runs could pass both ephemerals through, swap only the KEM, read
 /// the enrolment under both channel keys, and leave both screens agreeing.
 Future<String> _deriveSasV3(
-    Uint8List ikm,
-    Uint8List ephN,
-    Uint8List ephE,
-    Uint8List deviceEdPub,
-    Uint8List deviceXPub,
-    Uint8List sk,
-    String deviceId,
-    Uint8List kemEk,
-    Uint8List ct) async {
+  Uint8List ikm,
+  Uint8List ephN,
+  Uint8List ephE,
+  Uint8List deviceEdPub,
+  Uint8List deviceXPub,
+  Uint8List sk,
+  String deviceId,
+  Uint8List kemEk,
+  Uint8List ct,
+) async {
   final k = await Hkdf(hmac: Hmac.sha256(), outputLength: 8).deriveKey(
     secretKey: SecretKey(ikm),
     nonce: concatBytes([ephN, ephE]),
@@ -1029,11 +1142,12 @@ class PairingSessionV3 {
     this.peerDeviceId,
     this.peerSealKeyHash,
   }) : _s = PairingSession(
-            channelKey: channelKey,
-            sas: sas,
-            peerDeviceEdPub: peerDeviceEdPub,
-            peerDeviceXPub: peerDeviceXPub,
-            peerDeviceId: peerDeviceId);
+          channelKey: channelKey,
+          sas: sas,
+          peerDeviceEdPub: peerDeviceEdPub,
+          peerDeviceXPub: peerDeviceXPub,
+          peerDeviceId: peerDeviceId,
+        );
 
   /// The certificate this (existing) device signs for the new one.
   Future<DeviceCertificate> signedPeerCert(AccountIdentity me) =>
@@ -1072,11 +1186,12 @@ class PairingSessionV3 {
   /// that is not a base64 string is left out — and an enrolment carrying
   /// the account root refused outright.
   Future<EnrollmentData> openEnrollment(Uint8List sealed) async {
-    final j = jsonDecode(utf8.decode(await _s._open(sealed)))
-        as Map<String, Object?>;
+    final j =
+        jsonDecode(utf8.decode(await _s._open(sealed))) as Map<String, Object?>;
     if (j['root'] != null) {
       throw const FormatException(
-          'a v3 enrolment never carries the account root');
+        'a v3 enrolment never carries the account root',
+      );
     }
     final pqdc = j['pqdc'];
     Uint8List? attestation;
@@ -1092,13 +1207,15 @@ class PairingSessionV3 {
       accountEdSeed: null,
       accountMlPub: j['pqpub'] == null ? null : unb64(j['pqpub'] as String),
       displayName: j['name'] as String?,
-      deviceCert:
-          DeviceCertificate.fromJson((j['cert'] as Map).cast<String, Object?>()),
+      deviceCert: DeviceCertificate.fromJson(
+        (j['cert'] as Map).cast<String, Object?>(),
+      ),
       hostDeviceCert: DeviceCertificate.fromJson(
-          (j['hostcert'] as Map).cast<String, Object?>()),
+        (j['hostcert'] as Map).cast<String, Object?>(),
+      ),
       contacts: [
         for (final c in (j['contacts'] as List))
-          AccountBundle.fromJson((c as Map).cast<String, Object?>())
+          AccountBundle.fromJson((c as Map).cast<String, Object?>()),
       ],
       contactState: PairingSession._contactState(j['cstate']),
       hostBundle: PairingSession._hostBundle(j['hostbundle']),
@@ -1136,44 +1253,62 @@ class PairingInitiatorV3 {
   bool get opened => _opened;
 
   PairingInitiatorV3._(
-      this.code,
-      this.deviceEdSeed,
-      this.deviceXSeed,
-      this.deviceEdPub,
-      this.deviceXPub,
-      this.deviceId,
-      this.ephXSeed,
-      this.ephXPub,
-      this.kemSeed,
-      this.kemEk,
-      this.sealKeyHash);
+    this.code,
+    this.deviceEdSeed,
+    this.deviceXSeed,
+    this.deviceEdPub,
+    this.deviceXPub,
+    this.deviceId,
+    this.ephXSeed,
+    this.ephXPub,
+    this.kemSeed,
+    this.kemEk,
+    this.sealKeyHash,
+  );
 
   /// [sealKey] is this device's ML-KEM-768 sealing key (ADR 0033 §1), the
   /// encapsulation key's bytes; refused unless it passes FIPS 203 §7.2's
   /// check, since the account would attest its hash.
-  static Future<PairingInitiatorV3> create(
-      {required List<int> sealKey, PairingCode? code, String? deviceId}) async {
+  static Future<PairingInitiatorV3> create({
+    required List<int> sealKey,
+    PairingCode? code,
+    String? deviceId,
+  }) async {
     if (!mlKemEncapsulationKeyValid(sealKey)) {
-      throw ArgumentError.value(sealKey.length, 'sealKey',
-          'not an ML-KEM-768 encapsulation key');
+      throw ArgumentError.value(
+        sealKey.length,
+        'sealKey',
+        'not an ML-KEM-768 encapsulation key',
+      );
     }
     final edSeed = randomBytes(32);
     final xSeed = randomBytes(32);
     final ephSeed = randomBytes(32);
     final (kemSeed, kemEk) = pqGenerate();
-    final edPub =
-        Uint8List.fromList((await (await Ed25519().newKeyPairFromSeed(edSeed))
-                .extractPublicKey())
-            .bytes);
+    final edPub = Uint8List.fromList(
+      (await (await Ed25519().newKeyPairFromSeed(
+        edSeed,
+      ))
+              .extractPublicKey())
+          .bytes,
+    );
     final xPub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(xSeed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(xSeed)).extractPublicKey()).bytes,
+    );
     final ephPub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes,
+    );
     return PairingInitiatorV3._(
       code ?? PairingCode.generate(),
-      edSeed, xSeed, edPub, xPub,
+      edSeed,
+      xSeed,
+      edPub,
+      xPub,
       deviceId ?? b64url(randomBytes(9)),
-      ephSeed, ephPub, kemSeed, kemEk,
+      ephSeed,
+      ephPub,
+      kemSeed,
+      kemEk,
       _skOf(sealKey),
     );
   }
@@ -1181,8 +1316,17 @@ class PairingInitiatorV3 {
   /// Message 1: the commitment, and beside it the KEM key it covers. Nothing
   /// in it can be searched against a target string without the opening.
   Future<Map<String, Object?>> commit() async => {
-        'c': b64(await _commitmentV3(await code.pairKey(), ephXPub,
-            deviceEdPub, deviceXPub, kemEk, sealKeyHash, deviceId)),
+        'c': b64(
+          await _commitmentV3(
+            await code.pairKey(),
+            ephXPub,
+            deviceEdPub,
+            deviceXPub,
+            kemEk,
+            sealKeyHash,
+            deviceId,
+          ),
+        ),
         'ek': b64(kemEk),
       };
 
@@ -1190,7 +1334,8 @@ class PairingInitiatorV3 {
   /// reply — the existing device's ephemeral and its encapsulation — is in
   /// hand. Once per ceremony: a second call is refused.
   Future<(Map<String, Object?>, PairingSessionV3)> open(
-      Map<String, Object?> responderReply) async {
+    Map<String, Object?> responderReply,
+  ) async {
     if (_opened) {
       throw StateError('a v3 opening is made once: its KEM key is spent');
     }
@@ -1212,8 +1357,17 @@ class PairingInitiatorV3 {
     final ikm = concatBytes([dh, k]);
     final session = PairingSessionV3(
       channelKey: await _deriveChannelKeyV3(ikm, await code.pairKey()),
-      sas: await _deriveSasV3(ikm, ephXPub, theirEph, deviceEdPub, deviceXPub,
-          sealKeyHash, deviceId, kemEk, ct),
+      sas: await _deriveSasV3(
+        ikm,
+        ephXPub,
+        theirEph,
+        deviceEdPub,
+        deviceXPub,
+        sealKeyHash,
+        deviceId,
+        kemEk,
+        ct,
+      ),
     );
     return (
       {
@@ -1228,9 +1382,14 @@ class PairingInitiatorV3 {
   }
 
   /// As v1 and v2: adopt the account this enrolment describes.
-  Future<AccountIdentity> installFromData(EnrollmentData d) =>
-      _installFromData(d, deviceEdSeed, deviceXSeed, deviceEdPub, deviceXPub,
-          deviceId);
+  Future<AccountIdentity> installFromData(EnrollmentData d) => _installFromData(
+        d,
+        deviceEdSeed,
+        deviceXSeed,
+        deviceEdPub,
+        deviceXPub,
+        deviceId,
+      );
 }
 
 /// EXISTING device, v3. Holds its ephemeral, the commitment and KEM key it
@@ -1238,8 +1397,15 @@ class PairingInitiatorV3 {
 /// was promised.
 class PairingResponderV3 {
   final Uint8List _pairKey, _ephSeed, _ephPub, _commitment, _kemEk, _ct, _k;
-  PairingResponderV3._(this._pairKey, this._ephSeed, this._ephPub,
-      this._commitment, this._kemEk, this._ct, this._k);
+  PairingResponderV3._(
+    this._pairKey,
+    this._ephSeed,
+    this._ephPub,
+    this._commitment,
+    this._kemEk,
+    this._ct,
+    this._k,
+  );
 
   Uint8List get ephXPub => _ephPub;
 
@@ -1249,18 +1415,27 @@ class PairingResponderV3 {
   /// pairing code typed in here: its `pairKey` keys the commitment and salts
   /// the channel.
   static Future<(Map<String, Object?>, PairingResponderV3)> reply(
-      Map<String, Object?> commit,
-      {required PairingCode code}) async {
+    Map<String, Object?> commit, {
+    required PairingCode code,
+  }) async {
     final commitment = _fixed(commit, 'c', 32);
     final kemEk = _kemKeyField(commit);
     final ephSeed = randomBytes(32);
     final ephPub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(ephSeed)).extractPublicKey()).bytes,
+    );
     final (ct, k) = pqEncapsulate(kemEk);
     return (
       {'ephx': b64(ephPub), 'ct': b64(ct)},
       PairingResponderV3._(
-          await code.pairKey(), ephSeed, ephPub, commitment, kemEk, ct, k),
+        await code.pairKey(),
+        ephSeed,
+        ephPub,
+        commitment,
+        kemEk,
+        ct,
+        k,
+      ),
     );
   }
 
@@ -1274,7 +1449,14 @@ class PairingResponderV3 {
     final sk = _fixed(open, 'sk', 32);
     final deviceId = _deviceIdField(open);
     final expected = await _commitmentV3(
-        _pairKey, theirEph, deviceEdPub, deviceXPub, _kemEk, sk, deviceId);
+      _pairKey,
+      theirEph,
+      deviceEdPub,
+      deviceXPub,
+      _kemEk,
+      sk,
+      deviceId,
+    );
     if (!constantTimeEquals(expected, _commitment)) {
       throw const PairingAbort('the opening does not match the commitment');
     }
@@ -1283,8 +1465,17 @@ class PairingResponderV3 {
     final ikm = concatBytes([dh, _k]);
     return PairingSessionV3(
       channelKey: await _deriveChannelKeyV3(ikm, _pairKey),
-      sas: await _deriveSasV3(ikm, theirEph, _ephPub, deviceEdPub, deviceXPub,
-          sk, deviceId, _kemEk, _ct),
+      sas: await _deriveSasV3(
+        ikm,
+        theirEph,
+        _ephPub,
+        deviceEdPub,
+        deviceXPub,
+        sk,
+        deviceId,
+        _kemEk,
+        _ct,
+      ),
       peerDeviceEdPub: deviceEdPub,
       peerDeviceXPub: deviceXPub,
       peerDeviceId: deviceId,

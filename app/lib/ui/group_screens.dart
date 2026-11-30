@@ -35,8 +35,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final name = _name.text.trim();
     if (name.isEmpty || _selected.isEmpty) {
-      messenger.showSnackBar(
-          SnackBar(content: Text(l.grpNeedNameAndMember)));
+      messenger.showSnackBar(SnackBar(content: Text(l.grpNeedNameAndMember)));
       return;
     }
     setState(() => _busy = true);
@@ -44,19 +43,26 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       final gid = await chat.createGroup(name, _selected.toList());
       if (!mounted) return;
       nav.pushReplacement(
-          MaterialPageRoute(builder: (_) => ChatScreen(rid: gid)));
+        MaterialPageRoute(builder: (_) => ChatScreen(rid: gid)),
+      );
     } on GroupListRefused catch (e) {
       // ADR 0036: nothing was made. Said in words of its own, not as the
       // exception's English.
       setState(() => _busy = false);
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.reason == GroupListRefusal.full
-              ? l.grpMaxMembers(ChatService.maxGroupMembers)
-              : l.grpCreateTooLarge)));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e.reason == GroupListRefusal.full
+                ? l.grpMaxMembers(ChatService.maxGroupMembers)
+                : l.grpCreateTooLarge,
+          ),
+        ),
+      );
     } catch (e) {
       setState(() => _busy = false);
-      messenger.showSnackBar(SnackBar(
-          content: Text(chatFailureText(l, ChatAction.createGroup, e))));
+      messenger.showSnackBar(
+        SnackBar(content: Text(chatFailureText(l, ChatAction.createGroup, e))),
+      );
     }
   }
 
@@ -80,8 +86,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               autofocus: true,
               decoration: InputDecoration(
                 labelText: l.grpName,
-                helperText:
-                    l.grpNameHelp,
+                helperText: l.grpNameHelp,
                 helperMaxLines: 2,
               ),
             ),
@@ -89,15 +94,18 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           if (full)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Text(l.grpMaxMembers(ChatService.maxGroupMembers),
-                  style:
-                      TextStyle(fontSize: 12, color: context.z.textSecondary)),
+              child: Text(
+                l.grpMaxMembers(ChatService.maxGroupMembers),
+                style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+              ),
             ),
           Expanded(
             child: contacts.isEmpty
                 ? Center(
-                    child: Text(l.grpAddContactsFirst,
-                        style: TextStyle(color: context.z.textSecondary)),
+                    child: Text(
+                      l.grpAddContactsFirst,
+                      style: TextStyle(color: context.z.textSecondary),
+                    ),
                   )
                 : ListView(
                     children: [
@@ -112,8 +120,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                             child: Text(
                               c.name.isNotEmpty ? c.name[0].toUpperCase() : '?',
                               style: TextStyle(
-                                  color: context.z.accent,
-                                  fontWeight: FontWeight.w700),
+                                color: context.z.accent,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                           // At the cap, only a pick can be taken back.
@@ -146,9 +155,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                       ? const SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(
-                          l.grpCreateWithCount(_selected.length)),
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(l.grpCreateWithCount(_selected.length)),
                 ),
               ),
             ),
@@ -183,7 +192,9 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final candidates = chat.contacts.values
         .where((c) => !g.memberRids.contains(c.rid))
         .toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      ..sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
     if (candidates.isEmpty) return;
     final picked = <String>{};
     final ok = await showDialog<bool>(
@@ -201,11 +212,14 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
-                        left > 0
-                            ? l.grpRoomFor(left)
-                            : l.grpMaxMembers(ChatService.maxGroupMembers),
-                        style: TextStyle(
-                            fontSize: 12, color: context.z.textSecondary)),
+                      left > 0
+                          ? l.grpRoomFor(left)
+                          : l.grpMaxMembers(ChatService.maxGroupMembers),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.z.textSecondary,
+                      ),
+                    ),
                   ),
                   for (final c in candidates)
                     CheckboxListTile(
@@ -228,11 +242,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             ),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(l.cancel)),
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(l.cancel),
+              ),
               FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(l.add)),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(l.add),
+              ),
             ],
           );
         },
@@ -242,10 +258,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       final refused = await chat.addGroupMembers(widget.gid, picked.toList());
       // The group says so too; this is for the screen the add was made on.
       if (refused != null) {
-        messenger.showSnackBar(SnackBar(
-            content: Text(refused == GroupListRefusal.full
-                ? l.sysGroupFull(ChatService.maxGroupMembers)
-                : l.sysListTooLarge)));
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              refused == GroupListRefusal.full
+                  ? l.sysGroupFull(ChatService.maxGroupMembers)
+                  : l.sysListTooLarge,
+            ),
+          ),
+        );
       }
     }
   }
@@ -265,8 +286,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     await invites.create(gid: widget.gid);
     unawaited(invites.pump());
     if (!mounted) return;
-    await nav.push(MaterialPageRoute<void>(
-        builder: (_) => const AddContactScreen(connect: true)));
+    await nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const AddContactScreen(connect: true),
+      ),
+    );
   }
 
   /// 23.1: the admin renames the group. The dialog is prefilled with the
@@ -289,10 +313,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l.cancel),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text),
-              child: Text(l.save)),
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            child: Text(l.save),
+          ),
         ],
       ),
     );
@@ -321,9 +348,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               const SizedBox(height: 8),
               // A member on a build from before roles would not know they
               // own the group; nothing here can tell which build they run.
-              Text(l.grpTransferOldBuild(name),
-                  style: TextStyle(
-                      fontSize: 12, color: context.z.textSecondary)),
+              Text(
+                l.grpTransferOldBuild(name),
+                style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+              ),
               const SizedBox(height: 8),
               CheckboxListTile(
                 value: keep,
@@ -337,11 +365,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l.cancel)),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l.cancel),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l.grpMakeOwner)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l.grpMakeOwner),
+            ),
           ],
         ),
       ),
@@ -357,9 +387,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final g = chat.groups[widget.gid];
     if (g == null || g.memberRids.isEmpty) return;
     final members = g.memberRids.toList()
-      ..sort((a, b) => (chat.groupMemberName(g, a) ?? '')
-          .toLowerCase()
-          .compareTo((chat.groupMemberName(g, b) ?? '').toLowerCase()));
+      ..sort(
+        (a, b) => (chat.groupMemberName(g, a) ?? '').toLowerCase().compareTo(
+              (chat.groupMemberName(g, b) ?? '').toLowerCase(),
+            ),
+      );
     final rid = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
@@ -392,22 +424,28 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(warnOwner ? l.grpLeaveOwnerTitle : l.grpLeaveTitle),
-        content: Text(!warnOwner
-            ? l.grpLeaveBody
-            : canTransfer
-                ? l.grpLeaveOwnerBody
-                : l.grpLeaveOwnerBodyLinked),
+        content: Text(
+          !warnOwner
+              ? l.grpLeaveBody
+              : canTransfer
+                  ? l.grpLeaveOwnerBody
+                  : l.grpLeaveOwnerBodyLinked,
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l.cancel),
+          ),
           if (warnOwner && canTransfer)
             TextButton(
-                onPressed: () => Navigator.pop(ctx, _LeaveChoice.transfer),
-                child: Text(l.grpTransferFirst)),
+              onPressed: () => Navigator.pop(ctx, _LeaveChoice.transfer),
+              child: Text(l.grpTransferFirst),
+            ),
           FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: context.z.danger),
-              onPressed: () => Navigator.pop(ctx, _LeaveChoice.leave),
-              child: Text(warnOwner ? l.grpLeaveAnyway : l.grpLeave)),
+            style: FilledButton.styleFrom(backgroundColor: context.z.danger),
+            onPressed: () => Navigator.pop(ctx, _LeaveChoice.leave),
+            child: Text(warnOwner ? l.grpLeaveAnyway : l.grpLeave),
+          ),
         ],
       ),
     );
@@ -428,9 +466,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       return Scaffold(body: Center(child: Text(l.grpRemoved)));
     }
     final members = g.memberRids.toList()
-      ..sort((a, b) => (chat.groupMemberName(g, a) ?? '')
-          .toLowerCase()
-          .compareTo((chat.groupMemberName(g, b) ?? '').toLowerCase()));
+      ..sort(
+        (a, b) => (chat.groupMemberName(g, a) ?? '').toLowerCase().compareTo(
+              (chat.groupMemberName(g, b) ?? '').toLowerCase(),
+            ),
+      );
     // ADR 0019: who the admins are changes only on the owner's device that
     // holds the account root.
     final rolesHere = g.iAmOwner && chat.canChangeGroupRolesHere;
@@ -438,7 +478,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     // so the owner can take it away.
     final absentAdmins = [
       for (final a in g.adminRids)
-        if (a.isNotEmpty && !g.memberRids.contains(a)) a
+        if (a.isNotEmpty && !g.memberRids.contains(a)) a,
     ];
     // ADR 0036: full at the cap, and over it for a group an older build made
     // larger — which still shrinks, and takes nobody new.
@@ -469,9 +509,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           const SizedBox(height: 10),
           Center(
             child: Text(
-              g.left
-                  ? l.grpNoLongerIn
-                  : l.grpMemberCount(members.length + 1),
+              g.left ? l.grpNoLongerIn : l.grpMemberCount(members.length + 1),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: context.z.textSecondary),
             ),
@@ -483,14 +521,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 room == 0
                     ? l.grpFullNote(ChatService.maxGroupMembers)
                     : l.grpOverLimit(
-                        members.length + 1, ChatService.maxGroupMembers),
+                        members.length + 1,
+                        ChatService.maxGroupMembers,
+                      ),
                 key: const ValueKey('group-size-note'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    fontSize: 12,
-                    color: room == 0
-                        ? context.z.textSecondary
-                        : context.z.danger),
+                  fontSize: 12,
+                  color: room == 0 ? context.z.textSecondary : context.z.danger,
+                ),
               ),
             ),
           ],
@@ -501,15 +540,21 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               children: [
                 ListTile(
                   leading: Icon(Icons.person, color: context.z.accent),
-                  title: Text(g.iAmOwner
-                      ? l.grpYouOwner
-                      : g.iAmAdmin
-                          ? l.grpYouAdmin
-                          : l.grpYou),
+                  title: Text(
+                    g.iAmOwner
+                        ? l.grpYouOwner
+                        : g.iAmAdmin
+                            ? l.grpYouAdmin
+                            : l.grpYou,
+                  ),
                   subtitle: g.iAmOwner && !g.left && !rolesHere
-                      ? Text(l.grpRolesOnMainDevice,
+                      ? Text(
+                          l.grpRolesOnMainDevice,
                           style: TextStyle(
-                              fontSize: 12, color: context.z.textSecondary))
+                            fontSize: 12,
+                            color: context.z.textSecondary,
+                          ),
+                        )
                       : null,
                 ),
                 for (final rid in members)
@@ -519,25 +564,29 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                       child: Text(
                         (chat.groupMemberName(g, rid) ?? '?')[0].toUpperCase(),
                         style: TextStyle(
-                            color: context.z.accent,
-                            fontWeight: FontWeight.w700),
+                          color: context.z.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     title: Row(
                       children: [
                         Flexible(
                           child: Text(
-                              chat.groupMemberName(g, rid) ?? l.grpUnknown,
-                              overflow: TextOverflow.ellipsis),
+                            chat.groupMemberName(g, rid) ?? l.grpUnknown,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         if (rid == g.ownerRid || g.adminRids.contains(rid))
                           Padding(
                             padding: const EdgeInsets.only(left: 6),
                             child: Text(
-                                rid == g.ownerRid ? l.grpOwner : l.grpAdmin,
-                                style: TextStyle(
-                                    fontSize: 11,
-                                    color: context.z.textSecondary)),
+                              rid == g.ownerRid ? l.grpOwner : l.grpAdmin,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: context.z.textSecondary,
+                              ),
+                            ),
                           ),
                       ],
                     ),
@@ -550,8 +599,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                             children: [
                               if (rolesHere)
                                 PopupMenuButton<String>(
-                                  icon: Icon(Icons.manage_accounts_outlined,
-                                      color: context.z.accent, size: 20),
+                                  icon: Icon(
+                                    Icons.manage_accounts_outlined,
+                                    color: context.z.accent,
+                                    size: 20,
+                                  ),
                                   tooltip: l.grpChangeRole,
                                   onSelected: (v) async {
                                     switch (v) {
@@ -566,30 +618,35 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                                   itemBuilder: (_) => [
                                     if (!g.adminRids.contains(rid))
                                       PopupMenuItem(
-                                          value: 'promote',
-                                          child: Text(l.grpMakeAdmin))
+                                        value: 'promote',
+                                        child: Text(l.grpMakeAdmin),
+                                      )
                                     else
                                       PopupMenuItem(
-                                          value: 'demote',
-                                          child: Text(l.grpRemoveAdmin)),
+                                        value: 'demote',
+                                        child: Text(l.grpRemoveAdmin),
+                                      ),
                                     PopupMenuItem(
-                                        value: 'owner',
-                                        child: Text(l.grpMakeOwner)),
+                                      value: 'owner',
+                                      child: Text(l.grpMakeOwner),
+                                    ),
                                   ],
                                 ),
                               if (rolesHere || !g.adminRids.contains(rid))
                                 IconButton(
-                                  icon: Icon(Icons.person_remove_outlined,
-                                      color: context.z.danger, size: 20),
+                                  icon: Icon(
+                                    Icons.person_remove_outlined,
+                                    color: context.z.danger,
+                                    size: 20,
+                                  ),
                                   tooltip: l.grpRemoveFromGroup,
                                   // Removing a member is signed and fanned
                                   // out to everyone with no undo; ask first,
                                   // as every other destructive action does
                                   // (the 2026-09-14 review's finding 41).
                                   onPressed: () async {
-                                    final name =
-                                        chat.groupMemberName(g, rid) ??
-                                            l.grpUnknown;
+                                    final name = chat.groupMemberName(g, rid) ??
+                                        l.grpUnknown;
                                     final sure = await showDialog<bool>(
                                       context: context,
                                       builder: (ctx) => AlertDialog(
@@ -597,23 +654,23 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                                         content: Text(l.grpRemoveBody(name)),
                                         actions: [
                                           TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(ctx, false),
-                                              child: Text(l.cancel)),
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, false),
+                                            child: Text(l.cancel),
+                                          ),
                                           FilledButton(
-                                              style: FilledButton.styleFrom(
-                                                  backgroundColor:
-                                                      context.z.danger),
-                                              onPressed: () =>
-                                                  Navigator.pop(ctx, true),
-                                              child:
-                                                  Text(l.grpRemoveConfirm)),
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor: context.z.danger,
+                                            ),
+                                            onPressed: () =>
+                                                Navigator.pop(ctx, true),
+                                            child: Text(l.grpRemoveConfirm),
+                                          ),
                                         ],
                                       ),
                                     );
                                     if (sure == true) {
-                                      await chat.removeGroupMember(
-                                          g.gid, rid);
+                                      await chat.removeGroupMember(g.gid, rid);
                                     }
                                   },
                                 ),
@@ -628,23 +685,32 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                       child: Text(
                         (chat.groupMemberName(g, rid) ?? '?')[0].toUpperCase(),
                         style: TextStyle(
-                            color: context.z.textSecondary,
-                            fontWeight: FontWeight.w700),
+                          color: context.z.textSecondary,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                    title: Text(chat.groupMemberName(g, rid) ?? l.grpUnknown,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: context.z.textSecondary)),
+                    title: Text(
+                      chat.groupMemberName(g, rid) ?? l.grpUnknown,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: context.z.textSecondary),
+                    ),
                     subtitle: Text(
-                        rid == g.ownerRid ? l.grpOwner : l.grpAdminNotMember,
-                        style: TextStyle(
-                            fontSize: 11, color: context.z.textSecondary)),
+                      rid == g.ownerRid ? l.grpOwner : l.grpAdminNotMember,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: context.z.textSecondary,
+                      ),
+                    ),
                     // The owner of record cannot be demoted; any other
                     // absent admin's role is the owner's to take away.
                     trailing: rolesHere && !g.left && rid != g.ownerRid
                         ? IconButton(
-                            icon: Icon(Icons.remove_moderator_outlined,
-                                color: context.z.accent, size: 20),
+                            icon: Icon(
+                              Icons.remove_moderator_outlined,
+                              color: context.z.accent,
+                              size: 20,
+                            ),
                             tooltip: l.grpRemoveAdmin,
                             onPressed: () => chat.demoteAdmin(g.gid, rid),
                           )
@@ -663,9 +729,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               child: ListTile(
                 leading: Icon(
                   g.ttlSec > 0 ? Icons.timer : Icons.timer_outlined,
-                  color: g.ttlSec > 0
-                      ? context.z.accent
-                      : context.z.textSecondary,
+                  color:
+                      g.ttlSec > 0 ? context.z.accent : context.z.textSecondary,
                 ),
                 title: Text(l.disappearingMessages),
                 subtitle: Column(
@@ -673,9 +738,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                   children: [
                     Text(ttlText(l, g.ttlSec)),
                     if (!chat.mayIssueGroupList(g.gid, ''))
-                      Text(l.grpTtlAdminsOnly,
-                          style: TextStyle(
-                              fontSize: 12, color: context.z.textSecondary)),
+                      Text(
+                        l.grpTtlAdminsOnly,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.z.textSecondary,
+                        ),
+                      ),
                   ],
                 ),
                 onTap: chat.mayIssueGroupList(g.gid, '')
@@ -711,15 +780,21 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               onPressed: room > 0 ? _inviteByLink : null,
             ),
             const SizedBox(height: 4),
-            Text(l.grpInviteByLinkNote,
-                style: TextStyle(
-                    fontSize: 12, color: context.z.textSecondary, height: 1.4)),
+            Text(
+              l.grpInviteByLinkNote,
+              style: TextStyle(
+                fontSize: 12,
+                color: context.z.textSecondary,
+                height: 1.4,
+              ),
+            ),
           ],
           const SizedBox(height: 8),
           if (!g.left)
             OutlinedButton.icon(
-              style:
-                  OutlinedButton.styleFrom(foregroundColor: context.z.danger),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: context.z.danger,
+              ),
               icon: const Icon(Icons.logout),
               label: Text(l.grpLeaveGroup),
               onPressed: () => _leave(chat),
@@ -728,7 +803,10 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           Text(
             l.grpFootnote,
             style: TextStyle(
-                fontSize: 12, color: context.z.textSecondary, height: 1.5),
+              fontSize: 12,
+              color: context.z.textSecondary,
+              height: 1.5,
+            ),
           ),
         ],
       ),
@@ -741,7 +819,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 Widget _groupMessagePq(AppLocalizations l, ChatService chat, Group g) {
   final pq = chat.groupMessagePq(g.gid);
   final names = [
-    for (final rid in pq.notYet) chat.groupMemberName(g, rid) ?? l.grpUnknown
+    for (final rid in pq.notYet) chat.groupMemberName(g, rid) ?? l.grpUnknown,
   ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   return MessagePqNotice.group(l, pq, names);
 }

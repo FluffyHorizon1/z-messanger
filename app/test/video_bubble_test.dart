@@ -39,12 +39,13 @@ void main() {
   });
 
   final meta = FileMeta(
-      fid: 'f1',
-      name: 'clip.mp4',
-      size: 12,
-      mime: 'video/mp4',
-      sha256b64: '',
-      complete: true);
+    fid: 'f1',
+    name: 'clip.mp4',
+    size: 12,
+    mime: 'video/mp4',
+    sha256b64: '',
+    complete: true,
+  );
 
   Widget host(Widget child) => MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -54,58 +55,77 @@ void main() {
         home: Scaffold(body: Center(child: child)),
       );
 
-  testWidgets('2. nothing is read or opened until the user presses play',
-      (tester) async {
+  testWidgets('2. nothing is read or opened until the user presses play', (
+    tester,
+  ) async {
     var reads = 0;
-    await tester.pumpWidget(host(VideoNoteBody(
-      fid: 'f1',
-      meta: meta,
-      readBytes: (_, __) async {
-        reads++;
-        return Uint8List(12);
-      },
-    )));
+    await tester.pumpWidget(
+      host(
+        VideoNoteBody(
+          fid: 'f1',
+          meta: meta,
+          readBytes: (_, __) async {
+            reads++;
+            return Uint8List(12);
+          },
+        ),
+      ),
+    );
     await tester.pump();
     expect(find.byTooltip('Play video'), findsOneWidget);
-    expect(find.bySemanticsLabel('clip.mp4'), findsOneWidget,
-        reason: 'the file name is the description of a video we cannot see into');
+    expect(
+      find.bySemanticsLabel('clip.mp4'),
+      findsOneWidget,
+      reason: 'the file name is the description of a video we cannot see into',
+    );
     expect(reads, 0, reason: 'lazy: decrypts on first play, not on build');
     expect(LoopbackMediaServer.openServers, 0);
   });
 
   testWidgets(
-      '3. a player that cannot start leaves a notice and no server behind',
-      (tester) async {
-    var reads = 0;
-    await tester.pumpWidget(host(VideoNoteBody(
-      fid: 'f1',
-      meta: meta,
-      readBytes: (_, __) async {
-        reads++;
-        return Uint8List(12);
-      },
-    )));
-    await tester.pump();
-    final notice = find.text(AppLocalizationsEn().videoNoPlayback);
-    // The bubble does real I/O (binds the loopback socket, reads the bytes),
-    // which the test's fake clock cannot drive: run that stretch for real and
-    // poll for the outcome. The server binds, the controller fails (no
-    // platform implementation here), the bubble settles into its notice.
-    await tester.runAsync(() async {
-      await tester.tap(find.byTooltip('Play video'));
+    '3. a player that cannot start leaves a notice and no server behind',
+    (tester) async {
+      var reads = 0;
+      await tester.pumpWidget(
+        host(
+          VideoNoteBody(
+            fid: 'f1',
+            meta: meta,
+            readBytes: (_, __) async {
+              reads++;
+              return Uint8List(12);
+            },
+          ),
+        ),
+      );
       await tester.pump();
-      final deadline = DateTime.now().add(const Duration(seconds: 10));
-      while (notice.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
-        await Future<void>.delayed(const Duration(milliseconds: 25));
+      final notice = find.text(AppLocalizationsEn().videoNoPlayback);
+      // The bubble does real I/O (binds the loopback socket, reads the bytes),
+      // which the test's fake clock cannot drive: run that stretch for real and
+      // poll for the outcome. The server binds, the controller fails (no
+      // platform implementation here), the bubble settles into its notice.
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('Play video'));
         await tester.pump();
-      }
-    });
-    await tester.pump();
-    expect(reads, 1, reason: 'the bytes were read exactly once, on demand');
-    expect(notice, findsWidgets,
-        reason: 'in the bubble, and as a snackbar — the same words');
-    expect(find.byTooltip('Play video'), findsNothing);
-    expect(LoopbackMediaServer.openServers, 0,
-        reason: 'the server opened for the attempt is closed on failure');
-  });
+        final deadline = DateTime.now().add(const Duration(seconds: 10));
+        while (notice.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+          await tester.pump();
+        }
+      });
+      await tester.pump();
+      expect(reads, 1, reason: 'the bytes were read exactly once, on demand');
+      expect(
+        notice,
+        findsWidgets,
+        reason: 'in the bubble, and as a snackbar — the same words',
+      );
+      expect(find.byTooltip('Play video'), findsNothing);
+      expect(
+        LoopbackMediaServer.openServers,
+        0,
+        reason: 'the server opened for the attempt is closed on failure',
+      );
+    },
+  );
 }

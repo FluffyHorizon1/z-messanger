@@ -200,12 +200,12 @@ class PushService extends ChangeNotifier {
 
   /// [platform] and [supported] are for tests: production passes neither, and
   /// gets Firebase where the app runs on Android and nothing elsewhere.
-  PushService(
-      {required this.transport,
-      required this.vault,
-      PushPlatform? platform,
-      bool? supported})
-      : _platform = platform ?? FirebasePushPlatform(),
+  PushService({
+    required this.transport,
+    required this.vault,
+    PushPlatform? platform,
+    bool? supported,
+  })  : _platform = platform ?? FirebasePushPlatform(),
         _supported = supported ?? (!kIsWeb && Platform.isAndroid);
 
   /// Read the saved preference (default ON) and act on it: asks for
@@ -288,8 +288,10 @@ class PushService extends ChangeNotifier {
       // A ping received while the app is foregrounded just nudges the live
       // link to drain immediately — messages then arrive through the normal
       // path.
-      _wakeSub ??= _platform.foregroundWakes
-          .listen((_) => transport.nudge(), onError: (Object _) {});
+      _wakeSub ??= _platform.foregroundWakes.listen(
+        (_) => transport.nudge(),
+        onError: (Object _) {},
+      );
     } else {
       transport.setPushToken(null);
       if (_relayMayHold) {
@@ -309,7 +311,8 @@ class PushService extends ChangeNotifier {
     if (transport.pushWithdrawalPending) return;
     _relayMayHold = false;
     unawaited(
-        vault.kvPut('push_relay', 'off').then((_) {}, onError: (Object _) {}));
+      vault.kvPut('push_relay', 'off').then((_) {}, onError: (Object _) {}),
+    );
     notifyListeners();
   }
 

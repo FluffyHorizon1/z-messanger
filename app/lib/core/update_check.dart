@@ -74,7 +74,12 @@ Uri? latestJsonUrl(String relayUrl) {
     _ => null,
   };
   if (scheme == null) return null;
-  return Uri(scheme: scheme, host: u.host, port: u.hasPort ? u.port : null, path: '/latest.json');
+  return Uri(
+    scheme: scheme,
+    host: u.host,
+    port: u.hasPort ? u.port : null,
+    path: '/latest.json',
+  );
 }
 
 /// The outcome of a check. [behind] is the only thing the UI acts on; [latest]
@@ -85,11 +90,19 @@ class UpdateStatus {
   final String? latest;
   final String? url;
   final bool behind;
-  const UpdateStatus(
-      {required this.current, this.latest, this.url, this.behind = false});
+  const UpdateStatus({
+    required this.current,
+    this.latest,
+    this.url,
+    this.behind = false,
+  });
 
-  Map<String, Object?> toJson() =>
-      {'current': current, 'latest': latest, 'url': url, 'behind': behind};
+  Map<String, Object?> toJson() => {
+        'current': current,
+        'latest': latest,
+        'url': url,
+        'behind': behind,
+      };
 }
 
 /// A plain, identity-free GET: no cookies, no auth, no body, a short timeout.

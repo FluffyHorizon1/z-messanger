@@ -39,7 +39,8 @@ Future<Uint8List> _deriveSk(Uint8List dh1, Uint8List dh2) async {
   final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
   final key = await hkdf.deriveKey(
     secretKey: SecretKey(
-        concatBytes([Uint8List(32)..fillRange(0, 32, 0xff), dh1, dh2])),
+      concatBytes([Uint8List(32)..fillRange(0, 32, 0xff), dh1, dh2]),
+    ),
     nonce: Uint8List(32), // zero salt
     info: utf8.encode(_x3dhInfo),
   );
@@ -47,9 +48,12 @@ Future<Uint8List> _deriveSk(Uint8List dh1, Uint8List dh2) async {
 }
 
 Future<Uint8List> _deriveAd(
-        Uint8List initiatorEdPub, Uint8List responderEdPub) =>
+  Uint8List initiatorEdPub,
+  Uint8List responderEdPub,
+) =>
     sha256Bytes(
-        concatBytes([utf8.encode(_adContext), initiatorEdPub, responderEdPub]));
+      concatBytes([utf8.encode(_adContext), initiatorEdPub, responderEdPub]),
+    );
 
 Future<String> sessionIdFromEk(Uint8List ekPub) async =>
     b64url(await sha256Bytes(ekPub)).substring(0, 22);
@@ -78,8 +82,7 @@ class PqIntervals {
 
   /// Neither clock runs: the setting the frozen vectors were generated with,
   /// and that a test driving the timing itself uses. Never a running client's.
-  static const PqIntervals disabled =
-      PqIntervals(rekeyMs: 0, offerRetryMs: 0);
+  static const PqIntervals disabled = PqIntervals(rekeyMs: 0, offerRetryMs: 0);
 }
 
 /// How long the secret of a superseded post-quantum generation, and the
@@ -145,7 +148,8 @@ class Session {
         initiatorRid: j['initiatorRid'] as String,
         ekPub: unb64(j['ekPub'] as String),
         ratchet: RatchetState.fromJson(
-            (j['ratchet'] as Map).cast<String, Object?>()),
+          (j['ratchet'] as Map).cast<String, Object?>(),
+        ),
         receivedAny: j['receivedAny'] as bool,
         lastUsedMs: (j['lastUsedMs'] as num).toInt(),
         pq: j['pq'] != null
@@ -179,8 +183,14 @@ class DecryptResult {
   /// contact's device-list claims by it).
   final bool outOfOrder;
 
-  DecryptResult(this.plaintext, this.sid, this.createdNewSession,
-      {this.pqOfferPayload, this.postQuantum = false, this.outOfOrder = false});
+  DecryptResult(
+    this.plaintext,
+    this.sid,
+    this.createdNewSession, {
+    this.pqOfferPayload,
+    this.postQuantum = false,
+    this.outOfOrder = false,
+  });
 }
 
 /// All E2E state for one contact. Serializable; the app persists it
@@ -257,8 +267,8 @@ class Conversation {
   int pqOfferRetryMs = 0;
 
   /// Both clocks, as one value (see [PqIntervals]).
-  PqIntervals get pqIntervals => PqIntervals(
-      rekeyMs: pqRekeyIntervalMs, offerRetryMs: pqOfferRetryMs);
+  PqIntervals get pqIntervals =>
+      PqIntervals(rekeyMs: pqRekeyIntervalMs, offerRetryMs: pqOfferRetryMs);
   set pqIntervals(PqIntervals i) {
     pqRekeyIntervalMs = i.rekeyMs;
     pqOfferRetryMs = i.offerRetryMs;
@@ -270,10 +280,17 @@ class Conversation {
   /// stay classical too). Only the v1 test-vector generator turns it off.
   final bool postQuantum;
 
-  Conversation._(this.me, this.them, this.myRid, this.theirRid, this.sessions,
-      this.outboundSid,
-      {PqState? pq, this.postQuantum = true, List<String>? retiredSids})
-      : _idlePq = pq ?? PqState(),
+  Conversation._(
+    this.me,
+    this.them,
+    this.myRid,
+    this.theirRid,
+    this.sessions,
+    this.outboundSid, {
+    PqState? pq,
+    this.postQuantum = true,
+    List<String>? retiredSids,
+  })  : _idlePq = pq ?? PqState(),
         retiredSids = retiredSids ?? <String>[];
 
   /// Record a session id as retired, so its opener cannot re-create it.
@@ -286,12 +303,21 @@ class Conversation {
   }
 
   /// [intervals] is required: see [PqIntervals] for what forgetting it cost.
-  static Future<Conversation> create(ZIdentity me, ContactBundle them,
-      {required PqIntervals intervals, bool postQuantum = true}) async {
+  static Future<Conversation> create(
+    ZIdentity me,
+    ContactBundle them, {
+    required PqIntervals intervals,
+    bool postQuantum = true,
+  }) async {
     return Conversation._(
-        me, them, await me.routingId(), await them.routingId(), {}, null,
-        postQuantum: postQuantum)
-      ..pqIntervals = intervals;
+      me,
+      them,
+      await me.routingId(),
+      await them.routingId(),
+      {},
+      null,
+      postQuantum: postQuantum,
+    )..pqIntervals = intervals;
   }
 
   /// True if this side should proactively open the session at contact-add
@@ -353,8 +379,11 @@ class Conversation {
   /// session's ciphertext, and right after a double opening (§4) the session
   /// an offer arrived on is not always the one convergence sends on. Null if
   /// that session cannot be sent on. Persist BEFORE sending.
-  Future<String?> encryptOnSession(String sid, Uint8List plaintext,
-      {int? nowMs}) async {
+  Future<String?> encryptOnSession(
+    String sid,
+    Uint8List plaintext, {
+    int? nowMs,
+  }) async {
     final s = sessions[sid];
     if (s == null || s.ratchet.cks == null) return null;
     return _encryptOn(s, plaintext, nowMs: nowMs);
@@ -419,8 +448,11 @@ class Conversation {
     final sk = await _deriveSk(dh1, dh2);
     final ad = await _deriveAd(me.edPub, them.edPub);
 
-    final ratchet =
-        await ratchetInitInitiator(sk: sk, theirDhPub: them.xPub, ad: ad);
+    final ratchet = await ratchetInitInitiator(
+      sk: sk,
+      theirDhPub: them.xPub,
+      ad: ad,
+    );
     final session = Session(
       sid: await sessionIdFromEk(ekPub),
       initiatorRid: myRid,
@@ -445,7 +477,11 @@ class Conversation {
     final ad = await _deriveAd(them.edPub, me.edPub); // initiator first
 
     final ratchet = await ratchetInitResponder(
-        sk: sk, myXSeed: me.xSeed, myXPub: me.xPub, ad: ad);
+      sk: sk,
+      myXSeed: me.xSeed,
+      myXPub: me.xPub,
+      ad: ad,
+    );
     return Session(
       sid: await sessionIdFromEk(ekPub),
       initiatorRid: theirRid,
@@ -535,15 +571,23 @@ class Conversation {
           ..lastRekeyMs = now
           ..offerSinceMs = now
           ..offerHeard = false;
-        final offer =
-            InnerMessage.pqOffer(newMessageId(), now, ek, gen: p.offerGen);
+        final offer = InnerMessage.pqOffer(
+          newMessageId(),
+          now,
+          ek,
+          gen: p.offerGen,
+        );
         return _encryptOn(session, offer.toBytes(), nowMs: nowMs);
       }
       if (pqOfferRetryMs > 0 && now - p.lastRekeyMs >= pqOfferRetryMs) {
         final (ek, _) = pqKeyPairFromSeed(p.dkSeed!);
         p.lastRekeyMs = now;
-        final offer =
-            InnerMessage.pqOffer(newMessageId(), now, ek, gen: p.offerGen);
+        final offer = InnerMessage.pqOffer(
+          newMessageId(),
+          now,
+          ek,
+          gen: p.offerGen,
+        );
         return _encryptOn(session, offer.toBytes(), nowMs: nowMs);
       }
       return null;
@@ -650,12 +694,20 @@ class Conversation {
     if (pq.rekeyOutstanding) pq.offerHeard = true;
   }
 
-  Future<String> _encryptOn(Session session, Uint8List plaintext,
-      {int? nowMs}) async {
+  Future<String> _encryptOn(
+    Session session,
+    Uint8List plaintext, {
+    int? nowMs,
+  }) async {
     _expirePqWindows(
-        session.pq, nowMs ?? DateTime.now().millisecondsSinceEpoch);
-    final msg =
-        await ratchetEncrypt(session.ratchet, plaintext, pq: session.pq);
+      session.pq,
+      nowMs ?? DateTime.now().millisecondsSinceEpoch,
+    );
+    final msg = await ratchetEncrypt(
+      session.ratchet,
+      plaintext,
+      pq: session.pq,
+    );
     session.lastUsedMs = nowMs ?? DateTime.now().millisecondsSinceEpoch;
 
     final payload = <String, Object?>{
@@ -835,10 +887,14 @@ class Conversation {
     if (postQuantum && !isPqOfferer) _acceptPqOffer(session.pq, plain);
     final offerPayload =
         isPqOfferer ? await takePqOfferPayload(nowMs: nowMs) : null;
-    return DecryptResult(plain, sid, created,
-        pqOfferPayload: offerPayload,
-        postQuantum: msg.header.pq,
-        outOfOrder: outOfOrder);
+    return DecryptResult(
+      plain,
+      sid,
+      created,
+      pqOfferPayload: offerPayload,
+      postQuantum: msg.header.pq,
+      outOfOrder: outOfOrder,
+    );
   }
 
   /// If [plain] is a `pqek` offer for the supported algorithm, encapsulate to
@@ -901,7 +957,7 @@ class Conversation {
         if (pinnedSid != null) 'pinnedSid': pinnedSid,
         'sessions': {
           for (final e in sessions.entries)
-            e.key: e.value.toJson(includeSkipped: includeSkipped)
+            e.key: e.value.toJson(includeSkipped: includeSkipped),
         },
         if (retiredSids.isNotEmpty) 'retired': retiredSids,
         // The live session's state, also written at this level so a build
@@ -912,20 +968,31 @@ class Conversation {
   /// [intervals] is required, as for [create]: they are configuration, not
   /// state, so nothing stored carries them — a conversation rebuilt from a
   /// snapshot (a rollback) or from the vault has to be told them again.
-  static Future<Conversation> fromJson(ZIdentity me, Map<String, Object?> j,
-      {required PqIntervals intervals, bool postQuantum = true}) async {
-    final them =
-        ContactBundle.fromJson((j['them'] as Map).cast<String, Object?>());
-    final conv =
-        await create(me, them, intervals: intervals, postQuantum: postQuantum);
-    final legacyPq =
-        PqState.fromJson((j['pq'] as Map?)?.cast<String, Object?>());
+  static Future<Conversation> fromJson(
+    ZIdentity me,
+    Map<String, Object?> j, {
+    required PqIntervals intervals,
+    bool postQuantum = true,
+  }) async {
+    final them = ContactBundle.fromJson(
+      (j['them'] as Map).cast<String, Object?>(),
+    );
+    final conv = await create(
+      me,
+      them,
+      intervals: intervals,
+      postQuantum: postQuantum,
+    );
+    final legacyPq = PqState.fromJson(
+      (j['pq'] as Map?)?.cast<String, Object?>(),
+    );
     conv._idlePq.copyFrom(legacyPq);
     final sess = (j['sessions'] as Map).cast<String, Object?>();
     for (final e in sess.entries) {
       conv.sessions[e.key] = Session.fromJson(
-          (e.value as Map).cast<String, Object?>(),
-          inheritedPq: legacyPq);
+        (e.value as Map).cast<String, Object?>(),
+        inheritedPq: legacyPq,
+      );
     }
     conv.outboundSid = j['outboundSid'] as String?;
     conv.pinnedSid = j['pinnedSid'] as String?;
@@ -945,16 +1012,18 @@ class Conversation {
         if (!e.value.receivedAny &&
             e.value.ratchet.cks == null &&
             e.value.ratchet.ckr == null)
-          e.key
+          e.key,
     ];
     if (dead.isNotEmpty) {
       for (final sid in dead) {
         conv.sessions.remove(sid);
       }
-      if (conv.outboundSid != null && !conv.sessions.containsKey(conv.outboundSid!)) {
+      if (conv.outboundSid != null &&
+          !conv.sessions.containsKey(conv.outboundSid!)) {
         conv.outboundSid = null;
       }
-      if (conv.pinnedSid != null && !conv.sessions.containsKey(conv.pinnedSid!)) {
+      if (conv.pinnedSid != null &&
+          !conv.sessions.containsKey(conv.pinnedSid!)) {
         conv.pinnedSid = null;
       }
       conv._converge();

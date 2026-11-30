@@ -119,7 +119,11 @@ void main() {
     // Every name-shaped impostor above is public, and the archive door
     // — which cannot ask — refuses it too.
     for (final url in public) {
-      expect(isSecureOrLocalRelay(normalizeRelayUrl(url)), isFalse, reason: url);
+      expect(
+        isSecureOrLocalRelay(normalizeRelayUrl(url)),
+        isFalse,
+        reason: url,
+      );
     }
     // And every address that IS local still is, in the forms it is typed:
     // loopback in both families, the three private ranges at their edges,
@@ -142,29 +146,49 @@ void main() {
     }
   });
 
-  test('1. a public cleartext relay is refused unless somebody agreed',
-      () async {
-    final vault = await freshVault('one');
-    for (final url in public) {
-      expect(await setRelayUrl(vault, url), RelayUrlOutcome.insecureRefused,
-          reason: url);
-      expect(await vault.kvGet('server_url'), isNull,
-          reason: 'nothing was written for $url');
-    }
-    expect(await setRelayUrl(vault, 'ws://relay.example.com',
-            acceptedInsecure: true),
+  test(
+    '1. a public cleartext relay is refused unless somebody agreed',
+    () async {
+      final vault = await freshVault('one');
+      for (final url in public) {
+        expect(
+          await setRelayUrl(vault, url),
+          RelayUrlOutcome.insecureRefused,
+          reason: url,
+        );
+        expect(
+          await vault.kvGet('server_url'),
+          isNull,
+          reason: 'nothing was written for $url',
+        );
+      }
+      expect(
+        await setRelayUrl(
+          vault,
+          'ws://relay.example.com',
+          acceptedInsecure: true,
+        ),
         RelayUrlOutcome.saved,
-        reason: 'and it is still possible, once the question has been asked');
-    expect(await vault.kvGet('server_url'), 'ws://relay.example.com');
-    expect(await setRelayUrl(vault, '  '), RelayUrlOutcome.empty);
-    await vault.db.close();
-  });
+        reason: 'and it is still possible, once the question has been asked',
+      );
+      expect(await vault.kvGet('server_url'), 'ws://relay.example.com');
+      expect(await setRelayUrl(vault, '  '), RelayUrlOutcome.empty);
+      await vault.db.close();
+    },
+  );
 
   test('2. TLS and local addresses are never a question', () async {
     final vault = await freshVault('two');
-    for (final url in [...localish, 'wss://zmessengers.com', 'relay.example.com']) {
-      expect(await setRelayUrl(vault, url), RelayUrlOutcome.saved,
-          reason: '$url should need no confirmation');
+    for (final url in [
+      ...localish,
+      'wss://zmessengers.com',
+      'relay.example.com',
+    ]) {
+      expect(
+        await setRelayUrl(vault, url),
+        RelayUrlOutcome.saved,
+        reason: '$url should need no confirmation',
+      );
       expect(isSecureOrLocalRelay(normalizeRelayUrl(url)), isTrue, reason: url);
     }
     // A bare host means TLS, so pasting a Render hostname is not a warning.
@@ -172,69 +196,96 @@ void main() {
     await vault.db.close();
   });
 
-  test('3. an archive cannot point a restored client at a cleartext relay',
-      () async {
-    Future<String?> restoredUrlFor(String stored, String tag) async {
-      final code = await RecoveryCode.generate();
-      final salt = randomBytes(16);
-      final noncePrefix = randomBytes(16);
-      final key = await ZArchive.deriveKey(await code.keyMaterial(), salt);
-      final header = ZArchive.buildHeader(
-          salt: salt, noncePrefix: noncePrefix, schema: 11, createdMs: 1);
-      final d = await Directory.systemTemp.createTemp('z_tls_arc_$tag');
-      temps.add(d);
-      final file = File('${d.path}/a.zbk');
-      final out = file.openWrite();
-      out.add(header);
-      out.add(const [0x0a]);
-      var index = 0;
-      Future<void> frame(int kind, List<int> payload) async {
-        final sealed = await ZArchive.sealFrame(
+  test(
+    '3. an archive cannot point a restored client at a cleartext relay',
+    () async {
+      Future<String?> restoredUrlFor(String stored, String tag) async {
+        final code = await RecoveryCode.generate();
+        final salt = randomBytes(16);
+        final noncePrefix = randomBytes(16);
+        final key = await ZArchive.deriveKey(await code.keyMaterial(), salt);
+        final header = ZArchive.buildHeader(
+          salt: salt,
+          noncePrefix: noncePrefix,
+          schema: 11,
+          createdMs: 1,
+        );
+        final d = await Directory.systemTemp.createTemp('z_tls_arc_$tag');
+        temps.add(d);
+        final file = File('${d.path}/a.zbk');
+        final out = file.openWrite();
+        out.add(header);
+        out.add(const [0x0a]);
+        var index = 0;
+        Future<void> frame(int kind, List<int> payload) async {
+          final sealed = await ZArchive.sealFrame(
             key: key,
             header: header,
             noncePrefix: noncePrefix,
             index: index++,
             kind: kind,
-            payload: payload);
-        out.add((ByteData(4)..setUint32(0, sealed.length)).buffer.asUint8List());
-        out.add(sealed);
+            payload: payload,
+          );
+          out.add(
+            (ByteData(4)..setUint32(0, sealed.length)).buffer.asUint8List(),
+          );
+          out.add(sealed);
+        }
+
+        await frame(
+          ZArchive.kindRecord,
+          utf8.encode(
+            jsonEncode({'t': 'meta', 'name': 'Me', 'server': stored}),
+          ),
+        );
+        await frame(
+          ZArchive.kindEnd,
+          utf8.encode(jsonEncode({'t': 'end', 'records': 1})),
+        );
+        await out.flush();
+        await out.close();
+
+        final vault = await freshVault('r_$tag');
+        await BackupArchive.import(vault: vault, file: file, code: code);
+        final got = await vault.kvGet('server_url');
+        await vault.db.close();
+        return got;
       }
 
-      await frame(ZArchive.kindRecord,
-          utf8.encode(jsonEncode({'t': 'meta', 'name': 'Me', 'server': stored})));
-      await frame(
-          ZArchive.kindEnd, utf8.encode(jsonEncode({'t': 'end', 'records': 1})));
-      await out.flush();
-      await out.close();
-
-      final vault = await freshVault('r_$tag');
-      await BackupArchive.import(vault: vault, file: file, code: code);
-      final got = await vault.kvGet('server_url');
-      await vault.db.close();
-      return got;
-    }
-
-    expect(await restoredUrlFor('ws://relay.example.com', 'bad'), isNull,
-        reason: 'a document does not get to choose a cleartext relay');
-    expect(await restoredUrlFor('wss://relay.example.com', 'good'),
+      expect(
+        await restoredUrlFor('ws://relay.example.com', 'bad'),
+        isNull,
+        reason: 'a document does not get to choose a cleartext relay',
+      );
+      expect(
+        await restoredUrlFor('wss://relay.example.com', 'good'),
         'wss://relay.example.com',
-        reason: 'an ordinary archive still restores the relay it was taken on');
-    expect(await restoredUrlFor('ws://192.168.1.50:8080', 'lan'),
+        reason: 'an ordinary archive still restores the relay it was taken on',
+      );
+      expect(
+        await restoredUrlFor('ws://192.168.1.50:8080', 'lan'),
         'ws://192.168.1.50:8080',
-        reason: 'and a LAN deployment restores onto its own LAN');
-  });
+        reason: 'and a LAN deployment restores onto its own LAN',
+      );
+    },
+  );
 
-  testWidgets('4. the confirmation refuses by default and asks only when it '
+  testWidgets(
+      '4. the confirmation refuses by default and asks only when it '
       'has to', (t) async {
     late BuildContext ctx;
-    await t.pumpWidget(MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Builder(builder: (c) {
-        ctx = c;
-        return const SizedBox();
-      }),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (c) {
+            ctx = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
 
     // A secure address: no dialog at all, and it does not even pump.
     expect(await confirmInsecureRelay(ctx, 'wss://relay.example.com'), isTrue);
@@ -244,8 +295,11 @@ void main() {
     final asked = confirmInsecureRelay(ctx, 'ws://relay.example.com');
     await t.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.textContaining('ws://relay.example.com'), findsOneWidget,
-        reason: 'the dialog names the address it is about');
+    expect(
+      find.textContaining('ws://relay.example.com'),
+      findsOneWidget,
+      reason: 'the dialog names the address it is about',
+    );
     final l = AppLocalizations.of(ctx);
     await t.tap(find.text(l.cancel));
     await t.pumpAndSettle();
@@ -258,8 +312,11 @@ void main() {
     await t.pumpAndSettle();
     await t.tapAt(const Offset(10, 10));
     await t.pumpAndSettle();
-    expect(await brushed, isFalse,
-        reason: 'a dialog dismissed without an answer is a no');
+    expect(
+      await brushed,
+      isFalse,
+      reason: 'a dialog dismissed without an answer is a no',
+    );
 
     final again = confirmInsecureRelay(ctx, 'ws://relay.example.com');
     await t.pumpAndSettle();
@@ -268,32 +325,46 @@ void main() {
     expect(await again, isTrue);
   });
 
-  test('6. the default relay is one host with the invite links, over TLS',
-      () async {
-    final relay = Uri.parse(defaultRelayUrl);
-    final link = Uri.parse('https://$connectLinkHost');
-    expect(relay.scheme, 'wss',
-        reason: 'the address every install dials out of the box is TLS');
-    expect(isSecureOrLocalRelay(defaultRelayUrl), isTrue);
-    expect(relay.host, link.host,
+  test(
+    '6. the default relay is one host with the invite links, over TLS',
+    () async {
+      final relay = Uri.parse(defaultRelayUrl);
+      final link = Uri.parse('https://$connectLinkHost');
+      expect(
+        relay.scheme,
+        'wss',
+        reason: 'the address every install dials out of the box is TLS',
+      );
+      expect(isSecureOrLocalRelay(defaultRelayUrl), isTrue);
+      expect(
+        relay.host,
+        link.host,
         reason: 'a relay and the links that point at it are one deployment. '
             'Two hosts means one of them redirects to the other, and the '
             'client that dials it signs an authority the relay does not read '
-            'off its own Host header');
-    expect(relay.host, isNot(Uri.parse(legacyDefaultRelayUrl).host),
-        reason: 'and the host that redirects is not it');
-    // Nothing above would notice the two constants being moved together to
-    // an address with a path or a port, which the authority is not.
-    expect(relay.path, isEmpty);
-    expect(relay.hasPort, isFalse);
-  });
+            'off its own Host header',
+      );
+      expect(
+        relay.host,
+        isNot(Uri.parse(legacyDefaultRelayUrl).host),
+        reason: 'and the host that redirects is not it',
+      );
+      // Nothing above would notice the two constants being moved together to
+      // an address with a path or a port, which the authority is not.
+      expect(relay.path, isEmpty);
+      expect(relay.hasPort, isFalse);
+    },
+  );
 
   test('7. the superseded default is retired, and nothing else is', () async {
     // Nothing stored: the default, and no write — there is nothing to retire.
     final fresh = await freshVault('seven_fresh');
     expect(await relayUrlFor(fresh), defaultRelayUrl);
-    expect(await fresh.kvGet('server_url'), isNull,
-        reason: 'reading the address is not a reason to write one');
+    expect(
+      await fresh.kvGet('server_url'),
+      isNull,
+      reason: 'reading the address is not a reason to write one',
+    );
     await fresh.db.close();
 
     // An install from before 2026-09-17: onboarding wrote the old default
@@ -302,15 +373,21 @@ void main() {
     final took = await freshVault('seven_took');
     await took.kvPut('server_url', legacyDefaultRelayUrl, sensitive: false);
     expect(await relayUrlFor(took), defaultRelayUrl);
-    expect(await took.kvGet('server_url'), defaultRelayUrl,
-        reason: 'persisted, so this happens once and not on every start');
+    expect(
+      await took.kvGet('server_url'),
+      defaultRelayUrl,
+      reason: 'persisted, so this happens once and not on every start',
+    );
     expect(await relayUrlFor(took), defaultRelayUrl, reason: 'idempotent');
     await took.db.close();
 
     // Whitespace is all the vault could plausibly have added.
     final padded = await freshVault('seven_padded');
-    await padded.kvPut('server_url', '  $legacyDefaultRelayUrl  ',
-        sensitive: false);
+    await padded.kvPut(
+      'server_url',
+      '  $legacyDefaultRelayUrl  ',
+      sensitive: false,
+    );
     expect(await relayUrlFor(padded), defaultRelayUrl);
     await padded.db.close();
 
@@ -330,8 +407,11 @@ void main() {
       final v = await freshVault('seven_kept_$i');
       await v.kvPut('server_url', chosen[i], sensitive: false);
       expect(await relayUrlFor(v), chosen[i], reason: chosen[i]);
-      expect(await v.kvGet('server_url'), chosen[i],
-          reason: 'and nothing was written over it: ${chosen[i]}');
+      expect(
+        await v.kvGet('server_url'),
+        chosen[i],
+        reason: 'and nothing was written over it: ${chosen[i]}',
+      );
       await v.db.close();
     }
   });

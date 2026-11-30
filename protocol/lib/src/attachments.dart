@@ -73,7 +73,10 @@ Uint8List chunkNonce(Uint8List fnBase16, int index) {
 
 /// Encrypts one chunk -> opaque transport payload (base64 string).
 Future<String> encryptChunk(
-    FileKeyMaterial km, int index, Uint8List chunkBytes) async {
+  FileKeyMaterial km,
+  int index,
+  Uint8List chunkBytes,
+) async {
   final box = await _aead.encrypt(
     chunkBytes,
     secretKey: SecretKey(km.fk),
@@ -118,14 +121,18 @@ FileChunk? tryParseChunk(String transportPayload) {
 
 /// Decrypts one chunk with the key material from the (ratchet-protected)
 /// file offer. Throws on tampering.
-Future<Uint8List> decryptChunk(
-    {required Uint8List fk,
-    required Uint8List fn,
-    required String fid,
-    required FileChunk chunk}) async {
+Future<Uint8List> decryptChunk({
+  required Uint8List fk,
+  required Uint8List fn,
+  required String fid,
+  required FileChunk chunk,
+}) async {
   final clear = await _aead.decrypt(
-    SecretBox(chunk.cipherText,
-        nonce: chunkNonce(fn, chunk.index), mac: Mac(chunk.mac)),
+    SecretBox(
+      chunk.cipherText,
+      nonce: chunkNonce(fn, chunk.index),
+      mac: Mac(chunk.mac),
+    ),
     secretKey: SecretKey(fk),
     aad: utf8.encode('$_fileAadContext$fid'),
   );
@@ -157,12 +164,19 @@ int fileChunkLength(int size, int index) {
 }
 
 /// Splits [data] into chunks of [chunkSize].
-List<Uint8List> splitChunks(Uint8List data,
-    {int chunkSize = defaultChunkSize}) {
+List<Uint8List> splitChunks(
+  Uint8List data, {
+  int chunkSize = defaultChunkSize,
+}) {
   final out = <Uint8List>[];
   for (var off = 0; off < data.length; off += chunkSize) {
-    out.add(Uint8List.sublistView(data, off,
-        off + chunkSize > data.length ? data.length : off + chunkSize));
+    out.add(
+      Uint8List.sublistView(
+        data,
+        off,
+        off + chunkSize > data.length ? data.length : off + chunkSize,
+      ),
+    );
   }
   if (out.isEmpty) out.add(Uint8List(0));
   return out;

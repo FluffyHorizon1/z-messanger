@@ -166,13 +166,15 @@ class CopyingPicker extends FilePicker {
     bool lockParentWindow = false,
     bool readSequential = false,
   }) async {
-    final copy = File('${cache.path}/file_picker/'
-        '${DateTime.now().microsecondsSinceEpoch}/backup.zbk')
+    final copy = File(
+      '${cache.path}/file_picker/'
+      '${DateTime.now().microsecondsSinceEpoch}/backup.zbk',
+    )
       ..createSync(recursive: true)
       ..writeAsBytesSync(contents);
     copies.add(copy);
     return FilePickerResult([
-      PlatformFile(path: copy.path, name: 'backup.zbk', size: contents.length)
+      PlatformFile(path: copy.path, name: 'backup.zbk', size: contents.length),
     ]);
   }
 
@@ -237,9 +239,12 @@ class RecordingGate implements BiometricGate {
 
 /// Pump until [cond] holds, letting real work run in between: a widget
 /// test's clock is fake, and the vault is real files and a real database.
-Future<void> settleUntil(WidgetTester t, bool Function() cond,
-    {required String what,
-    Duration timeout = const Duration(seconds: 30)}) async {
+Future<void> settleUntil(
+  WidgetTester t,
+  bool Function() cond, {
+  required String what,
+  Duration timeout = const Duration(seconds: 30),
+}) async {
   final deadline = DateTime.now().add(timeout);
   await t.pump();
   while (!cond()) {
@@ -247,15 +252,18 @@ Future<void> settleUntil(WidgetTester t, bool Function() cond,
       throw TimeoutException('condition not met: $what', timeout);
     }
     await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 40)));
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+    );
     await t.pump(const Duration(milliseconds: 16));
   }
 }
 
 /// An awaited poll on an observable, outside a widget test.
-Future<void> waitUntil(FutureOr<bool> Function() cond,
-    {required String what,
-    Duration timeout = const Duration(seconds: 30)}) async {
+Future<void> waitUntil(
+  FutureOr<bool> Function() cond, {
+  required String what,
+  Duration timeout = const Duration(seconds: 30),
+}) async {
   final deadline = DateTime.now().add(timeout);
   while (!await cond()) {
     if (DateTime.now().isAfter(deadline)) {
@@ -286,17 +294,20 @@ void main() {
 
   /// A service that talks to nobody: a closed local port for a relay, and
   /// the transparency log off.
-  Future<(ChatService, ZIdentity)> offline(String name,
-      {Directory? dir}) async {
+  Future<(ChatService, ZIdentity)> offline(
+    String name, {
+    Directory? dir,
+  }) async {
     final vault = await Vault.open(rootOverride: dir ?? temp(name));
     final id = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(id.toJson()));
     final svc = await ChatService.init(
-        vault: vault,
-        identity: id,
-        displayName: name,
-        transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:1'),
-        ktConfig: KtConfig.off);
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:1'),
+      ktConfig: KtConfig.off,
+    );
     return (svc, id);
   }
 
@@ -327,30 +338,34 @@ void main() {
         for (final setting in [false, true]) {
           for (final shown in [false, true]) {
             expect(
-                screenSecureFor(
-                    platform: platform,
-                    vaultOpen: open,
-                    setting: setting,
-                    passphraseShown: shown,
-                    isWeb: false),
-                platform == TargetPlatform.android &&
-                    (shown || (open && setting)),
-                reason: '${platform.name}, vault ${open ? 'open' : 'shut'}, '
-                    'setting ${setting ? 'on' : 'off'}, passphrase '
-                    '${shown ? 'shown' : 'hidden'}');
+              screenSecureFor(
+                platform: platform,
+                vaultOpen: open,
+                setting: setting,
+                passphraseShown: shown,
+                isWeb: false,
+              ),
+              platform == TargetPlatform.android &&
+                  (shown || (open && setting)),
+              reason: '${platform.name}, vault ${open ? 'open' : 'shut'}, '
+                  'setting ${setting ? 'on' : 'off'}, passphrase '
+                  '${shown ? 'shown' : 'hidden'}',
+            );
           }
         }
       }
     }
     for (final shown in [false, true]) {
       expect(
-          screenSecureFor(
-              platform: TargetPlatform.android,
-              vaultOpen: true,
-              setting: true,
-              passphraseShown: shown,
-              isWeb: true),
-          isFalse);
+        screenSecureFor(
+          platform: TargetPlatform.android,
+          vaultOpen: true,
+          setting: true,
+          passphraseShown: shown,
+          isWeb: true,
+        ),
+        isFalse,
+      );
     }
 
     final told = <String>[];
@@ -361,7 +376,8 @@ void main() {
       return null;
     });
     addTearDown(
-        () => messenger.setMockMethodCallHandler(ScreenSecurity.channel, null));
+      () => messenger.setMockMethodCallHandler(ScreenSecurity.channel, null),
+    );
 
     final prefs = AppPrefs(root: temp('prefs'));
     await prefs.load();
@@ -378,8 +394,10 @@ void main() {
     await screen.vaultOpened();
     expect(told, ['secure:true'], reason: 'nothing changed, nothing said');
     await prefs.setScreenSecurity(false);
-    await waitUntil(() => told.length == 2,
-        what: 'the window told the setting is off');
+    await waitUntil(
+      () => told.length == 2,
+      what: 'the window told the setting is off',
+    );
     expect(told.last, 'secure:false');
     await prefs.setScreenSecurity(true);
     await waitUntil(() => told.length == 3, what: 'and on again');
@@ -397,84 +415,115 @@ void main() {
   });
 
   testWidgets(
-      '2. started on Android, the passphrase never shown, the app asks for a '
-      'secure window the moment its vault opens and not before; on a desktop '
-      'it asks for nothing', (t) async {
-    final support = temp('support');
-    final cache = temp('cache');
-    mockPaths(t, support, cache);
-    final asked = <String>[];
-    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(_screenChannel,
+    '2. started on Android, the passphrase never shown, the app asks for a '
+    'secure window the moment its vault opens and not before; on a desktop '
+    'it asks for nothing',
+    (t) async {
+      final support = temp('support');
+      final cache = temp('cache');
+      mockPaths(t, support, cache);
+      final asked = <String>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        _screenChannel,
         (call) async {
-      asked.add('${call.method}:${call.arguments}');
-      return null;
-    });
-    addTearDown(() => t.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(_screenChannel, null));
+          asked.add('${call.method}:${call.arguments}');
+          return null;
+        },
+      );
+      addTearDown(
+        () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          _screenChannel,
+          null,
+        ),
+      );
 
-    // A vault with a passphrase, so the app starts on the unlock screen,
-    // with the vault still shut.
-    await t.runAsync(() async {
-      final v = await Vault.open(
-          rootOverride: Directory('${support.path}/z'));
-      await v.setPassphrase('correct horse battery');
-      await v.db.close();
-    });
+      // A vault with a passphrase, so the app starts on the unlock screen,
+      // with the vault still shut.
+      await t.runAsync(() async {
+        final v = await Vault.open(
+          rootOverride: Directory('${support.path}/z'),
+        );
+        await v.setPassphrase('correct horse battery');
+        await v.db.close();
+      });
 
-    app.startApp(operatingSystem: 'android');
-    await settleUntil(t, () => find.byType(UnlockScreen).evaluate().isNotEmpty,
-        what: 'the unlock screen');
-    expect(asked, isEmpty, reason: 'the vault is not open yet');
+      app.startApp(operatingSystem: 'android');
+      await settleUntil(
+        t,
+        () => find.byType(UnlockScreen).evaluate().isNotEmpty,
+        what: 'the unlock screen',
+      );
+      expect(asked, isEmpty, reason: 'the vault is not open yet');
 
-    await t.enterText(find.byType(TextField), 'correct horse battery');
-    await t.tap(find.text(en.unlockTitle));
-    await settleUntil(
-        t, () => find.byType(OnboardingScreen).evaluate().isNotEmpty,
+      await t.enterText(find.byType(TextField), 'correct horse battery');
+      await t.tap(find.text(en.unlockTitle));
+      await settleUntil(
+        t,
+        () => find.byType(OnboardingScreen).evaluate().isNotEmpty,
         what: 'the vault open, on the first screen behind it',
-        timeout: const Duration(seconds: 60));
-    final android = defaultTargetPlatform == TargetPlatform.android;
-    expect(asked, android ? ['secure:true'] : isEmpty,
+        timeout: const Duration(seconds: 60),
+      );
+      final android = defaultTargetPlatform == TargetPlatform.android;
+      expect(
+        asked,
+        android ? ['secure:true'] : isEmpty,
         reason: android
             ? 'once, as the vault opened'
-            : 'there is no such flag on ${defaultTargetPlatform.name}');
+            : 'there is no such flag on ${defaultTargetPlatform.name}',
+      );
 
-    final vault =
-        t.widget<OnboardingScreen>(find.byType(OnboardingScreen)).vault;
-    await t.runAsync(() => vault.db.close());
-  },
-      variant: TargetPlatformVariant(
-          {TargetPlatform.android, TargetPlatform.linux}));
+      final vault =
+          t.widget<OnboardingScreen>(find.byType(OnboardingScreen)).vault;
+      await t.runAsync(() => vault.db.close());
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.linux,
+    }),
+  );
 
   testWidgets(
-      '2b. started on Android with the setting turned off, the app asks for '
-      'nothing', (t) async {
-    final support = temp('support_off');
-    mockPaths(t, support, temp('cache_off'));
-    final asked = <String>[];
-    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(_screenChannel,
+    '2b. started on Android with the setting turned off, the app asks for '
+    'nothing',
+    (t) async {
+      final support = temp('support_off');
+      mockPaths(t, support, temp('cache_off'));
+      final asked = <String>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        _screenChannel,
         (call) async {
-      asked.add('${call.method}:${call.arguments}');
-      return null;
-    });
-    addTearDown(() => t.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(_screenChannel, null));
-    // What Settings writes when the switch is turned off (criterion 3),
-    // beside the vault, where the app reads its preferences at start.
-    File('${support.path}/z/prefs.json')
-      ..createSync(recursive: true)
-      ..writeAsStringSync(
-          jsonEncode({'v': 1, 'theme': 'system', 'screen': false}));
+          asked.add('${call.method}:${call.arguments}');
+          return null;
+        },
+      );
+      addTearDown(
+        () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          _screenChannel,
+          null,
+        ),
+      );
+      // What Settings writes when the switch is turned off (criterion 3),
+      // beside the vault, where the app reads its preferences at start.
+      File('${support.path}/z/prefs.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          jsonEncode({'v': 1, 'theme': 'system', 'screen': false}),
+        );
 
-    app.startApp(operatingSystem: 'android');
-    await settleUntil(
-        t, () => find.byType(OnboardingScreen).evaluate().isNotEmpty,
-        what: 'the first screen, the vault open');
-    expect(asked, isEmpty, reason: 'the person turned it off');
+      app.startApp(operatingSystem: 'android');
+      await settleUntil(
+        t,
+        () => find.byType(OnboardingScreen).evaluate().isNotEmpty,
+        what: 'the first screen, the vault open',
+      );
+      expect(asked, isEmpty, reason: 'the person turned it off');
 
-    final vault =
-        t.widget<OnboardingScreen>(find.byType(OnboardingScreen)).vault;
-    await t.runAsync(() => vault.db.close());
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+      final vault =
+          t.widget<OnboardingScreen>(find.byType(OnboardingScreen)).vault;
+      await t.runAsync(() => vault.db.close());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   group('Settings', () {
     late Directory dir;
@@ -492,59 +541,82 @@ void main() {
     });
 
     testWidgets(
-        '3. Settings › Security has a screen-security switch on Android, on '
-        'until it is turned off, and turning it off is kept',
-        (t) async {
-      final prefs = AppPrefs(root: dir);
-      await t.runAsync(prefs.load);
-      await t.pumpWidget(MultiProvider(
-        providers: [
-          ChangeNotifierProvider<ChatService>.value(value: svc),
-          ChangeNotifierProvider<Transport>.value(value: svc.transport),
-          ChangeNotifierProvider<PushService>.value(
-              value: PushService(transport: svc.transport, vault: svc.vault)),
-          ChangeNotifierProvider<AppLock>.value(
-              value: AppLock(root: dir, store: MemorySecretStore())),
-          ChangeNotifierProvider<AppPrefs>.value(value: prefs),
-        ],
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: ZTheme.light(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const SettingsScreen(),
-        ),
-      ));
-      await settleUntil(t, () => find.text(en.stSettings).evaluate().isNotEmpty,
-          what: 'the Settings screen');
-      // The passphrase row closes the lock rows the switch sits among, so
-      // with it on screen the switch has been built if there is one.
-      await t.scrollUntilVisible(find.text(en.stPassphraseOff), 200,
-          scrollable: find.byType(Scrollable).first);
-      final row = find.byKey(const ValueKey('screen-security'));
-      if (defaultTargetPlatform != TargetPlatform.android) {
-        expect(row, findsNothing, reason: 'Android has the flag; nothing else');
-        return;
-      }
-      expect(row, findsOneWidget);
-      expect(t.widget<SwitchListTile>(row).value, isTrue,
-          reason: 'on until the person turns it off');
-      await t.tap(row);
-      await settleUntil(t, () => !t.widget<SwitchListTile>(row).value,
-          what: 'the switch off');
-      // Kept outside the vault, like the theme, for the next start.
-      final stored = File('${dir.path}/prefs.json');
-      await settleUntil(t, () {
-        try {
-          return (jsonDecode(stored.readAsStringSync()) as Map)['screen'] ==
-              false;
-        } on Object {
-          return false;
+      '3. Settings › Security has a screen-security switch on Android, on '
+      'until it is turned off, and turning it off is kept',
+      (t) async {
+        final prefs = AppPrefs(root: dir);
+        await t.runAsync(prefs.load);
+        await t.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<ChatService>.value(value: svc),
+              ChangeNotifierProvider<Transport>.value(value: svc.transport),
+              ChangeNotifierProvider<PushService>.value(
+                value: PushService(transport: svc.transport, vault: svc.vault),
+              ),
+              ChangeNotifierProvider<AppLock>.value(
+                value: AppLock(root: dir, store: MemorySecretStore()),
+              ),
+              ChangeNotifierProvider<AppPrefs>.value(value: prefs),
+            ],
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: ZTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const SettingsScreen(),
+            ),
+          ),
+        );
+        await settleUntil(
+          t,
+          () => find.text(en.stSettings).evaluate().isNotEmpty,
+          what: 'the Settings screen',
+        );
+        // The passphrase row closes the lock rows the switch sits among, so
+        // with it on screen the switch has been built if there is one.
+        await t.scrollUntilVisible(
+          find.text(en.stPassphraseOff),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        final row = find.byKey(const ValueKey('screen-security'));
+        if (defaultTargetPlatform != TargetPlatform.android) {
+          expect(
+            row,
+            findsNothing,
+            reason: 'Android has the flag; nothing else',
+          );
+          return;
         }
-      }, what: 'prefs.json saying the switch is off');
-    },
-        variant: TargetPlatformVariant(
-            {TargetPlatform.android, TargetPlatform.linux}));
+        expect(row, findsOneWidget);
+        expect(
+          t.widget<SwitchListTile>(row).value,
+          isTrue,
+          reason: 'on until the person turns it off',
+        );
+        await t.tap(row);
+        await settleUntil(
+          t,
+          () => !t.widget<SwitchListTile>(row).value,
+          what: 'the switch off',
+        );
+        // Kept outside the vault, like the theme, for the next start.
+        final stored = File('${dir.path}/prefs.json');
+        await settleUntil(t, () {
+          try {
+            return (jsonDecode(stored.readAsStringSync()) as Map)['screen'] ==
+                false;
+          } on Object {
+            return false;
+          }
+        }, what: 'prefs.json saying the switch is off');
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.linux,
+      }),
+    );
   });
 
   // -------------------------------------------------------------------
@@ -556,16 +628,19 @@ void main() {
   Future<CopyingPicker> restoreScreen(WidgetTester t) async {
     final picker = CopyingPicker(temp('restore_cache'));
     FilePicker.platform = picker;
-    final vault =
-        (await t.runAsync(() => Vault.open(rootOverride: temp('restore'))))!;
+    final vault = (await t.runAsync(
+      () => Vault.open(rootOverride: temp('restore')),
+    ))!;
     addTearDown(() => t.runAsync(() => vault.db.close()));
-    await t.pumpWidget(MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ZTheme.light(),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: OnboardingScreen(vault: vault, onDone: () async {}),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ZTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: OnboardingScreen(vault: vault, onDone: () async {}),
+      ),
+    );
     await t.pump();
     return picker;
   }
@@ -580,66 +655,97 @@ void main() {
   const archive = '{"z":"zbk","v":1}\nthe rest of an archive';
 
   testWidgets(
-      '4a. a restore from a file that is not a backup deletes the picker\'s '
-      'copy', (t) async {
-    final picker = await restoreScreen(t);
-    picker.contents = utf8.encode('not a backup at all');
-    await tapRestore(t);
-    await settleUntil(t, () => find.text(en.onbNotABackup).evaluate().isNotEmpty,
-        what: 'the not-a-backup message');
-    await settleUntil(t, () => !picker.copies.single.existsSync(),
+    '4a. a restore from a file that is not a backup deletes the picker\'s '
+    'copy',
+    (t) async {
+      final picker = await restoreScreen(t);
+      picker.contents = utf8.encode('not a backup at all');
+      await tapRestore(t);
+      await settleUntil(
+        t,
+        () => find.text(en.onbNotABackup).evaluate().isNotEmpty,
+        what: 'the not-a-backup message',
+      );
+      await settleUntil(
+        t,
+        () => !picker.copies.single.existsSync(),
         what: 'the copy of a file that is not a backup deleted',
-        timeout: const Duration(seconds: 5));
-  });
+        timeout: const Duration(seconds: 5),
+      );
+    },
+  );
 
   testWidgets(
-      '4b. a restore whose recovery code is not given deletes the picker\'s '
-      'copy', (t) async {
-    final picker = await restoreScreen(t);
-    picker.contents = utf8.encode(archive);
-    await tapRestore(t);
-    await settleUntil(
-        t, () => find.text(en.onbRecoveryCode).evaluate().isNotEmpty,
-        what: 'the recovery-code dialog');
-    await t.tap(find.text(en.cancel));
-    await settleUntil(
-        t, () => find.text(en.onbRecoveryCode).evaluate().isEmpty,
-        what: 'the dialog dismissed');
-    await settleUntil(t, () => !picker.copies.single.existsSync(),
+    '4b. a restore whose recovery code is not given deletes the picker\'s '
+    'copy',
+    (t) async {
+      final picker = await restoreScreen(t);
+      picker.contents = utf8.encode(archive);
+      await tapRestore(t);
+      await settleUntil(
+        t,
+        () => find.text(en.onbRecoveryCode).evaluate().isNotEmpty,
+        what: 'the recovery-code dialog',
+      );
+      await t.tap(find.text(en.cancel));
+      await settleUntil(
+        t,
+        () => find.text(en.onbRecoveryCode).evaluate().isEmpty,
+        what: 'the dialog dismissed',
+      );
+      await settleUntil(
+        t,
+        () => !picker.copies.single.existsSync(),
         what: 'the copy of an archive whose code was not given deleted',
-        timeout: const Duration(seconds: 5));
-  });
+        timeout: const Duration(seconds: 5),
+      );
+    },
+  );
 
   testWidgets(
-      '4c. a restore whose cleartext relay is declined deletes the picker\'s '
-      'copy', (t) async {
-    final picker = await restoreScreen(t);
-    picker.contents = utf8.encode(archive);
-    await t.tap(find.text(en.onbDevOptions));
-    await t.pump();
-    final relay = find.widgetWithText(TextField, en.onbRelayAddress);
-    await t.ensureVisible(relay);
-    await t.enterText(relay, 'ws://relay.example.com');
-    await tapRestore(t);
-    await settleUntil(
-        t, () => find.text(en.onbRecoveryCode).evaluate().isNotEmpty,
-        what: 'the recovery-code dialog');
-    await t.enterText(
+    '4c. a restore whose cleartext relay is declined deletes the picker\'s '
+    'copy',
+    (t) async {
+      final picker = await restoreScreen(t);
+      picker.contents = utf8.encode(archive);
+      await t.tap(find.text(en.onbDevOptions));
+      await t.pump();
+      final relay = find.widgetWithText(TextField, en.onbRelayAddress);
+      await t.ensureVisible(relay);
+      await t.enterText(relay, 'ws://relay.example.com');
+      await tapRestore(t);
+      await settleUntil(
+        t,
+        () => find.text(en.onbRecoveryCode).evaluate().isNotEmpty,
+        what: 'the recovery-code dialog',
+      );
+      await t.enterText(
         find.descendant(
-            of: find.byType(AlertDialog), matching: find.byType(TextField)),
-        'ZBK-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA');
-    await t.tap(find.text(en.onbRestore));
-    await settleUntil(
-        t, () => find.text(en.relayInsecureTitle).evaluate().isNotEmpty,
-        what: 'the cleartext-relay question');
-    await t.tap(find.text(en.cancel));
-    await settleUntil(
-        t, () => find.text(en.relayInsecureTitle).evaluate().isEmpty,
-        what: 'the question answered no');
-    await settleUntil(t, () => !picker.copies.single.existsSync(),
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'ZBK-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA',
+      );
+      await t.tap(find.text(en.onbRestore));
+      await settleUntil(
+        t,
+        () => find.text(en.relayInsecureTitle).evaluate().isNotEmpty,
+        what: 'the cleartext-relay question',
+      );
+      await t.tap(find.text(en.cancel));
+      await settleUntil(
+        t,
+        () => find.text(en.relayInsecureTitle).evaluate().isEmpty,
+        what: 'the question answered no',
+      );
+      await settleUntil(
+        t,
+        () => !picker.copies.single.existsSync(),
         what: 'the copy of an archive whose relay was declined deleted',
-        timeout: const Duration(seconds: 5));
-  });
+        timeout: const Duration(seconds: 5),
+      );
+    },
+  );
 
   test(
       '5. no pick asks the picker for a compressed copy, which on Android it '
@@ -666,80 +772,112 @@ void main() {
         }
         final args = src.substring(m.end, i);
         if (!args.contains('allowCompression: false')) {
-          offenders.add('${f.path}:${src.substring(0, m.start).split('\n').length}');
+          offenders.add(
+            '${f.path}:${src.substring(0, m.start).split('\n').length}',
+          );
         }
       }
     }
     expect(calls, greaterThanOrEqualTo(3));
-    expect(offenders, isEmpty,
-        reason: 'these picks leave compression on, and an image pick then '
-            'writes a copy into Pictures');
+    expect(
+      offenders,
+      isEmpty,
+      reason: 'these picks leave compression on, and an image pick then '
+          'writes a copy into Pictures',
+    );
   });
 
   testWidgets(
-      '6. what a killed process left — a camera capture, a gallery copy, the '
-      'file picker\'s — is gone once the app has started on Android, and '
-      'nothing else in the cache is touched', (t) async {
-    final support = temp('start_support');
-    final cache = temp('start_cache');
-    plant(cache);
-    mockPaths(t, support, cache);
-    final lost = <String>[];
-    t.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(_imagePickerChannel, (call) async {
-      lost.add(call.method);
-      return null; // nothing the plugin was holding
-    });
-    addTearDown(() => t.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(_imagePickerChannel, null));
+    '6. what a killed process left — a camera capture, a gallery copy, the '
+    'file picker\'s — is gone once the app has started on Android, and '
+    'nothing else in the cache is touched',
+    (t) async {
+      final support = temp('start_support');
+      final cache = temp('start_cache');
+      plant(cache);
+      mockPaths(t, support, cache);
+      final lost = <String>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        _imagePickerChannel,
+        (call) async {
+          lost.add(call.method);
+          return null; // nothing the plugin was holding
+        },
+      );
+      addTearDown(
+        () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          _imagePickerChannel,
+          null,
+        ),
+      );
 
-    app.startApp(operatingSystem: 'android');
-    await settleUntil(
-        t, () => find.byType(OnboardingScreen).evaluate().isNotEmpty,
-        what: 'the first screen');
-    await settleUntil(
+      app.startApp(operatingSystem: 'android');
+      await settleUntil(
         t,
-        () => pickerLeftovers
-            .every((rel) => !File('${cache.path}/$rel').existsSync()),
+        () => find.byType(OnboardingScreen).evaluate().isNotEmpty,
+        what: 'the first screen',
+      );
+      await settleUntil(
+        t,
+        () => pickerLeftovers.every(
+          (rel) => !File('${cache.path}/$rel').existsSync(),
+        ),
         what: 'every picker copy gone',
-        timeout: const Duration(seconds: 10));
-    for (final rel in notPickers) {
-      expect(File('${cache.path}/$rel').existsSync(), isTrue,
-          reason: '$rel is not a picker\'s and must stay');
-    }
-    expect(lost, contains('retrieve'),
+        timeout: const Duration(seconds: 10),
+      );
+      for (final rel in notPickers) {
+        expect(
+          File('${cache.path}/$rel').existsSync(),
+          isTrue,
+          reason: '$rel is not a picker\'s and must stay',
+        );
+      }
+      expect(
+        lost,
+        contains('retrieve'),
         reason: 'the image picker is asked for what it kept of a pick its '
-            'process died in, which also makes it forget it');
+            'process died in, which also makes it forget it',
+      );
 
-    final vault =
-        t.widget<OnboardingScreen>(find.byType(OnboardingScreen)).vault;
-    await t.runAsync(() => vault.db.close());
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+      final vault =
+          t.widget<OnboardingScreen>(find.byType(OnboardingScreen)).vault;
+      await t.runAsync(() => vault.db.close());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
-  test('7. "Wipe everything" takes the pickers\' copies with the vault',
-      () async {
-    final cache = temp('wipe_cache');
-    plant(cache);
-    mockPaths(null, temp('wipe_support'), cache);
-    final (svc, _) = await offline('Wendy');
-    addTearDown(svc.dispose);
-    final root = svc.vault.root;
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    try {
-      await svc.wipeEverything();
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-    expect(root.existsSync(), isFalse);
-    for (final rel in pickerLeftovers) {
-      expect(File('${cache.path}/$rel').existsSync(), isFalse,
-          reason: '$rel outlived the wipe');
-    }
-    for (final rel in notPickers) {
-      expect(File('${cache.path}/$rel').existsSync(), isTrue,
-          reason: '$rel is not a picker\'s');
-    }
-  });
+  test(
+    '7. "Wipe everything" takes the pickers\' copies with the vault',
+    () async {
+      final cache = temp('wipe_cache');
+      plant(cache);
+      mockPaths(null, temp('wipe_support'), cache);
+      final (svc, _) = await offline('Wendy');
+      addTearDown(svc.dispose);
+      final root = svc.vault.root;
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        await svc.wipeEverything();
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+      expect(root.existsSync(), isFalse);
+      for (final rel in pickerLeftovers) {
+        expect(
+          File('${cache.path}/$rel').existsSync(),
+          isFalse,
+          reason: '$rel outlived the wipe',
+        );
+      }
+      for (final rel in notPickers) {
+        expect(
+          File('${cache.path}/$rel').existsSync(),
+          isTrue,
+          reason: '$rel is not a picker\'s',
+        );
+      }
+    },
+  );
 
   test(
       '8. the sweep takes exactly the shapes the pickers write, never runs '
@@ -747,8 +885,11 @@ void main() {
       'directory goes with its copy', () async {
     final cache = temp('shapes');
     plant(cache);
-    expect(await sweepPickerCopies(cache), isEmpty,
-        reason: 'everything it took, it deleted');
+    expect(
+      await sweepPickerCopies(cache),
+      isEmpty,
+      reason: 'everything it took, it deleted',
+    );
     for (final rel in pickerLeftovers) {
       expect(File('${cache.path}/$rel').existsSync(), isFalse, reason: rel);
     }
@@ -759,17 +900,29 @@ void main() {
     expect(isPickerCopy('file_picker', directory: true), isTrue);
     expect(isPickerCopy('file_picker', directory: false), isFalse);
     expect(isPickerCopy(_uuid, directory: true), isTrue);
-    expect(isPickerCopy(_uuid, directory: false), isFalse,
-        reason: 'a gallery copy is a directory of its own');
+    expect(
+      isPickerCopy(_uuid, directory: false),
+      isFalse,
+      reason: 'a gallery copy is a directory of its own',
+    );
     expect(isPickerCopy('${_uuid}123.jpg', directory: false), isTrue);
     expect(isPickerCopy('$_uuid-123.mp4', directory: false), isTrue);
-    expect(isPickerCopy('$_uuid.jpg', directory: false), isFalse,
-        reason: 'createTempFile always puts a number before the suffix');
-    expect(isPickerCopy('${_uuid}123.png', directory: false), isFalse,
-        reason: 'the camera writes .jpg, and .mp4 for video');
+    expect(
+      isPickerCopy('$_uuid.jpg', directory: false),
+      isFalse,
+      reason: 'createTempFile always puts a number before the suffix',
+    );
+    expect(
+      isPickerCopy('${_uuid}123.png', directory: false),
+      isFalse,
+      reason: 'the camera writes .jpg, and .mp4 for video',
+    );
     expect(isPickerCopy('scaled_IMG_1.jpg', directory: false), isTrue);
-    expect(isPickerCopy(_uuid.toUpperCase(), directory: true), isFalse,
-        reason: "Java's UUID prints in lower case");
+    expect(
+      isPickerCopy(_uuid.toUpperCase(), directory: true),
+      isFalse,
+      reason: "Java's UUID prints in lower case",
+    );
 
     // Where the temporary directory is the machine's, shared with every
     // other program, there is no picker cache to sweep.
@@ -832,10 +985,14 @@ void main() {
     // what a reset (or an attacker holding his classical key) would hand
     // over. Ivy holds the commitment from his real code.
     final other = await HybridKeyPair.fromSeeds(
-        edSeed: jonId.edSeed, mlSeed: randomBytes(32));
+      edSeed: jonId.edSeed,
+      mlSeed: randomBytes(32),
+    );
     final changed = (await ContactBundleV3.forIdentity(
-            jonId, other.publicKey,
-            displayName: 'Jon'))
+      jonId,
+      other.publicKey,
+      displayName: 'Jon',
+    ))
         .encode();
     expect(await refusal(changed), 'commitChanged');
     // Codes that do not verify: not a code at all, and Jon's own with his
@@ -843,83 +1000,107 @@ void main() {
     // protocol library's "possible tampering".
     expect(await refusal('zc1.not-a-code'), 'invalidCode');
     expect(
-        await refusal(
-            editCode(jonCode, (j) => j['x'] = b64(randomBytes(32)))),
-        'invalidCode');
+      await refusal(editCode(jonCode, (j) => j['x'] = b64(randomBytes(32)))),
+      'invalidCode',
+    );
 
     // And no refusal on this path is left a sentence: nothing between the
     // add and the end of the re-scan throws a bare FormatException.
     final src = File('lib/core/chat_service.dart').readAsStringSync();
-    final path = src.substring(src.indexOf('Future<Contact> addContactFromCode('),
-        src.indexOf('Future<void> _markPqcSigned('));
-    expect(RegExp(r'throw (const )?FormatException\(').allMatches(path),
-        isEmpty);
+    final path = src.substring(
+      src.indexOf('Future<Contact> addContactFromCode('),
+      src.indexOf('Future<void> _markPqcSigned('),
+    );
+    expect(
+      RegExp(r'throw (const )?FormatException\(').allMatches(path),
+      isEmpty,
+    );
   });
 
   testWidgets(
-      '9b. the add screen says a refusal in the reader\'s language, not the '
-      'service\'s English', (t) async {
-    final (svc, _) = (await t.runAsync(() => offline('Lola')))!;
-    addTearDown(() => t.runAsync(() async {
+    '9b. the add screen says a refusal in the reader\'s language, not the '
+    'service\'s English',
+    (t) async {
+      final (svc, _) = (await t.runAsync(() => offline('Lola')))!;
+      addTearDown(
+        () => t.runAsync(() async {
           await svc.transport.stop();
           svc.dispose();
           await svc.vault.db.close();
-        }));
-    final es = (jsonDecode(File('lib/l10n/app_es.arb').readAsStringSync())
-        as Map)['addRefusedOwnCode'] as String?;
-    await t.pumpWidget(ChangeNotifierProvider<ChatService>.value(
-      value: svc,
-      child: MaterialApp(
-        locale: const Locale('es'),
-        debugShowCheckedModeBanner: false,
-        theme: ZTheme.light(),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: const AddContactScreen(),
-      ),
-    ));
-    final esL = lookupAppLocalizations(const Locale('es'));
-    await t.tap(find.text(esL.addPaste));
-    await settleUntil(
-        t, () => find.text(esL.addVerifyAndAdd).evaluate().isNotEmpty,
-        what: 'the Paste tab');
-    final tabs = t.widget<TabBar>(find.byType(TabBar)).controller!;
-    await settleUntil(t, () => tabs.index == 1 && !tabs.indexIsChanging,
-        what: 'the switch to the Paste tab');
-    final mine = (await t.runAsync(svc.myContactCode))!;
-    await t.enterText(find.byType(TextField).first, mine);
-    await t.tap(find.text(esL.addVerifyAndAdd));
-    await settleUntil(
+        }),
+      );
+      final es = (jsonDecode(File('lib/l10n/app_es.arb').readAsStringSync())
+          as Map)['addRefusedOwnCode'] as String?;
+      await t.pumpWidget(
+        ChangeNotifierProvider<ChatService>.value(
+          value: svc,
+          child: MaterialApp(
+            locale: const Locale('es'),
+            debugShowCheckedModeBanner: false,
+            theme: ZTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const AddContactScreen(),
+          ),
+        ),
+      );
+      final esL = lookupAppLocalizations(const Locale('es'));
+      await t.tap(find.text(esL.addPaste));
+      await settleUntil(
+        t,
+        () => find.text(esL.addVerifyAndAdd).evaluate().isNotEmpty,
+        what: 'the Paste tab',
+      );
+      final tabs = t.widget<TabBar>(find.byType(TabBar)).controller!;
+      await settleUntil(
+        t,
+        () => tabs.index == 1 && !tabs.indexIsChanging,
+        what: 'the switch to the Paste tab',
+      );
+      final mine = (await t.runAsync(svc.myContactCode))!;
+      await t.enterText(find.byType(TextField).first, mine);
+      await t.tap(find.text(esL.addVerifyAndAdd));
+      await settleUntil(
         t,
         () =>
             find.text('that is your own contact code').evaluate().isNotEmpty ||
             find.text(es ?? '\u0000').evaluate().isNotEmpty,
-        what: 'the refusal shown');
-    expect(find.text('that is your own contact code'), findsNothing,
-        reason: 'the service\'s English, shown to a Spanish reader');
-    expect(es, isNotNull, reason: 'no Spanish words for this refusal');
-    expect(find.text(es!), findsOneWidget);
-  });
+        what: 'the refusal shown',
+      );
+      expect(
+        find.text('that is your own contact code'),
+        findsNothing,
+        reason: 'the service\'s English, shown to a Spanish reader',
+      );
+      expect(es, isNotNull, reason: 'no Spanish words for this refusal');
+      expect(find.text(es!), findsOneWidget);
+    },
+  );
 
-  test('10. every kind of refusal has words of its own, in English and Spanish',
-      () {
-    final enL = AppLocalizationsEn();
-    final esL = AppLocalizationsEs();
-    final words = <String>{};
-    for (final kind in ContactCodeRefusal.values) {
-      final e = ContactCodeRefused(kind, 'Dana', 'the English, for logs');
-      final inEn = contactCodeRefusalText(enL, e);
-      final inEs = contactCodeRefusalText(esL, e);
-      expect(words.add(inEn), isTrue,
-          reason: '${kind.name} shares its words with another kind');
-      expect(inEs, isNot(inEn), reason: '${kind.name} is not translated');
-      expect(inEn, isNot(contains('the English, for logs')));
-      final named = kind != ContactCodeRefusal.ownCode &&
-          kind != ContactCodeRefusal.invalidCode;
-      expect(inEn.contains('Dana'), named, reason: kind.name);
-      expect(inEs.contains('Dana'), named, reason: kind.name);
-    }
-  });
+  test(
+    '10. every kind of refusal has words of its own, in English and Spanish',
+    () {
+      final enL = AppLocalizationsEn();
+      final esL = AppLocalizationsEs();
+      final words = <String>{};
+      for (final kind in ContactCodeRefusal.values) {
+        final e = ContactCodeRefused(kind, 'Dana', 'the English, for logs');
+        final inEn = contactCodeRefusalText(enL, e);
+        final inEs = contactCodeRefusalText(esL, e);
+        expect(
+          words.add(inEn),
+          isTrue,
+          reason: '${kind.name} shares its words with another kind',
+        );
+        expect(inEs, isNot(inEn), reason: '${kind.name} is not translated');
+        expect(inEn, isNot(contains('the English, for logs')));
+        final named = kind != ContactCodeRefusal.ownCode &&
+            kind != ContactCodeRefusal.invalidCode;
+        expect(inEn.contains('Dana'), named, reason: kind.name);
+        expect(inEs.contains('Dana'), named, reason: kind.name);
+      }
+    },
+  );
 
   test(
       '11. the OS unlock prompt says what it is for in the app\'s language, '
@@ -927,10 +1108,16 @@ void main() {
     final enL = AppLocalizationsEn();
     final esL = AppLocalizationsEs();
     final gate = RecordingGate();
-    final lock =
-        AppLock(root: temp('lock'), gate: gate, store: MemorySecretStore());
-    expect(lock.prompts.unlock, enL.lockPromptUnlock,
-        reason: 'English until it is told otherwise');
+    final lock = AppLock(
+      root: temp('lock'),
+      gate: gate,
+      store: MemorySecretStore(),
+    );
+    expect(
+      lock.prompts.unlock,
+      enL.lockPromptUnlock,
+      reason: 'English until it is told otherwise',
+    );
     lock.prompts = lockPromptsFor(esL);
 
     expect(await lock.enableScreenLock(), GateResult.ok);
@@ -939,8 +1126,10 @@ void main() {
     final vault = await Vault.open(rootOverride: temp('lock_vault'));
     addTearDown(() => vault.db.close());
     await vault.setPassphrase('correct horse battery');
-    expect(await lock.enrolBiometricUnlock(vault, 'correct horse battery'),
-        isTrue);
+    expect(
+      await lock.enrolBiometricUnlock(vault, 'correct horse battery'),
+      isTrue,
+    );
     expect(await lock.passKeyAfterPrompt(), isNotNull);
     expect(gate.reasons, [
       esL.lockPromptEnableScreenLock,
@@ -959,8 +1148,10 @@ void main() {
 
     // The device's languages, resolved as MaterialApp resolves them.
     expect(deviceLocalizations(const [Locale('es', 'MX')]).localeName, 'es');
-    expect(deviceLocalizations(const [Locale('fr'), Locale('es')]).localeName,
-        'es');
+    expect(
+      deviceLocalizations(const [Locale('fr'), Locale('es')]).localeName,
+      'es',
+    );
     expect(deviceLocalizations(const [Locale('fr')]).localeName, 'en');
   });
 
@@ -970,8 +1161,7 @@ void main() {
 
   test(
       '12. a sweep on a vault its owner closed — started after the close, '
-      'or with the close landing in the middle of it — ends quietly',
-      () async {
+      'or with the close landing in the middle of it — ends quietly', () async {
     final (a, _) = await offline('Ann');
     addTearDown(a.dispose);
     await a.transport.stop();
@@ -999,19 +1189,22 @@ void main() {
       final id = await ZIdentity.generate();
       await vault.kvPut('identity', jsonEncode(id.toJson()));
       return ChatService.init(
-          vault: vault,
-          identity: id,
-          displayName: 'Tia',
-          transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:1'),
-          ktConfig: KtConfig.off,
-          sweepEvery: const Duration(milliseconds: 50));
+        vault: vault,
+        identity: id,
+        displayName: 'Tia',
+        transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:1'),
+        ktConfig: KtConfig.off,
+        sweepEvery: const Duration(milliseconds: 50),
+      );
     }, (e, _) => escaped.add(e))!;
     addTearDown(svc.dispose);
     await svc.transport.stop();
     expect(svc.debugSweeperActive, isTrue);
     await svc.vault.db.close(); // closed, never disposed
-    await waitUntil(() => !svc.debugSweeperActive,
-        what: 'a tick that found the vault closed stopping the timer');
+    await waitUntil(
+      () => !svc.debugSweeperActive,
+      what: 'a tick that found the vault closed stopping the timer',
+    );
     expect(escaped, isEmpty, reason: 'nothing a tick did reached the zone');
 
     // "Wipe everything" with a sweep running.
@@ -1054,9 +1247,12 @@ void main() {
         }
       }
     }
-    expect(offenders, isEmpty,
-        reason: 'a print in a release build goes to the system log, which '
-            'adb, the system\'s tools and every bug report can read');
+    expect(
+      offenders,
+      isEmpty,
+      reason: 'a print in a release build goes to the system log, which '
+          'adb, the system\'s tools and every bug report can read',
+    );
   });
 
   test(
@@ -1074,9 +1270,12 @@ void main() {
     const rid = 'u8hCw3XwA2Qm0oV1yZr6Tk'; // a routing id's shape
     final error = KtSendHeldException(rid);
     final printed = <String>[];
-    void logged(void Function() body) => runZoned(body,
-        zoneSpecification: ZoneSpecification(
-            print: (self, parent, zone, line) => printed.add(line)));
+    void logged(void Function() body) => runZoned(
+          body,
+          zoneSpecification: ZoneSpecification(
+            print: (self, parent, zone, line) => printed.add(line),
+          ),
+        );
 
     // The control: left to itself, the framework prints an error it caught
     // — the debug form here; a release build prints the same text, through
@@ -1088,8 +1287,11 @@ void main() {
     });
     FlutterError.resetErrorCount();
     debugPrint = savedPrint;
-    expect(printed.join('\n'), contains(rid),
-        reason: "an error's report carries its text");
+    expect(
+      printed.join('\n'),
+      contains(rid),
+      reason: "an error's report carries its text",
+    );
 
     // Outside a release build nothing changes.
     quietReleaseLog(release: false);
@@ -1104,8 +1306,11 @@ void main() {
       quietReleaseLog(release: true);
       debugPrint('group fan-out to $rid failed, will retry: $error');
       FlutterError.reportError(FlutterErrorDetails(exception: error));
-      expect(dispatcher.onError!(error, StackTrace.current), isTrue,
-          reason: 'handled, so the engine does not print it either');
+      expect(
+        dispatcher.onError!(error, StackTrace.current),
+        isTrue,
+        reason: 'handled, so the engine does not print it either',
+      );
     });
     expect(printed, isEmpty);
   });
@@ -1140,8 +1345,7 @@ void main() {
         if (!args.contains('obscureText:') && !codeMarks.any(args.contains)) {
           continue;
         }
-        final at =
-            '${f.path}:${src.substring(0, m.start).split('\n').length}';
+        final at = '${f.path}:${src.substring(0, m.start).split('\n').length}';
         secret.add(at);
         final learns = !args.contains('enableIMEPersonalizedLearning: false');
         final canShow = !args.contains('obscureText: true');
@@ -1154,62 +1358,81 @@ void main() {
     // code, two for a handle's and one for a pairing code. Fewer would mean
     // the marks stopped finding them.
     expect(secret, hasLength(greaterThanOrEqualTo(12)), reason: '$secret');
-    expect(offenders, isEmpty,
-        reason: 'a keyboard asked nothing may learn what is typed here, and '
-            'keep it');
+    expect(
+      offenders,
+      isEmpty,
+      reason: 'a keyboard asked nothing may learn what is typed here, and '
+          'keep it',
+    );
   });
 
   testWidgets(
-      '16b. the restore\'s recovery-code field tells the keyboard to suggest, '
-      'correct and learn nothing', (t) async {
-    final picker = await restoreScreen(t);
-    picker.contents = utf8.encode(archive);
-    await tapRestore(t);
-    await settleUntil(
-        t, () => find.text(en.onbRecoveryCode).evaluate().isNotEmpty,
-        what: 'the recovery-code dialog');
-    await t.showKeyboard(find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(TextField)));
-    final told = t.testTextInput.setClientArgs!;
-    expect(told['autocorrect'], isFalse);
-    expect(told['enableSuggestions'], isFalse);
-    expect(told['enableIMEPersonalizedLearning'], isFalse);
+    '16b. the restore\'s recovery-code field tells the keyboard to suggest, '
+    'correct and learn nothing',
+    (t) async {
+      final picker = await restoreScreen(t);
+      picker.contents = utf8.encode(archive);
+      await tapRestore(t);
+      await settleUntil(
+        t,
+        () => find.text(en.onbRecoveryCode).evaluate().isNotEmpty,
+        what: 'the recovery-code dialog',
+      );
+      await t.showKeyboard(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+      );
+      final told = t.testTextInput.setClientArgs!;
+      expect(told['autocorrect'], isFalse);
+      expect(told['enableSuggestions'], isFalse);
+      expect(told['enableIMEPersonalizedLearning'], isFalse);
 
-    await t.tap(find.text(en.cancel));
-    await settleUntil(
-        t, () => find.text(en.onbRecoveryCode).evaluate().isEmpty,
-        what: 'the dialog dismissed');
-    await settleUntil(t, () => !picker.copies.single.existsSync(),
+      await t.tap(find.text(en.cancel));
+      await settleUntil(
+        t,
+        () => find.text(en.onbRecoveryCode).evaluate().isEmpty,
+        what: 'the dialog dismissed',
+      );
+      await settleUntil(
+        t,
+        () => !picker.copies.single.existsSync(),
         what: 'the copy deleted, as in 4b',
-        timeout: const Duration(seconds: 5));
-  });
+        timeout: const Duration(seconds: 5),
+      );
+    },
+  );
 
   testWidgets(
-      '16c. the unlock screen\'s passphrase tells the keyboard to learn '
-      'nothing while hidden, and to suggest and correct nothing once shown',
-      (t) async {
-    await t.pumpWidget(MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ZTheme.light(),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: UnlockScreen(onUnlock: (_) async {}),
-    ));
-    await t.showKeyboard(find.byType(TextField));
-    var told = t.testTextInput.setClientArgs!;
-    expect(told['obscureText'], isTrue);
-    expect(told['enableIMEPersonalizedLearning'], isFalse);
+    '16c. the unlock screen\'s passphrase tells the keyboard to learn '
+    'nothing while hidden, and to suggest and correct nothing once shown',
+    (t) async {
+      await t.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ZTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: UnlockScreen(onUnlock: (_) async {}),
+        ),
+      );
+      await t.showKeyboard(find.byType(TextField));
+      var told = t.testTextInput.setClientArgs!;
+      expect(told['obscureText'], isTrue);
+      expect(told['enableIMEPersonalizedLearning'], isFalse);
 
-    // Shown, the passphrase is plain text to the keyboard: the field's
-    // configuration is sent again, and it must still ask.
-    await t.tap(find.byTooltip(en.unlockShowPassphrase));
-    await t.pump();
-    told = t.testTextInput.setClientArgs!;
-    expect(told['obscureText'], isFalse);
-    expect(told['autocorrect'], isFalse);
-    expect(told['enableSuggestions'], isFalse);
-    expect(told['enableIMEPersonalizedLearning'], isFalse);
-  });
+      // Shown, the passphrase is plain text to the keyboard: the field's
+      // configuration is sent again, and it must still ask.
+      await t.tap(find.byTooltip(en.unlockShowPassphrase));
+      await t.pump();
+      told = t.testTextInput.setClientArgs!;
+      expect(told['obscureText'], isFalse);
+      expect(told['autocorrect'], isFalse);
+      expect(told['enableSuggestions'], isFalse);
+      expect(told['enableIMEPersonalizedLearning'], isFalse);
+    },
+  );
 
   // -------------------------------------------------------------------
   // Item 7: the passphrase, shown, before the vault is open
@@ -1227,7 +1450,8 @@ void main() {
       return null;
     });
     addTearDown(
-        () => messenger.setMockMethodCallHandler(ScreenSecurity.channel, null));
+      () => messenger.setMockMethodCallHandler(ScreenSecurity.channel, null),
+    );
 
     for (final setting in [true, false]) {
       final s = 'setting ${setting ? 'on' : 'off'}';
@@ -1243,11 +1467,20 @@ void main() {
       await desktop.passphraseShown(true);
       expect(told, ['secure:true'], reason: '$s: shown, on Android only');
       await screen.passphraseShown(true);
-      expect(told, ['secure:true'],
+      expect(
+          told,
+          [
+            'secure:true',
+          ],
           reason: '$s: nothing changed, nothing said');
       await screen.passphraseShown(false);
       await desktop.passphraseShown(false);
-      expect(told, ['secure:true', 'secure:false'],
+      expect(
+          told,
+          [
+            'secure:true',
+            'secure:false',
+          ],
           reason: '$s: hidden, with the vault still shut');
 
       // Shown as the vault opens, and the unlock screen gone after it.
@@ -1255,9 +1488,12 @@ void main() {
       await screen.passphraseShown(true);
       await screen.vaultOpened();
       await screen.passphraseShown(false);
-      expect(told, setting ? ['secure:true'] : ['secure:true', 'secure:false'],
-          reason: '$s: once the vault is open, the window is as the setting '
-              'says');
+      expect(
+        told,
+        setting ? ['secure:true'] : ['secure:true', 'secure:false'],
+        reason: '$s: once the vault is open, the window is as the setting '
+            'says',
+      );
       screen.dispose();
       desktop.dispose();
     }
@@ -1267,18 +1503,26 @@ void main() {
   /// unlock screen with the vault still shut, and what it has asked of the
   /// window so far. [setting] is the screen-security switch, as Settings
   /// writes it beside the vault (2b).
-  Future<List<String>> onUnlockScreen(WidgetTester t,
-      {required String name, required bool setting}) async {
+  Future<List<String>> onUnlockScreen(
+    WidgetTester t, {
+    required String name,
+    required bool setting,
+  }) async {
     final support = temp('support_$name');
     mockPaths(t, support, temp('cache_$name'));
     final asked = <String>[];
-    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(_screenChannel,
-        (call) async {
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(_screenChannel, (
+      call,
+    ) async {
       asked.add('${call.method}:${call.arguments}');
       return null;
     });
-    addTearDown(() => t.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(_screenChannel, null));
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        _screenChannel,
+        null,
+      ),
+    );
     await t.runAsync(() async {
       final v = await Vault.open(rootOverride: Directory('${support.path}/z'));
       await v.setPassphrase('correct horse battery');
@@ -1288,11 +1532,15 @@ void main() {
       File('${support.path}/z/prefs.json')
         ..createSync(recursive: true)
         ..writeAsStringSync(
-            jsonEncode({'v': 1, 'theme': 'system', 'screen': false}));
+          jsonEncode({'v': 1, 'theme': 'system', 'screen': false}),
+        );
     }
     app.startApp(operatingSystem: 'android');
-    await settleUntil(t, () => find.byType(UnlockScreen).evaluate().isNotEmpty,
-        what: 'the unlock screen');
+    await settleUntil(
+      t,
+      () => find.byType(UnlockScreen).evaluate().isNotEmpty,
+      what: 'the unlock screen',
+    );
     return asked;
   }
 
@@ -1305,100 +1553,132 @@ void main() {
     await t.enterText(find.byType(TextField), 'correct horse battery');
     await t.tap(find.text(en.unlockTitle));
     await settleUntil(
-        t, () => find.byType(OnboardingScreen).evaluate().isNotEmpty,
-        what: 'the vault open, on the first screen behind it',
-        timeout: const Duration(seconds: 60));
+      t,
+      () => find.byType(OnboardingScreen).evaluate().isNotEmpty,
+      what: 'the vault open, on the first screen behind it',
+      timeout: const Duration(seconds: 60),
+    );
     return t.widget<OnboardingScreen>(find.byType(OnboardingScreen)).vault;
   }
 
   testWidgets(
-      '17b. started on Android, Show asks for a secure window before the '
-      'vault opens and Hide lets it go; through the unlock, with the setting '
-      'on, the window stays kept', (t) async {
-    final asked = await onUnlockScreen(t, name: '17b', setting: true);
-    expect(asked, isEmpty, reason: 'the vault shut, the passphrase hidden');
+    '17b. started on Android, Show asks for a secure window before the '
+    'vault opens and Hide lets it go; through the unlock, with the setting '
+    'on, the window stays kept',
+    (t) async {
+      final asked = await onUnlockScreen(t, name: '17b', setting: true);
+      expect(asked, isEmpty, reason: 'the vault shut, the passphrase hidden');
 
-    await t.tap(find.byTooltip(en.unlockShowPassphrase));
-    await settleUntil(t, () => !passphraseHidden(t),
-        what: 'the passphrase shown');
-    expect(asked, ['secure:true'], reason: 'asked for as it was shown');
+      await t.tap(find.byTooltip(en.unlockShowPassphrase));
+      await settleUntil(
+        t,
+        () => !passphraseHidden(t),
+        what: 'the passphrase shown',
+      );
+      expect(asked, ['secure:true'], reason: 'asked for as it was shown');
 
-    await t.tap(find.byTooltip(en.unlockHidePassphrase));
-    await settleUntil(t, () => asked.length == 2, what: 'the window let go');
-    expect(passphraseHidden(t), isTrue);
-    expect(asked.last, 'secure:false', reason: 'hidden, the vault still shut');
+      await t.tap(find.byTooltip(en.unlockHidePassphrase));
+      await settleUntil(t, () => asked.length == 2, what: 'the window let go');
+      expect(passphraseHidden(t), isTrue);
+      expect(
+        asked.last,
+        'secure:false',
+        reason: 'hidden, the vault still shut',
+      );
 
-    await t.tap(find.byTooltip(en.unlockShowPassphrase));
-    await settleUntil(t, () => !passphraseHidden(t), what: 'shown again');
-    final vault = await unlock(t);
-    expect(asked, ['secure:true', 'secure:false', 'secure:true'],
-        reason: 'kept through the unlock: the vault is open, the setting on');
-    await t.runAsync(() => vault.db.close());
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
-
-  testWidgets(
-      '17c. started on Android with the setting off, the passphrase shown is '
-      'kept from capture all the same, and let go once the screen goes',
-      (t) async {
-    final asked = await onUnlockScreen(t, name: '17c', setting: false);
-    expect(asked, isEmpty);
-
-    await t.tap(find.byTooltip(en.unlockShowPassphrase));
-    await settleUntil(t, () => !passphraseHidden(t),
-        what: 'the passphrase shown');
-    expect(asked, ['secure:true'], reason: 'whatever the setting says');
-
-    final vault = await unlock(t);
-    await settleUntil(t, () => asked.length == 2, what: 'the window let go');
-    expect(asked, ['secure:true', 'secure:false'],
-        reason: 'the unlock screen gone, the vault open, the setting off');
-    await t.runAsync(() => vault.db.close());
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+      await t.tap(find.byTooltip(en.unlockShowPassphrase));
+      await settleUntil(t, () => !passphraseHidden(t), what: 'shown again');
+      final vault = await unlock(t);
+      expect(
+        asked,
+        ['secure:true', 'secure:false', 'secure:true'],
+        reason: 'kept through the unlock: the vault is open, the setting on',
+      );
+      await t.runAsync(() => vault.db.close());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   testWidgets(
-      '17d. the unlock screen draws the passphrase only once the window is '
-      'held, and lets go once: on Hide after the hidden field is drawn, or as '
-      'the screen goes', (t) async {
-    final told = <bool>[];
-    var answer = Completer<void>();
-    await t.pumpWidget(MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ZTheme.light(),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: UnlockScreen(
-        onUnlock: (_) async {},
-        onPassphraseShown: (shown) {
-          told.add(shown);
-          answer = Completer<void>();
-          return answer.future;
-        },
-      ),
-    ));
-    await t.enterText(find.byType(TextField), 'correct horse battery');
+    '17c. started on Android with the setting off, the passphrase shown is '
+    'kept from capture all the same, and let go once the screen goes',
+    (t) async {
+      final asked = await onUnlockScreen(t, name: '17c', setting: false);
+      expect(asked, isEmpty);
 
-    await t.tap(find.byTooltip(en.unlockShowPassphrase));
-    await t.pump();
-    expect(told, [true]);
-    expect(passphraseHidden(t), isTrue,
-        reason: 'not drawn in the clear before the window is held');
-    answer.complete();
-    await t.pump();
-    expect(passphraseHidden(t), isFalse, reason: 'drawn once it is');
+      await t.tap(find.byTooltip(en.unlockShowPassphrase));
+      await settleUntil(
+        t,
+        () => !passphraseHidden(t),
+        what: 'the passphrase shown',
+      );
+      expect(asked, ['secure:true'], reason: 'whatever the setting says');
 
-    await t.tap(find.byTooltip(en.unlockHidePassphrase));
-    expect(told, [true], reason: 'held until the hidden field is drawn');
-    await t.pump();
-    expect(passphraseHidden(t), isTrue);
-    expect(told, [true, false]);
+      final vault = await unlock(t);
+      await settleUntil(t, () => asked.length == 2, what: 'the window let go');
+      expect(
+          asked,
+          [
+            'secure:true',
+            'secure:false',
+          ],
+          reason: 'the unlock screen gone, the vault open, the setting off');
+      await t.runAsync(() => vault.db.close());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
-    // Shown again, and the screen goes while it shows: let go, once.
-    await t.tap(find.byTooltip(en.unlockShowPassphrase));
-    await t.pump();
-    answer.complete();
-    await t.pump();
-    expect(passphraseHidden(t), isFalse);
-    await t.pumpWidget(const SizedBox());
-    expect(told, [true, false, true, false]);
-  });
+  testWidgets(
+    '17d. the unlock screen draws the passphrase only once the window is '
+    'held, and lets go once: on Hide after the hidden field is drawn, or as '
+    'the screen goes',
+    (t) async {
+      final told = <bool>[];
+      var answer = Completer<void>();
+      await t.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ZTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: UnlockScreen(
+            onUnlock: (_) async {},
+            onPassphraseShown: (shown) {
+              told.add(shown);
+              answer = Completer<void>();
+              return answer.future;
+            },
+          ),
+        ),
+      );
+      await t.enterText(find.byType(TextField), 'correct horse battery');
+
+      await t.tap(find.byTooltip(en.unlockShowPassphrase));
+      await t.pump();
+      expect(told, [true]);
+      expect(
+        passphraseHidden(t),
+        isTrue,
+        reason: 'not drawn in the clear before the window is held',
+      );
+      answer.complete();
+      await t.pump();
+      expect(passphraseHidden(t), isFalse, reason: 'drawn once it is');
+
+      await t.tap(find.byTooltip(en.unlockHidePassphrase));
+      expect(told, [true], reason: 'held until the hidden field is drawn');
+      await t.pump();
+      expect(passphraseHidden(t), isTrue);
+      expect(told, [true, false]);
+
+      // Shown again, and the screen goes while it shows: let go, once.
+      await t.tap(find.byTooltip(en.unlockShowPassphrase));
+      await t.pump();
+      answer.complete();
+      await t.pump();
+      expect(passphraseHidden(t), isFalse);
+      await t.pumpWidget(const SizedBox());
+      expect(told, [true, false, true, false]);
+    },
+  );
 }

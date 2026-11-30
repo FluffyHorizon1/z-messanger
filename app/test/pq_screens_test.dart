@@ -111,13 +111,17 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -145,20 +149,25 @@ void main() {
     }
   });
 
-  Future<Person> open(Directory dir, ZIdentity id, String name,
-      {bool signDevlistV2Only = false}) async {
+  Future<Person> open(
+    Directory dir,
+    ZIdentity id,
+    String name, {
+    bool signDevlistV2Only = false,
+  }) async {
     final vault = await Vault.open(rootOverride: dir);
     await vault.kvPut('identity', jsonEncode(id.toJson()));
     final svc = await ChatService.init(
-        vault: vault,
-        identity: id,
-        displayName: name,
-        transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'),
-        signDevlistV2Only: signDevlistV2Only,
-        // A v2-only list is what 9b shows, not when an account moves to one
-        // (ADR 0029): with the signer on, it moves at its first start, as it
-        // did before the move waited on the account's readers.
-        debugMoveUngated: signDevlistV2Only);
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'),
+      signDevlistV2Only: signDevlistV2Only,
+      // A v2-only list is what 9b shows, not when an account moves to one
+      // (ADR 0029): with the signer on, it moves at its first start, as it
+      // did before the move waited on the account's readers.
+      debugMoveUngated: signDevlistV2Only,
+    );
     // The production delay is hours; what is under test is not the delay.
     svc.pqListDelay = const Duration(milliseconds: 150);
     final p = (
@@ -176,8 +185,12 @@ void main() {
   Future<Person> person(String name, {bool signDevlistV2Only = false}) async {
     final dir = await Directory.systemTemp.createTemp('z_pqs_');
     temps.add(dir);
-    return open(dir, await ZIdentity.generate(), name,
-        signDevlistV2Only: signDevlistV2Only);
+    return open(
+      dir,
+      await ZIdentity.generate(),
+      name,
+      signDevlistV2Only: signDevlistV2Only,
+    );
   }
 
   /// The app killed and started again on the same vault.
@@ -190,9 +203,11 @@ void main() {
     return open(p.dir, p.id, p.name);
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 30),
-      required String what}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 30),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -203,8 +218,9 @@ void main() {
   }
 
   Future<void> connected(List<Person> people) => waitUntil(
-      () => people.every((p) => p.svc.transport.isConnected),
-      what: 'everyone connected to the relay');
+        () => people.every((p) => p.svc.transport.isConnected),
+        what: 'everyone connected to the relay',
+      );
 
   /// Step both sides of a connect ceremony until both show the digits.
   Future<void> danceTo(Person a, Person b) async {
@@ -222,20 +238,23 @@ void main() {
   /// Both sides hold each other's post-quantum key and have finished saying
   /// so: nothing about either identity is still in the air.
   Future<void> keysSettled(Person a, Person b) => waitUntil(
-      () =>
-          a.svc.contacts[b.svc.myRid]?.numberKey != null &&
-          b.svc.contacts[a.svc.myRid]?.numberKey != null &&
-          !a.svc.pqSendPending &&
-          !b.svc.pqSendPending,
-      what: 'both post-quantum keys landed and the exchange went quiet');
+        () =>
+            a.svc.contacts[b.svc.myRid]?.numberKey != null &&
+            b.svc.contacts[a.svc.myRid]?.numberKey != null &&
+            !a.svc.pqSendPending &&
+            !b.svc.pqSendPending,
+        what: 'both post-quantum keys landed and the exchange went quiet',
+      );
 
   /// [from] says [body] to [to], and it arrives.
   Future<void> say(Person from, Person to, String body) async {
     await from.svc.sendText(to.svc.myRid, body);
     await waitUntil(
-        () => (to.svc.messagesByChat[from.svc.myRid] ?? [])
-            .any((m) => m.body == body),
-        what: '"$body" arrived');
+      () => (to.svc.messagesByChat[from.svc.myRid] ?? []).any(
+        (m) => m.body == body,
+      ),
+      what: '"$body" arrived',
+    );
   }
 
   /// [a] and [b] talk until every channel between them is post-quantum both
@@ -252,15 +271,19 @@ void main() {
       await say(b, a, 'pong $round');
     }
     await waitUntil(
-        () =>
-            a.svc.messagePqWith(b.svc.myRid).all &&
-            b.svc.messagePqWith(a.svc.myRid).all,
-        what: 'every channel between them post-quantum both ways');
+      () =>
+          a.svc.messagePqWith(b.svc.myRid).all &&
+          b.svc.messagePqWith(a.svc.myRid).all,
+      what: 'every channel between them post-quantum both ways',
+    );
   }
 
   /// Two people who have exchanged codes and spoken both ways.
-  Future<(Person, Person)> pair(String a, String b,
-      {bool signDevlistV2Only = false}) async {
+  Future<(Person, Person)> pair(
+    String a,
+    String b, {
+    bool signDevlistV2Only = false,
+  }) async {
     final x = await person(a);
     final y = await person(b, signDevlistV2Only: signDevlistV2Only);
     await connected([x, y]);
@@ -278,16 +301,18 @@ void main() {
     final y = await person(b);
     await connected([x, y]);
     await y.svc.addContactFromCode(await x.svc.myContactCode());
-    await waitUntil(() => x.svc.requestsByRid.containsKey(y.svc.myRid),
-        what: "$b's request reached $a");
+    await waitUntil(
+      () => x.svc.requestsByRid.containsKey(y.svc.myRid),
+      what: "$b's request reached $a",
+    );
     await x.svc.acceptRequest(y.svc.myRid);
     await say(x, y, 'hi');
     await keysSettled(x, y);
     return (x, y);
   }
 
-  Future<String> classicalNumber(Person a, Contact c) async => safetyNumber(
-      (await a.svc.accountIdentity()).accountEdPub, c.accountEd);
+  Future<String> classicalNumber(Person a, Contact c) async =>
+      safetyNumber((await a.svc.accountIdentity()).accountEdPub, c.accountEd);
 
   test(
       '1. a contact verified by a connect ceremony stays verified when the '
@@ -320,24 +345,45 @@ void main() {
     alice.svc.removeListener(watch);
 
     final c = alice.svc.contacts[bobRid]!;
-    expect(c.assurance, IdentityAssurance.hybrid,
-        reason: 'the key matched the commitment the digits covered');
-    expect(seen, isNot(contains(VerificationState.upgradedReverify)),
-        reason: 'the eight digits already covered this key: asking for '
-            'another comparison is the bug');
+    expect(
+      c.assurance,
+      IdentityAssurance.hybrid,
+      reason: 'the key matched the commitment the digits covered',
+    );
+    expect(
+      seen,
+      isNot(contains(VerificationState.upgradedReverify)),
+      reason: 'the eight digits already covered this key: asking for '
+          'another comparison is the bug',
+    );
     expect(alice.svc.verificationWith(bobRid), VerificationState.verified);
     final shown = await alice.svc.safetyNumberWith(bobRid);
-    expect(shown, isNot(await classicalNumber(alice, c)),
-        reason: 'the number shown is the post-quantum one');
-    expect(c.verifiedSn, shown,
-        reason: 'and the tick now stands on the number being shown');
-    expect(await alice.vault.kvGet('vpqc_$bobRid'), isNull,
-        reason: 'what the ceremony covered has been used, and is gone');
+    expect(
+      shown,
+      isNot(await classicalNumber(alice, c)),
+      reason: 'the number shown is the post-quantum one',
+    );
+    expect(
+      c.verifiedSn,
+      shown,
+      reason: 'and the tick now stands on the number being shown',
+    );
+    expect(
+      await alice.vault.kvGet('vpqc_$bobRid'),
+      isNull,
+      reason: 'what the ceremony covered has been used, and is gone',
+    );
     final bobSide = bob.svc.contacts[alice.svc.myRid]!;
-    expect(bob.svc.verificationWith(bobSide.rid), VerificationState.verified,
-        reason: 'the same holds on the other side of the ceremony');
-    expect(await bob.svc.safetyNumberWith(bobSide.rid), shown,
-        reason: 'and both screens show one post-quantum number');
+    expect(
+      bob.svc.verificationWith(bobSide.rid),
+      VerificationState.verified,
+      reason: 'the same holds on the other side of the ceremony',
+    );
+    expect(
+      await bob.svc.safetyNumberWith(bobSide.rid),
+      shown,
+      reason: 'and both screens show one post-quantum number',
+    );
 
     // A restart reads the moved tick back from disk.
     final again = await restart(alice);
@@ -347,43 +393,51 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test(
-      '1b. a key already installed when the tick is read back moves it too',
-      () async {
-    // The order is not guaranteed: the two people answer the digits
-    // independently, and the peer's key can land between the add and the
-    // tick, or the app can stop between the two. Whichever comes first, the
-    // next read of the tick reaches the same answer.
-    final alice = await person('Alice1b');
-    final bob = await person('Bob1b');
-    await connected([alice, bob]);
-    final invite = await alice.invites.create();
-    await bob.invites.open(invite.link);
-    await danceTo(alice, bob);
-    // Alice answers; Bob never does, so his app never adds her and his key
-    // never travels — the tick is on the classical number, holding what the
-    // digits covered.
-    final added = await alice.invites.confirm(alice.invites.invites.single);
-    final bobRid = added.rid;
-    final held = alice.svc.contacts[bobRid]!;
-    expect(held.verifiedPqc, isNotNull);
-    expect(held.verifiedSn, await classicalNumber(alice, held));
+    '1b. a key already installed when the tick is read back moves it too',
+    () async {
+      // The order is not guaranteed: the two people answer the digits
+      // independently, and the peer's key can land between the add and the
+      // tick, or the app can stop between the two. Whichever comes first, the
+      // next read of the tick reaches the same answer.
+      final alice = await person('Alice1b');
+      final bob = await person('Bob1b');
+      await connected([alice, bob]);
+      final invite = await alice.invites.create();
+      await bob.invites.open(invite.link);
+      await danceTo(alice, bob);
+      // Alice answers; Bob never does, so his app never adds her and his key
+      // never travels — the tick is on the classical number, holding what the
+      // digits covered.
+      final added = await alice.invites.confirm(alice.invites.invites.single);
+      final bobRid = added.rid;
+      final held = alice.svc.contacts[bobRid]!;
+      expect(held.verifiedPqc, isNotNull);
+      expect(held.verifiedSn, await classicalNumber(alice, held));
 
-    // The key is installed exactly as an inbound `pqid` installs it, behind
-    // the tick's back, and the record is read again from disk.
-    final bobMl = (await bob.svc.pqAccountPublic())!;
-    await alice.vault.db.update(
-        'contacts', {'enc_pq_pub': await alice.vault.seal(b64(bobMl))},
-        where: 'rid = ?', whereArgs: [bobRid]);
-    await alice.svc.reloadContacts();
+      // The key is installed exactly as an inbound `pqid` installs it, behind
+      // the tick's back, and the record is read again from disk.
+      final bobMl = (await bob.svc.pqAccountPublic())!;
+      await alice.vault.db.update(
+        'contacts',
+        {'enc_pq_pub': await alice.vault.seal(b64(bobMl))},
+        where: 'rid = ?',
+        whereArgs: [bobRid],
+      );
+      await alice.svc.reloadContacts();
 
-    final c = alice.svc.contacts[bobRid]!;
-    expect(c.assurance, IdentityAssurance.hybrid);
-    expect(alice.svc.verificationWith(bobRid), VerificationState.verified,
-        reason: 'the digits covered this key, however late the tick is read');
-    expect(c.verifiedSn, await alice.svc.safetyNumberWith(bobRid));
-    expect(c.verifiedSn, isNot(await classicalNumber(alice, c)));
-    expect(await alice.vault.kvGet('vpqc_$bobRid'), isNull);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      final c = alice.svc.contacts[bobRid]!;
+      expect(c.assurance, IdentityAssurance.hybrid);
+      expect(
+        alice.svc.verificationWith(bobRid),
+        VerificationState.verified,
+        reason: 'the digits covered this key, however late the tick is read',
+      );
+      expect(c.verifiedSn, await alice.svc.safetyNumberWith(bobRid));
+      expect(c.verifiedSn, isNot(await classicalNumber(alice, c)));
+      expect(await alice.vault.kvGet('vpqc_$bobRid'), isNull);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   test(
       '2a. a key that misses the commitment the digits covered is refused, '
@@ -395,10 +449,14 @@ void main() {
     // does not hold — what a broken app, or someone in his seat, produces.
     // It is a genuine, signed code of his identity; only the key differs.
     final impostor = await HybridKeyPair.fromSeeds(
-        edSeed: bob.id.edSeed, mlSeed: randomBytes(32));
+      edSeed: bob.id.edSeed,
+      mlSeed: randomBytes(32),
+    );
     bob.invites.debugMyCode = (await ContactBundleV3.forIdentity(
-            bob.id, impostor.publicKey,
-            displayName: 'Bob2'))
+      bob.id,
+      impostor.publicKey,
+      displayName: 'Bob2',
+    ))
         .encode();
     final invite = await alice.invites.create();
     await bob.invites.open(invite.link);
@@ -408,32 +466,42 @@ void main() {
     final added = await alice.invites.confirm(alice.invites.invites.single);
     final bobRid = added.rid;
     await bob.invites.confirm(bob.invites.invites.single);
-    expect(alice.svc.contacts[bobRid]!.verifiedPqc,
-        await impostor.publicKey.pqCommitment(),
-        reason: 'the tick carries what the digits covered');
+    expect(
+      alice.svc.contacts[bobRid]!.verifiedPqc,
+      await impostor.publicKey.pqCommitment(),
+      reason: 'the tick carries what the digits covered',
+    );
 
     // Bob's app then sends the key it really holds. The refusal is recorded
     // first and announced in the chat after it, so wait for both.
     await say(alice, bob, 'hello');
     await waitUntil(
-        () =>
-            alice.svc.contacts[bobRid]!.pqMismatch &&
-            (alice.svc.messagesByChat[bobRid] ?? []).any(isMismatchWarning),
-        what: "Bob's key reached Alice, was refused, and the chat said so");
+      () =>
+          alice.svc.contacts[bobRid]!.pqMismatch &&
+          (alice.svc.messagesByChat[bobRid] ?? []).any(isMismatchWarning),
+      what: "Bob's key reached Alice, was refused, and the chat said so",
+    );
 
     final c = alice.svc.contacts[bobRid]!;
     expect(c.pqPub, isNull, reason: 'refused: never established');
     expect(c.assurance, isNot(IdentityAssurance.hybrid));
-    expect(c.pqDisplay, PqDisplay.mismatch,
-        reason: 'the contact screen shows the refusal');
     expect(
-        (alice.svc.messagesByChat[bobRid] ?? []).where(isMismatchWarning),
-        hasLength(1),
-        reason: 'and the chat says so once');
+      c.pqDisplay,
+      PqDisplay.mismatch,
+      reason: 'the contact screen shows the refusal',
+    );
+    expect(
+      (alice.svc.messagesByChat[bobRid] ?? []).where(isMismatchWarning),
+      hasLength(1),
+      reason: 'and the chat says so once',
+    );
     final classical = await classicalNumber(alice, c);
-    expect(c.verifiedSn, classical,
-        reason: 'the tick did not move onto any post-quantum number: the '
-            'digits never covered this key');
+    expect(
+      c.verifiedSn,
+      classical,
+      reason: 'the tick did not move onto any post-quantum number: the '
+          'digits never covered this key',
+    );
     expect(await alice.svc.safetyNumberWith(bobRid), classical);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
@@ -446,8 +514,10 @@ void main() {
     // Bob reveals his CLASSICAL code: the digits cover his account key and
     // 32 zero bytes where a commitment would be. His app still has a
     // post-quantum key, and sends it in-band afterwards.
-    bob.invites.debugMyCode =
-        (await bob.id.bundle(displayName: 'Bob3')).encode();
+    bob.invites.debugMyCode = (await bob.id.bundle(
+      displayName: 'Bob3',
+    ))
+        .encode();
     final invite = await alice.invites.create();
     await bob.invites.open(invite.link);
     await danceTo(alice, bob);
@@ -456,20 +526,26 @@ void main() {
     await bob.invites.confirm(bob.invites.invites.single);
     expect(alice.svc.verificationWith(bobRid), VerificationState.verified);
     expect(alice.svc.contacts[bobRid]!.pqCommit, isNull);
-    expect(alice.svc.contacts[bobRid]!.verifiedPqc, isNull,
-        reason: 'nothing post-quantum was covered, so nothing is carried');
+    expect(
+      alice.svc.contacts[bobRid]!.verifiedPqc,
+      isNull,
+      reason: 'nothing post-quantum was covered, so nothing is carried',
+    );
 
     await say(alice, bob, 'hello');
     await say(bob, alice, 'hello back');
     // Bob's key reaches Alice as an ADR 0021 candidate; once Bob says he
     // holds hers, its number is the one shown.
     await waitUntil(
-        () => alice.svc.contacts[bobRid]!.showsPostQuantumNumber,
-        what: "Bob's candidate's number is shown");
+      () => alice.svc.contacts[bobRid]!.showsPostQuantumNumber,
+      what: "Bob's candidate's number is shown",
+    );
     expect(alice.svc.contacts[bobRid]!.pqCandidate, isNotNull);
-    expect(alice.svc.verificationWith(bobRid),
-        VerificationState.upgradedReverify,
-        reason: 'the digits did not cover this key, so the tick asks');
+    expect(
+      alice.svc.verificationWith(bobRid),
+      VerificationState.upgradedReverify,
+      reason: 'the digits did not cover this key, so the tick asks',
+    );
     final c = alice.svc.contacts[bobRid]!;
     expect(c.verifiedSn, await classicalNumber(alice, c));
   }, timeout: const Timeout(Duration(minutes: 3)));
@@ -498,20 +574,33 @@ void main() {
     } on FormatException catch (e) {
       error = e;
     }
-    expect(error, isA<ContactCodeRefused>(),
-        reason: 'the code is refused, not taken');
-    expect((error as ContactCodeRefused).kind,
-        ContactCodeRefusal.unsignedCommitMismatch);
+    expect(
+      error,
+      isA<ContactCodeRefused>(),
+      reason: 'the code is refused, not taken',
+    );
+    expect(
+      (error as ContactCodeRefused).kind,
+      ContactCodeRefusal.unsignedCommitMismatch,
+    );
     final after = ana.svc.contacts[ben.svc.myRid]!;
-    expect(after.pqMismatch, isFalse,
-        reason: 'an unsigned commitment is not evidence against a key');
-    expect(after.pqCandidate, held.pqCandidate,
-        reason: 'the key held for the number stays');
+    expect(
+      after.pqMismatch,
+      isFalse,
+      reason: 'an unsigned commitment is not evidence against a key',
+    );
+    expect(
+      after.pqCandidate,
+      held.pqCandidate,
+      reason: 'the key held for the number stays',
+    );
     expect(after.pqCommit, isNull);
     expect(after.pqcHint, isNull);
-    expect((ana.svc.messagesByChat[ben.svc.myRid] ?? []).any(isMismatchWarning),
-        isFalse,
-        reason: 'no "do not rely on this chat" was written into the chat');
+    expect(
+      (ana.svc.messagesByChat[ben.svc.myRid] ?? []).any(isMismatchWarning),
+      isFalse,
+      reason: 'no "do not rely on this chat" was written into the chat',
+    );
     expect(await ana.svc.safetyNumberWith(ben.svc.myRid), before);
 
     // Ben's own current code — signed — still upgrades her record, as a
@@ -533,7 +622,8 @@ void main() {
     final eli = await person('Eli');
     await connected([cleo, dan, eli]);
     await cleo.svc.addContactFromCode(
-        (await dan.id.bundle(displayName: 'Dan')).encode());
+      (await dan.id.bundle(displayName: 'Dan')).encode(),
+    );
     expect(cleo.svc.contacts[dan.svc.myRid]!.numberKey, isNull);
 
     final forged = editCode(await dan.svc.myContactCode(), (j) {
@@ -542,8 +632,11 @@ void main() {
     });
     await cleo.svc.addContactFromCode(forged);
     final hinted = cleo.svc.contacts[dan.svc.myRid]!;
-    expect(hinted.pqCommit, isNull,
-        reason: 'held as a candidate, never as a commitment');
+    expect(
+      hinted.pqCommit,
+      isNull,
+      reason: 'held as a candidate, never as a commitment',
+    );
     expect(hinted.pqcHint, isNotNull);
     expect(hinted.assurance, IdentityAssurance.classical);
 
@@ -558,30 +651,41 @@ void main() {
     }, what: "Dan's key reached Cleo and was decided on");
 
     final c = cleo.svc.contacts[dan.svc.myRid]!;
-    expect(c.pqMismatch, isFalse,
-        reason: "the forged commitment must not turn Dan's real key into a "
-            '"do not rely on this chat"');
     expect(
-        (cleo.svc.messagesByChat[dan.svc.myRid] ?? []).any(isMismatchWarning),
-        isFalse);
+      c.pqMismatch,
+      isFalse,
+      reason: "the forged commitment must not turn Dan's real key into a "
+          '"do not rely on this chat"',
+    );
+    expect(
+      (cleo.svc.messagesByChat[dan.svc.myRid] ?? []).any(isMismatchWarning),
+      isFalse,
+    );
     expect(c.pqCandidate, isNotNull, reason: "Dan's key is a candidate");
     expect(c.pqcHint, isNull, reason: 'the hint that missed is dropped');
 
     // The same with a GENUINE older-format code: Eli's own code with its
     // signature removed, as a build before ADR 0027 hands it out.
     await cleo.svc.addContactFromCode(
-        (await eli.id.bundle(displayName: 'Eli')).encode());
+      (await eli.id.bundle(displayName: 'Eli')).encode(),
+    );
     await cleo.svc.addContactFromCode(
-        editCode(await eli.svc.myContactCode(), (j) => j.remove('pqcs')));
+      editCode(await eli.svc.myContactCode(), (j) => j.remove('pqcs')),
+    );
     expect(cleo.svc.contacts[eli.svc.myRid]!.pqcHint, isNotNull);
     await eli.svc.addContactFromCode(await cleo.svc.myContactCode());
     await say(eli, cleo, 'hello Cleo');
     await say(cleo, eli, 'hello Eli');
-    await waitUntil(() => cleo.svc.contacts[eli.svc.myRid]!.pqPub != null,
-        what: "Eli's key established against the commitment Cleo pasted");
+    await waitUntil(
+      () => cleo.svc.contacts[eli.svc.myRid]!.pqPub != null,
+      what: "Eli's key established against the commitment Cleo pasted",
+    );
     final e = cleo.svc.contacts[eli.svc.myRid]!;
-    expect(e.assurance, IdentityAssurance.hybrid,
-        reason: 'two candidates that agree establish the key (ADR 0021)');
+    expect(
+      e.assurance,
+      IdentityAssurance.hybrid,
+      reason: 'two candidates that agree establish the key (ADR 0021)',
+    );
     expect(e.pqCommit, isNotNull);
     expect(e.pqcHint, isNull);
     expect(await cleo.vault.kvGet('pqcc_${eli.svc.myRid}'), isNull);
@@ -595,15 +699,26 @@ void main() {
     final jonRid = jon.svc.myRid;
     final heldCommit = ivy.svc.contacts[jonRid]!.pqCommit;
     final other = await HybridKeyPair.fromSeeds(
-        edSeed: jon.id.edSeed, mlSeed: randomBytes(32));
-    final reset = (await ContactBundleV3.forIdentity(jon.id, other.publicKey,
-            displayName: 'Jon'))
+      edSeed: jon.id.edSeed,
+      mlSeed: randomBytes(32),
+    );
+    final reset = (await ContactBundleV3.forIdentity(
+      jon.id,
+      other.publicKey,
+      displayName: 'Jon',
+    ))
         .encode();
-    await expectLater(ivy.svc.addContactFromCode(reset),
-        throwsA(predicate((e) =>
-            e is ContactCodeRefused &&
-            e.kind == ContactCodeRefusal.commitChanged &&
-            e.message.contains('not the one you hold'))));
+    await expectLater(
+      ivy.svc.addContactFromCode(reset),
+      throwsA(
+        predicate(
+          (e) =>
+              e is ContactCodeRefused &&
+              e.kind == ContactCodeRefusal.commitChanged &&
+              e.message.contains('not the one you hold'),
+        ),
+      ),
+    );
     expect(ivy.svc.contacts[jonRid]!.pqCommit, heldCommit);
     expect(ivy.svc.contacts[jonRid]!.pqMismatch, isFalse);
 
@@ -614,19 +729,27 @@ void main() {
     final leeRid = lee.svc.myRid;
     expect(kim.svc.contacts[leeRid]!.pqCandidate, isNotNull);
     final otherLee = await HybridKeyPair.fromSeeds(
-        edSeed: lee.id.edSeed, mlSeed: randomBytes(32));
+      edSeed: lee.id.edSeed,
+      mlSeed: randomBytes(32),
+    );
     final signedOther = (await ContactBundleV3.forIdentity(
-            lee.id, otherLee.publicKey,
-            displayName: 'Lee'))
+      lee.id,
+      otherLee.publicKey,
+      displayName: 'Lee',
+    ))
         .encode();
-    await expectLater(kim.svc.addContactFromCode(signedOther),
-        throwsA(isA<FormatException>()));
+    await expectLater(
+      kim.svc.addContactFromCode(signedOther),
+      throwsA(isA<FormatException>()),
+    );
     final c = kim.svc.contacts[leeRid]!;
     expect(c.pqMismatch, isTrue);
     expect(c.pqCandidate, isNull);
     expect(c.pqcSigned, isTrue);
-    expect((kim.svc.messagesByChat[leeRid] ?? []).any(isMismatchWarning),
-        isTrue);
+    expect(
+      (kim.svc.messagesByChat[leeRid] ?? []).any(isMismatchWarning),
+      isTrue,
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test(
@@ -635,8 +758,11 @@ void main() {
     final (eveFirst, fay) = await pair('Eve', 'Fay');
     var eve = eveFirst;
     final fayRid = fay.svc.myRid;
-    expect(eve.svc.contacts[fayRid]!.pqcSigned, isTrue,
-        reason: 'Eve added Fay from a code that signs its commitment');
+    expect(
+      eve.svc.contacts[fayRid]!.pqcSigned,
+      isTrue,
+      reason: 'Eve added Fay from a code that signs its commitment',
+    );
     expect(await eve.vault.kvGet('pqcs_$fayRid'), '1');
 
     final current = await fay.svc.myContactCode();
@@ -646,7 +772,7 @@ void main() {
         editCode(current, (j) {
           j.remove('pqc');
           j.remove('pqcs');
-        })
+        }),
       ),
       ('the signature alone', editCode(current, (j) => j.remove('pqcs'))),
     ]) {
@@ -657,9 +783,11 @@ void main() {
         error = e;
       }
       expect(error, isA<ContactCodeRefused>(), reason: what);
-      expect((error as ContactCodeRefused).kind,
-          ContactCodeRefusal.commitStripped,
-          reason: what);
+      expect(
+        (error as ContactCodeRefused).kind,
+        ContactCodeRefusal.commitStripped,
+        reason: what,
+      );
       expect(error.message, contains('post-quantum'), reason: what);
       final after = eve.svc.contacts[fayRid]!;
       expect(after.assurance, IdentityAssurance.hybrid, reason: what);
@@ -667,18 +795,25 @@ void main() {
       expect(after.pqcHint, isNull, reason: what);
     }
     // Her current code is what it always was: nothing new.
-    await expectLater(eve.svc.addContactFromCode(current),
-        throwsA(predicate((e) =>
-            e is ContactCodeRefused &&
-            e.kind == ContactCodeRefusal.alreadyContact &&
-            e.message.contains('already in your contacts'))));
+    await expectLater(
+      eve.svc.addContactFromCode(current),
+      throwsA(
+        predicate(
+          (e) =>
+              e is ContactCodeRefused &&
+              e.kind == ContactCodeRefusal.alreadyContact &&
+              e.message.contains('already in your contacts'),
+        ),
+      ),
+    );
 
     // What is known survives the app restarting.
     eve = await restart(eve);
     expect(eve.svc.contacts[fayRid]!.pqcSigned, isTrue);
     await expectLater(
-        eve.svc.addContactFromCode(editCode(current, (j) => j.remove('pqcs'))),
-        throwsA(isA<ContactCodeRefused>()));
+      eve.svc.addContactFromCode(editCode(current, (j) => j.remove('pqcs'))),
+      throwsA(isA<ContactCodeRefused>()),
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   Widget wrap(ChatService svc, Widget child) =>
@@ -695,8 +830,11 @@ void main() {
 
   /// Rebuild until [cond] holds against the widget tree, letting real work
   /// run in between (a widget test's clock is fake).
-  Future<void> settleUntil(WidgetTester t, bool Function() cond,
-      {required String what}) async {
+  Future<void> settleUntil(
+    WidgetTester t,
+    bool Function() cond, {
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(const Duration(seconds: 30));
     await t.pump(const Duration(milliseconds: 50));
     while (!cond()) {
@@ -704,7 +842,8 @@ void main() {
         fail('the screen never showed: $what');
       }
       await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
       await t.pump(const Duration(milliseconds: 50));
     }
   }
@@ -727,7 +866,8 @@ void main() {
       }
       await t.pump(const Duration(seconds: 1));
       await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
     }
   }
 
@@ -736,62 +876,76 @@ void main() {
   Future<void> leave(WidgetTester t) async {
     await t.pumpWidget(const SizedBox());
     await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 300)));
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
   }
 
   testWidgets(
-      '7. the contact screen says whether messages are post-quantum right '
-      'now, as the session does', (t) async {
-    await t.binding.setSurfaceSize(const Size(800, 3000));
-    addTearDown(() => t.binding.setSurfaceSize(null));
-    final semantics = t.ensureSemantics();
-    late Person gil, hal;
-    await t.runAsync(() async {
-      gil = await person('Gil');
-      hal = await person('Hal');
-      await connected([gil, hal]);
-      // Gil adds Hal; Hal has not answered, so nothing post-quantum has run.
-      await gil.svc.addContactFromCode(await hal.svc.myContactCode());
-    });
-    final halRid = hal.svc.myRid;
-    final before = gil.svc.messagePqWith(halRid);
-    expect(before.contact, isFalse);
-    expect(before.all, isFalse);
-    expect(gil.svc.debugConversation(halRid)?.isPostQuantumBothWays ?? false,
+    '7. the contact screen says whether messages are post-quantum right '
+    'now, as the session does',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(800, 3000));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final semantics = t.ensureSemantics();
+      late Person gil, hal;
+      await t.runAsync(() async {
+        gil = await person('Gil');
+        hal = await person('Hal');
+        await connected([gil, hal]);
+        // Gil adds Hal; Hal has not answered, so nothing post-quantum has run.
+        await gil.svc.addContactFromCode(await hal.svc.myContactCode());
+      });
+      final halRid = hal.svc.myRid;
+      final before = gil.svc.messagePqWith(halRid);
+      expect(before.contact, isFalse);
+      expect(before.all, isFalse);
+      expect(
+        gil.svc.debugConversation(halRid)?.isPostQuantumBothWays ?? false,
         isFalse,
-        reason: 'the line and the session agree');
-    await t.pumpWidget(wrap(gil.svc, ContactInfoScreen(rid: halRid)));
-    await settleUntil(
+        reason: 'the line and the session agree',
+      );
+      await t.pumpWidget(wrap(gil.svc, ContactInfoScreen(rid: halRid)));
+      await settleUntil(
         t,
-        () =>
-            find.text('Messages: not post-quantum yet').evaluate().isNotEmpty,
-        what: 'not post-quantum before the first round trip');
-    expect(find.textContaining("Hal's device"), findsOneWidget,
-        reason: 'it names the channel that is not');
-    expect(find.text('Messages: post-quantum'), findsNothing);
-    expect(
+        () => find.text('Messages: not post-quantum yet').evaluate().isNotEmpty,
+        what: 'not post-quantum before the first round trip',
+      );
+      expect(
+        find.textContaining("Hal's device"),
+        findsOneWidget,
+        reason: 'it names the channel that is not',
+      );
+      expect(find.text('Messages: post-quantum'), findsNothing);
+      expect(
         find.bySemanticsLabel(RegExp('^Messages: not post-quantum yet')),
         findsOneWidget,
-        reason: 'and a screen reader is told the same');
+        reason: 'and a screen reader is told the same',
+      );
 
-    // Hal adds Gil and they talk both ways: the exchange completes.
-    await t.runAsync(() async {
-      await hal.svc.addContactFromCode(await gil.svc.myContactCode());
-      await talkUntilPq(gil, hal);
-    });
-    expect(gil.svc.debugConversation(halRid)!.isPostQuantumBothWays, isTrue);
-    expect(gil.svc.debugConversation(halRid)!.isPostQuantum, isTrue);
-    await settleUntil(
-        t, () => find.text('Messages: post-quantum').evaluate().isNotEmpty,
-        what: 'post-quantum after it');
-    expect(find.text('Messages: not post-quantum yet'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('^Messages: post-quantum')),
-        findsOneWidget);
-    // The nudge the screen armed when it opened, before Hal answered.
-    await settlePqSends(t, gil.svc);
-    await leave(t);
-    semantics.dispose();
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      // Hal adds Gil and they talk both ways: the exchange completes.
+      await t.runAsync(() async {
+        await hal.svc.addContactFromCode(await gil.svc.myContactCode());
+        await talkUntilPq(gil, hal);
+      });
+      expect(gil.svc.debugConversation(halRid)!.isPostQuantumBothWays, isTrue);
+      expect(gil.svc.debugConversation(halRid)!.isPostQuantum, isTrue);
+      await settleUntil(
+        t,
+        () => find.text('Messages: post-quantum').evaluate().isNotEmpty,
+        what: 'post-quantum after it',
+      );
+      expect(find.text('Messages: not post-quantum yet'), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp('^Messages: post-quantum')),
+        findsOneWidget,
+      );
+      // The nudge the screen armed when it opened, before Hal answered.
+      await settlePqSends(t, gil.svc);
+      await leave(t);
+      semantics.dispose();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   testWidgets(
       '8. the group screen names the members whose channels are not '
@@ -813,24 +967,34 @@ void main() {
     expect(pq.notYet, [cal.svc.myRid], reason: 'Cal, and only Cal');
     await t.pumpWidget(wrap(ann.svc, GroupInfoScreen(gid: gid)));
     await settleUntil(
-        t,
-        () =>
-            find.text('Messages: not post-quantum yet').evaluate().isNotEmpty,
-        what: 'the group line, not post-quantum yet');
-    expect(find.textContaining('has not completed with Cal'), findsOneWidget,
-        reason: 'the member it is not post-quantum with is named');
-    expect(find.textContaining('Bea,'), findsNothing,
-        reason: 'and the member it is post-quantum with is not');
+      t,
+      () => find.text('Messages: not post-quantum yet').evaluate().isNotEmpty,
+      what: 'the group line, not post-quantum yet',
+    );
+    expect(
+      find.textContaining('has not completed with Cal'),
+      findsOneWidget,
+      reason: 'the member it is not post-quantum with is named',
+    );
+    expect(
+      find.textContaining('Bea,'),
+      findsNothing,
+      reason: 'and the member it is post-quantum with is not',
+    );
 
     await t.runAsync(() async {
       await cal.svc.addContactFromCode(await ann.svc.myContactCode());
       await talkUntilPq(ann, cal);
-      await waitUntil(() => ann.svc.groupMessagePq(gid).all,
-          what: "every member's channel is post-quantum both ways");
+      await waitUntil(
+        () => ann.svc.groupMessagePq(gid).all,
+        what: "every member's channel is post-quantum both ways",
+      );
     });
     await settleUntil(
-        t, () => find.text('Messages: post-quantum').evaluate().isNotEmpty,
-        what: 'the group line, post-quantum');
+      t,
+      () => find.text('Messages: post-quantum').evaluate().isNotEmpty,
+      what: 'the group line, post-quantum',
+    );
     expect(find.textContaining('New messages in this group'), findsOneWidget);
     await leave(t);
   }, timeout: const Timeout(Duration(minutes: 3)));
@@ -838,64 +1002,92 @@ void main() {
   Future<void> linkLaptop(Person p) async {
     final acct = await p.svc.accountIdentity();
     final laptop = await ZIdentity.generate();
-    await p.svc.addMyDevice(await acct.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'laptop'));
+    await p.svc.addMyDevice(
+      await acct.signDeviceCert(
+        deviceEdPub: laptop.edPub,
+        deviceXPub: laptop.xPub,
+        deviceId: 'laptop',
+      ),
+    );
   }
 
   testWidgets(
-      '9a. a device list signed post-quantum over its membership only does not '
-      'claim its keys cannot be forged', (t) async {
-    await t.binding.setSurfaceSize(const Size(800, 3000));
-    addTearDown(() => t.binding.setSurfaceSize(null));
-    late Person ivy, jon;
-    await t.runAsync(() async {
-      (ivy, jon) = await pair('Ivo', 'Joe');
-      // Joe links a laptop, so his list names a device whose ratchet key the
-      // stage-1 post-quantum signature does not cover.
-      await linkLaptop(jon);
-      await waitUntil(
+    '9a. a device list signed post-quantum over its membership only does not '
+    'claim its keys cannot be forged',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(800, 3000));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      late Person ivy, jon;
+      await t.runAsync(() async {
+        (ivy, jon) = await pair('Ivo', 'Joe');
+        // Joe links a laptop, so his list names a device whose ratchet key the
+        // stage-1 post-quantum signature does not cover.
+        await linkLaptop(jon);
+        await waitUntil(
           () =>
               ivy.svc.deviceAssuranceWith(jon.svc.myRid) ==
               DeviceAssurance.hybrid,
-          what: "Joe's list is post-quantum verified at Ivo");
-    });
-    expect(ivy.svc.deviceListCoversKeys(jon.svc.myRid), isFalse);
-    await t.pumpWidget(wrap(ivy.svc, ContactInfoScreen(rid: jon.svc.myRid)));
-    await settleUntil(
-        t, () => find.textContaining('device list').evaluate().isNotEmpty,
-        what: 'the device-list sentence');
-    expect(find.textContaining('cannot be forged'), findsNothing,
+          what: "Joe's list is post-quantum verified at Ivo",
+        );
+      });
+      expect(ivy.svc.deviceListCoversKeys(jon.svc.myRid), isFalse);
+      await t.pumpWidget(wrap(ivy.svc, ContactInfoScreen(rid: jon.svc.myRid)));
+      await settleUntil(
+        t,
+        () => find.textContaining('device list').evaluate().isNotEmpty,
+        what: 'the device-list sentence',
+      );
+      expect(
+        find.textContaining('cannot be forged'),
+        findsNothing,
         reason: "the ML-DSA covers the list's membership, not the ratchet keys "
-            'of its devices, until ADR 0017 stage 2b');
-    expect(find.textContaining('does not yet cover the key'), findsOneWidget,
-        reason: 'and the sentence says what it does not cover');
-    await leave(t);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+            'of its devices, until ADR 0017 stage 2b',
+      );
+      expect(
+        find.textContaining('does not yet cover the key'),
+        findsOneWidget,
+        reason: 'and the sentence says what it does not cover',
+      );
+      await leave(t);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  testWidgets('9b. a v2-only device list says its keys are covered',
-      (t) async {
-    await t.binding.setSurfaceSize(const Size(800, 3000));
-    addTearDown(() => t.binding.setSurfaceSize(null));
-    late Person kai, lou;
-    await t.runAsync(() async {
-      // Lou's build signs device lists v2-only (ADR 0017 stage 2).
-      (kai, lou) = await pair('Kai', 'Lou', signDevlistV2Only: true);
-      await linkLaptop(lou);
-      await waitUntil(
+  testWidgets(
+    '9b. a v2-only device list says its keys are covered',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(800, 3000));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      late Person kai, lou;
+      await t.runAsync(() async {
+        // Lou's build signs device lists v2-only (ADR 0017 stage 2).
+        (kai, lou) = await pair('Kai', 'Lou', signDevlistV2Only: true);
+        await linkLaptop(lou);
+        await waitUntil(
           () => kai.svc.deviceListCoversKeys(lou.svc.myRid),
-          what: "Lou's v2-only list is post-quantum verified at Kai");
-    });
-    expect(kai.svc.deviceAssuranceWith(lou.svc.myRid), DeviceAssurance.hybrid);
-    await t.pumpWidget(wrap(kai.svc, ContactInfoScreen(rid: lou.svc.myRid)));
-    await settleUntil(
-        t, () => find.textContaining('device list').evaluate().isNotEmpty,
-        what: 'the device-list sentence');
-    expect(
+          what: "Lou's v2-only list is post-quantum verified at Kai",
+        );
+      });
+      expect(
+        kai.svc.deviceAssuranceWith(lou.svc.myRid),
+        DeviceAssurance.hybrid,
+      );
+      await t.pumpWidget(wrap(kai.svc, ContactInfoScreen(rid: lou.svc.myRid)));
+      await settleUntil(
+        t,
+        () => find.textContaining('device list').evaluate().isNotEmpty,
+        what: 'the device-list sentence',
+      );
+      expect(
         find.textContaining(
-            'including the key each of their devices receives messages on'),
-        findsOneWidget);
-    await leave(t);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+          'including the key each of their devices receives messages on',
+        ),
+        findsOneWidget,
+      );
+      await leave(t);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   test('the new strings are in both locales', () async {
     final en = lookupAppLocalizations(const Locale('en'));

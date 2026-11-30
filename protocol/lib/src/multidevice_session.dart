@@ -72,12 +72,16 @@ class AccountSession {
     required PqIntervals intervals,
   }) async {
     final myDevice = await ZIdentity.fromSeeds(
-        edSeed: me.deviceEdSeed, xSeed: me.deviceXSeed);
+      edSeed: me.deviceEdSeed,
+      xSeed: me.deviceXSeed,
+    );
     final convs = <String, Conversation>{};
     for (final t in targets) {
       convs[await t.routingId()] = await Conversation.create(
-          myDevice, t.asBundle(),
-          intervals: intervals);
+        myDevice,
+        t.asBundle(),
+        intervals: intervals,
+      );
     }
     return AccountSession._(myDevice, convs, intervals);
   }
@@ -107,8 +111,11 @@ class AccountSession {
   Future<void> addTarget(DeviceTarget t) async {
     final rid = await t.routingId();
     if (_convs.containsKey(rid)) return;
-    _convs[rid] = await Conversation.create(myDevice, t.asBundle(),
-        intervals: _intervals);
+    _convs[rid] = await Conversation.create(
+      myDevice,
+      t.asBundle(),
+      intervals: _intervals,
+    );
   }
 
   /// Forget a revoked/removed device.
@@ -121,13 +128,19 @@ class AccountSession {
   /// real (best-effort) message. Non-initiator targets are skipped — they
   /// establish on receipt. Persist this session's state BEFORE sending (same
   /// rule as [encrypt]).
-  Future<List<FanoutMessage>> openInitiatorSessions(Uint8List helloPlaintext,
-      {int? nowMs}) async {
+  Future<List<FanoutMessage>> openInitiatorSessions(
+    Uint8List helloPlaintext, {
+    int? nowMs,
+  }) async {
     final out = <FanoutMessage>[];
     for (final e in _convs.entries) {
       if (e.value.isDesignatedInitiator) {
-        out.add(FanoutMessage(
-            e.key, await e.value.encrypt(helloPlaintext, nowMs: nowMs)));
+        out.add(
+          FanoutMessage(
+            e.key,
+            await e.value.encrypt(helloPlaintext, nowMs: nowMs),
+          ),
+        );
       }
     }
     return out;
@@ -142,8 +155,11 @@ class AccountSession {
   /// (PROTOCOL.md §19, ADR 0006's "unconfirmed" state): a message it must
   /// not receive is not encrypted for it, so nothing is lost or skipped when
   /// it is confirmed later.
-  Future<List<FanoutMessage>> encrypt(Uint8List plaintext,
-      {int? nowMs, Set<String> except = const {}}) async {
+  Future<List<FanoutMessage>> encrypt(
+    Uint8List plaintext, {
+    int? nowMs,
+    Set<String> except = const {},
+  }) async {
     final out = <FanoutMessage>[];
     for (final e in _convs.entries) {
       if (except.contains(e.key)) continue;
@@ -151,7 +167,8 @@ class AccountSession {
       final offer = await e.value.takePqOfferPayload(nowMs: nowMs);
       if (offer != null) out.add(FanoutMessage(e.key, offer));
       out.add(
-          FanoutMessage(e.key, await e.value.encrypt(plaintext, nowMs: nowMs)));
+        FanoutMessage(e.key, await e.value.encrypt(plaintext, nowMs: nowMs)),
+      );
     }
     return out;
   }
@@ -163,8 +180,12 @@ class AccountSession {
   ///
   /// [sid] pins the session it goes out on ([Conversation.encryptOnSession]):
   /// null, and nothing sent, if that session cannot be sent on.
-  Future<FanoutMessage?> encryptFor(String routingId, Uint8List plaintext,
-      {int? nowMs, String? sid}) async {
+  Future<FanoutMessage?> encryptFor(
+    String routingId,
+    Uint8List plaintext, {
+    int? nowMs,
+    String? sid,
+  }) async {
     final conv = _convs[routingId];
     if (conv == null) return null;
     if (sid != null) {
@@ -172,7 +193,9 @@ class AccountSession {
       return p == null ? null : FanoutMessage(routingId, p);
     }
     return FanoutMessage(
-        routingId, await conv.encrypt(plaintext, nowMs: nowMs));
+      routingId,
+      await conv.encrypt(plaintext, nowMs: nowMs),
+    );
   }
 
   /// The post-quantum offer due to ONE target device now, if any — the
@@ -193,8 +216,11 @@ class AccountSession {
   /// Throws [UnknownSessionException] if we hold no session for that device.
   /// The result may carry a [DecryptResult.pqOfferPayload] that the caller
   /// must send back to [senderDeviceRid].
-  Future<DecryptResult> decryptFrom(String senderDeviceRid, String payload,
-      {int? nowMs}) async {
+  Future<DecryptResult> decryptFrom(
+    String senderDeviceRid,
+    String payload, {
+    int? nowMs,
+  }) async {
     final conv = _convs[senderDeviceRid];
     if (conv == null) {
       throw UnknownSessionException('no device session for $senderDeviceRid');
@@ -217,25 +243,29 @@ class AccountSession {
       _convs[routingId]?.isPostQuantumBothWays ?? false;
 
   Map<String, Object?> toJson() => {
-        'convs': {
-          for (final e in _convs.entries) e.key: e.value.toJson(),
-        },
+        'convs': {for (final e in _convs.entries) e.key: e.value.toJson()},
       };
 
   /// [intervals] is required, as for [create]: nothing stored carries them,
   /// so a session restored from the vault or rolled back to a snapshot is
   /// told them again here.
   static Future<AccountSession> fromJson(
-      AccountIdentity me, Map<String, Object?> j,
-      {required PqIntervals intervals}) async {
+    AccountIdentity me,
+    Map<String, Object?> j, {
+    required PqIntervals intervals,
+  }) async {
     final myDevice = await ZIdentity.fromSeeds(
-        edSeed: me.deviceEdSeed, xSeed: me.deviceXSeed);
+      edSeed: me.deviceEdSeed,
+      xSeed: me.deviceXSeed,
+    );
     final convs = <String, Conversation>{};
     final raw = (j['convs'] as Map).cast<String, Object?>();
     for (final e in raw.entries) {
       convs[e.key] = await Conversation.fromJson(
-          myDevice, (e.value as Map).cast<String, Object?>(),
-          intervals: intervals);
+        myDevice,
+        (e.value as Map).cast<String, Object?>(),
+        intervals: intervals,
+      );
     }
     return AccountSession._(myDevice, convs, intervals);
   }

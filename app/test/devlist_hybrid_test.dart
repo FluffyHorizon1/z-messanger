@@ -44,13 +44,17 @@ void main() {
     final portProbe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = portProbe.port;
     await portProbe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -77,10 +81,16 @@ void main() {
     final vault = await Vault.open(rootOverride: dir);
     final id = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(id.toJson()));
-    final transport =
-        Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port');
+    final transport = Transport(
+      identity: id,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault, identity: id, displayName: name, transport: transport);
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: transport,
+    );
     // The production delay is hours, deliberately: it is what decorrelates the
     // signature from the list. Tests cannot wait, and the delay is not what is
     // under test here — the verification is.
@@ -89,9 +99,11 @@ void main() {
     return svc;
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 25),
-      String what = ''}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 25),
+    String what = '',
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -105,8 +117,10 @@ void main() {
   Future<(ChatService, ChatService)> pair(String a, String b) async {
     final x = await start(a);
     final y = await start(b);
-    await waitUntil(() => x.transport.isConnected && y.transport.isConnected,
-        what: 'connected');
+    await waitUntil(
+      () => x.transport.isConnected && y.transport.isConnected,
+      what: 'connected',
+    );
     await x.addContactFromCode(await y.myContactCode());
     await y.addContactFromCode(await x.myContactCode());
     await x.sendText(y.myRid, 'hi');
@@ -121,28 +135,39 @@ void main() {
     final benAcct = await ben.accountIdentity();
     final laptop = await ZIdentity.generate();
     final cert = await benAcct.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'laptop');
+      deviceEdPub: laptop.edPub,
+      deviceXPub: laptop.xPub,
+      deviceId: 'laptop',
+    );
     // A v2 list at version 2 reaches Alice in-band; installing it raises her
     // floor for Ben to 2.
     await ben.addMyDevice(cert);
     var version = 0;
     await waitUntil(() {
       unawaited(
-          alice.heldContactListVersion(ben.myRid).then((v) => version = v));
+        alice.heldContactListVersion(ben.myRid).then((v) => version = v),
+      );
       return version >= 2;
     }, what: 'alice installs the v2 list');
 
     final devices = await ben.myFullDeviceList();
     final v2 = await benAcct.signDeviceList(devices, 3);
     final v1only = SignedDeviceList(
-        accountEdPub: v2.accountEdPub,
-        version: 3,
-        devices: v2.devices,
-        sig: v2.sig); // sig2 stripped — an Ed forger's downgrade
-    expect(await alice.ktInstallFromLog(ben.myRid, v1only), isFalse,
-        reason: 'a stripped-sig2 list above the floor is a downgrade');
-    expect(await alice.ktInstallFromLog(ben.myRid, v2), isTrue,
-        reason: 'the same version carrying sig2 is accepted');
+      accountEdPub: v2.accountEdPub,
+      version: 3,
+      devices: v2.devices,
+      sig: v2.sig,
+    ); // sig2 stripped — an Ed forger's downgrade
+    expect(
+      await alice.ktInstallFromLog(ben.myRid, v1only),
+      isFalse,
+      reason: 'a stripped-sig2 list above the floor is a downgrade',
+    );
+    expect(
+      await alice.ktInstallFromLog(ben.myRid, v2),
+      isTrue,
+      reason: 'the same version carrying sig2 is accepted',
+    );
   });
 
   test(
@@ -152,13 +177,17 @@ void main() {
     final acct = await ben.accountIdentity();
     final laptop = await ZIdentity.generate();
     final cert = await acct.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'laptop');
+      deviceEdPub: laptop.edPub,
+      deviceXPub: laptop.xPub,
+      deviceId: 'laptop',
+    );
     await ben.addMyDevice(cert);
 
     var version = 0;
     await waitUntil(() {
       unawaited(
-          alice.heldContactListVersion(ben.myRid).then((v) => version = v));
+        alice.heldContactListVersion(ben.myRid).then((v) => version = v),
+      );
       return version >= 2;
     }, what: 'alice installs the list');
 
@@ -167,31 +196,43 @@ void main() {
     // §18.4 requires the two be told apart rather than the second presented as
     // the first.
     await waitUntil(
-        () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
-        what: 'the post-quantum signature arrives and checks');
+      () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
+      what: 'the post-quantum signature arrives and checks',
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('a signature for a different device set is refused', () async {
-    // The attack ADR 0004 turns on, end to end: an adversary who can forge
-    // Ed25519 presents a SUBSET of the genuine list. Every certificate in it
-    // is genuine and the classical signature checks out — so only a signature
-    // over the SET can catch it.
-    final (alice, ben) = await pair('alice3', 'ben3');
-    final acct = await ben.accountIdentity();
-    final laptop = await ZIdentity.generate();
-    final cert = await acct.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'laptop');
-    await ben.addMyDevice(cert);
-    await waitUntil(
+  test(
+    'a signature for a different device set is refused',
+    () async {
+      // The attack ADR 0004 turns on, end to end: an adversary who can forge
+      // Ed25519 presents a SUBSET of the genuine list. Every certificate in it
+      // is genuine and the classical signature checks out — so only a signature
+      // over the SET can catch it.
+      final (alice, ben) = await pair('alice3', 'ben3');
+      final acct = await ben.accountIdentity();
+      final laptop = await ZIdentity.generate();
+      final cert = await acct.signDeviceCert(
+        deviceEdPub: laptop.edPub,
+        deviceXPub: laptop.xPub,
+        deviceId: 'laptop',
+      );
+      await ben.addMyDevice(cert);
+      await waitUntil(
         () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
-        what: 'the honest list is verified first');
+        what: 'the honest list is verified first',
+      );
 
-    // Ben's account never signed the one-device set at this version.
-    final subset = await acct.signDeviceList([acct.deviceCert], 2);
-    final sig = await ben.debugPqSignatureForCurrentList();
-    expect(await sig!.verifies(subset, (await ben.pqAccountPublic())!), isFalse,
-        reason: 'a genuine signature does not cover a set it never saw');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      // Ben's account never signed the one-device set at this version.
+      final subset = await acct.signDeviceList([acct.deviceCert], 2);
+      final sig = await ben.debugPqSignatureForCurrentList();
+      expect(
+        await sig!.verifies(subset, (await ben.pqAccountPublic())!),
+        isFalse,
+        reason: 'a genuine signature does not cover a set it never saw',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   test(
       'a signature that arrives before the key it needs is held, not thrown '
@@ -204,8 +245,9 @@ void main() {
     final alice = await start('alice4');
     final ben = await start('ben4');
     await waitUntil(
-        () => alice.transport.isConnected && ben.transport.isConnected,
-        what: 'connected');
+      () => alice.transport.isConnected && ben.transport.isConnected,
+      what: 'connected',
+    );
     await alice.addContactFromCode(await ben.myContactCode());
     await ben.addContactFromCode(await alice.myContactCode());
     await alice.sendText(ben.myRid, 'hi');
@@ -213,32 +255,52 @@ void main() {
 
     final acct = await ben.accountIdentity();
     final laptop = await ZIdentity.generate();
-    await ben.addMyDevice(await acct.signDeviceCert(
+    await ben.addMyDevice(
+      await acct.signDeviceCert(
         deviceEdPub: laptop.edPub,
         deviceXPub: laptop.xPub,
-        deviceId: 'laptop'));
+        deviceId: 'laptop',
+      ),
+    );
     await waitUntil(
-        () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
-        what: 'settles normally');
+      () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
+      what: 'settles normally',
+    );
 
     // Now replay the same signature onto a client that has forgotten Ben's
     // post-quantum key: it must be kept and applied when the key returns,
     // not discarded.
-    expect(await alice.debugHeldPqListSignature(ben.myRid), isNotNull,
-        reason: 'the signature is stored, not merely applied and forgotten');
+    expect(
+      await alice.debugHeldPqListSignature(ben.myRid),
+      isNotNull,
+      reason: 'the signature is stored, not merely applied and forgotten',
+    );
 
     final benMl = (await ben.pqAccountPublic())!;
-    await alice.vault.db.update('contacts', {'enc_pq_pub': null},
-        where: 'rid = ?', whereArgs: [ben.myRid]);
+    await alice.vault.db.update(
+      'contacts',
+      {'enc_pq_pub': null},
+      where: 'rid = ?',
+      whereArgs: [ben.myRid],
+    );
     await alice.reloadContacts();
-    expect(alice.deviceAssuranceWith(ben.myRid), DeviceAssurance.classical,
-        reason: 'with no key there is nothing to check the signature with');
+    expect(
+      alice.deviceAssuranceWith(ben.myRid),
+      DeviceAssurance.classical,
+      reason: 'with no key there is nothing to check the signature with',
+    );
 
     await alice.vault.db.update(
-        'contacts', {'enc_pq_pub': await alice.vault.seal(b64(benMl))},
-        where: 'rid = ?', whereArgs: [ben.myRid]);
+      'contacts',
+      {'enc_pq_pub': await alice.vault.seal(b64(benMl))},
+      where: 'rid = ?',
+      whereArgs: [ben.myRid],
+    );
     await alice.reloadContacts();
-    expect(alice.deviceAssuranceWith(ben.myRid), DeviceAssurance.hybrid,
-        reason: 'the stored signature is re-checked when the key returns');
+    expect(
+      alice.deviceAssuranceWith(ben.myRid),
+      DeviceAssurance.hybrid,
+      reason: 'the stored signature is re-checked when the key returns',
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

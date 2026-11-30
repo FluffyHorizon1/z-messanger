@@ -18,7 +18,9 @@ class ReceiptTiming {
 
   /// What the app uses: 5 s to a minute.
   static const standard = ReceiptTiming(
-      floor: Duration(seconds: 5), ceiling: Duration(seconds: 60));
+    floor: Duration(seconds: 5),
+    ceiling: Duration(seconds: 60),
+  );
 }
 
 /// One receipt owed to a contact: [read] or delivered, for message [mid].
@@ -41,11 +43,13 @@ class HeldReceipt {
   /// At the latest about then (ms since the epoch).
   int dueMs;
 
-  HeldReceipt(this.mid,
-      {required this.read,
-      required this.notBeforeMs,
-      required this.notBeforeMono,
-      required this.dueMs});
+  HeldReceipt(
+    this.mid, {
+    required this.read,
+    required this.notBeforeMs,
+    required this.notBeforeMono,
+    required this.dueMs,
+  });
 }
 
 /// The receipts this device owes, per contact, and when each may go.
@@ -65,12 +69,12 @@ class ReceiptQueue {
   /// (ms) on which the floor that gates eligibility is measured, so a forward
   /// jump of the wall clock cannot defeat it; it defaults to a [Stopwatch]
   /// started here and is injected only by a test that drives it.
-  ReceiptQueue(
-      {this.timing = ReceiptTiming.standard,
-      required int Function() now,
-      int Function()? mono,
-      Random? random})
-      : _now = now,
+  ReceiptQueue({
+    this.timing = ReceiptTiming.standard,
+    required int Function() now,
+    int Function()? mono,
+    Random? random,
+  })  : _now = now,
         _mono = mono ?? _stopwatchMs(),
         _rng = random ?? Random.secure();
 
@@ -90,11 +94,15 @@ class ReceiptQueue {
     final list = _held.putIfAbsent(rid, () => []);
     if (list.any((r) => r.mid == mid && r.read == read)) return;
     final now = _now();
-    list.add(HeldReceipt(mid,
+    list.add(
+      HeldReceipt(
+        mid,
         read: read,
         notBeforeMs: now + timing.floor.inMilliseconds,
         notBeforeMono: _mono() + timing.floor.inMilliseconds,
-        dueMs: _draw(now)));
+        dueMs: _draw(now),
+      ),
+    );
   }
 
   /// When [rid]'s next receipt is due, or null if none is held.
@@ -107,25 +115,27 @@ class ReceiptQueue {
   /// Take [rid]'s receipts that may leave now — every one past its floor —
   /// or, with [all], every one held (a test's flush). What is taken is
   /// forgotten here: the caller sends it.
-  ({List<String> delivered, List<String> read}) take(String rid,
-      {bool all = false}) {
+  ({List<String> delivered, List<String> read}) take(
+    String rid, {
+    bool all = false,
+  }) {
     final list = _held[rid];
     if (list == null) return (delivered: const [], read: const []);
     final mono = _mono();
     final go = [
       for (final r in list)
-        if (all || r.notBeforeMono <= mono) r
+        if (all || r.notBeforeMono <= mono) r,
     ];
     list.removeWhere(go.contains);
     if (list.isEmpty) _held.remove(rid);
     return (
       delivered: [
         for (final r in go)
-          if (!r.read) r.mid
+          if (!r.read) r.mid,
       ],
       read: [
         for (final r in go)
-          if (r.read) r.mid
+          if (r.read) r.mid,
       ],
     );
   }
@@ -163,16 +173,17 @@ class ReceiptQueue {
   Iterable<String> get rids => _held.keys;
 
   int count({bool? read}) => _held.values.fold(
-      0,
-      (n, list) =>
-          n + list.where((r) => read == null || r.read == read).length);
+        0,
+        (n, list) =>
+            n + list.where((r) => read == null || r.read == read).length,
+      );
 
   /// [rid]'s receipts as stored in the vault, or null when none is held.
   String? encode(String rid) {
     final list = _held[rid];
     if (list == null || list.isEmpty) return null;
     return jsonEncode([
-      for (final r in list) [r.mid, r.read ? 'r' : 'd', r.notBeforeMs, r.dueMs]
+      for (final r in list) [r.mid, r.read ? 'r' : 'd', r.notBeforeMs, r.dueMs],
     ]);
   }
 
@@ -202,11 +213,15 @@ class ReceiptQueue {
         // started at its own zero — so a loaded receipt is floored afresh from
         // now, as a reconnect would, and `deferAfterConnect` re-floors it
         // again once the device is online.
-        list.add(HeldReceipt(e[0] as String,
+        list.add(
+          HeldReceipt(
+            e[0] as String,
             read: read,
             notBeforeMs: e[2] as int,
             notBeforeMono: _mono() + timing.floor.inMilliseconds,
-            dueMs: e[3] as int));
+            dueMs: e[3] as int,
+          ),
+        );
       }
     }
   }

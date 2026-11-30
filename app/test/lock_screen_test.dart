@@ -39,13 +39,17 @@ void main() {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   });
 
-  testWidgets('prompts on show, reports a cancel, unlocks on retry',
-      (tester) async {
+  testWidgets('prompts on show, reports a cancel, unlocks on retry', (
+    tester,
+  ) async {
     gate.answers.addAll([GateResult.cancelled, GateResult.ok]);
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: LockScreen(lock: lock)));
+        home: LockScreen(lock: lock),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(gate.calls, 1, reason: 'prompted as soon as it appeared');
     expect(find.text('Unlock cancelled.'), findsOneWidget);
@@ -59,17 +63,20 @@ void main() {
     expect(lock.locked, isFalse);
   });
 
-  testWidgets('the passphrase fallback verifies against the vault',
-      (tester) async {
+  testWidgets('the passphrase fallback verifies against the vault', (
+    tester,
+  ) async {
     gate.answers.add(GateResult.failed);
-    await tester.pumpWidget(MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: LockScreen(
-        lock: lock,
-        verifyPassphrase: (p) async => p == 'open sesame',
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: LockScreen(
+          lock: lock,
+          verifyPassphrase: (p) async => p == 'open sesame',
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('Could not verify'), findsOneWidget);
 

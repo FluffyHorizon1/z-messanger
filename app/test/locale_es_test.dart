@@ -34,15 +34,24 @@ void main() {
     en = await AppLocalizations.delegate.load(const Locale('en'));
   });
 
-  test('a Spanish device gets Spanish; an unsupported locale falls back to English', () async {
-    expect(es, isA<AppLocalizationsEs>());
-    expect(en, isA<AppLocalizationsEn>());
-    expect(AppLocalizations.supportedLocales, contains(const Locale('es')));
-    expect(AppLocalizations.delegate.isSupported(const Locale('es', 'MX')), isTrue);
-    expect(AppLocalizations.delegate.isSupported(const Locale('fr')), isFalse);
-    expect(es.homeSettings, 'Ajustes');
-    expect(es.chatInputHint, isNot(en.chatInputHint));
-  });
+  test(
+    'a Spanish device gets Spanish; an unsupported locale falls back to English',
+    () async {
+      expect(es, isA<AppLocalizationsEs>());
+      expect(en, isA<AppLocalizationsEn>());
+      expect(AppLocalizations.supportedLocales, contains(const Locale('es')));
+      expect(
+        AppLocalizations.delegate.isSupported(const Locale('es', 'MX')),
+        isTrue,
+      );
+      expect(
+        AppLocalizations.delegate.isSupported(const Locale('fr')),
+        isFalse,
+      );
+      expect(es.homeSettings, 'Ajustes');
+      expect(es.chatInputHint, isNot(en.chatInputHint));
+    },
+  );
 
   test('plurals select the right case and carry the count', () {
     expect(es.ttlMinutes(1), '1 minuto');
@@ -58,15 +67,20 @@ void main() {
 
   test('stored system messages render in Spanish, the duration in words', () {
     expect(
-      systemText(es, systemBody(SystemKind.ttlSetThem, {'name': 'Ana', 'sec': 3600})),
+      systemText(
+        es,
+        systemBody(SystemKind.ttlSetThem, {'name': 'Ana', 'sec': 3600}),
+      ),
       'Ana configuró los mensajes temporales a 1 hora.',
     );
     expect(
       systemText(es, systemBody(SystemKind.createdYou, {'name': 'Equipo'})),
       'Creaste «Equipo».',
     );
-    expect(systemText(es, systemBody(SystemKind.sessionReset)),
-        'La sesión segura se restableció.');
+    expect(
+      systemText(es, systemBody(SystemKind.sessionReset)),
+      'La sesión segura se restableció.',
+    );
   });
 
   test('nothing was copied through untranslated', () {
@@ -74,11 +88,18 @@ void main() {
     // a translation that was never made — unless the string is a symbol, a
     // format or a name that is the same in both languages.
     const same = {
-      'searchSenderPrefix', 'chatPreviewSender', 'chatPreviewFile', 'sizeKb', 'sizeMb', 'sizeB',
-      'chatReactionChip', 'stRelay',
+      'searchSenderPrefix',
+      'chatPreviewSender',
+      'chatPreviewFile',
+      'sizeKb',
+      'sizeMb',
+      'sizeB',
+      'chatReactionChip',
+      'stRelay',
     };
     Map<String, Object?> arb(String name) =>
-        (jsonDecode(File('lib/l10n/$name').readAsStringSync()) as Map).cast<String, Object?>();
+        (jsonDecode(File('lib/l10n/$name').readAsStringSync()) as Map)
+            .cast<String, Object?>();
     final enArb = arb('app_en.arb');
     final esArb = arb('app_es.arb');
     final copied = <String>[];

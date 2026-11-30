@@ -36,5 +36,6 @@ void quietReleaseLog({bool release = kReleaseMode}) {
   if (!release) return;
   debugPrint = (String? message, {int? wrapWidth}) {};
   FlutterError.onError = (FlutterErrorDetails details) {};
-  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) => true;
+  PlatformDispatcher.instance.onError =
+      (Object error, StackTrace stack) => true;
 }

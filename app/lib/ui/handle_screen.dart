@@ -69,11 +69,16 @@ class _HandleScreenState extends State<HandleScreen> {
       await op();
     } on HandleException catch (e) {
       messenger.showSnackBar(
-          SnackBar(content: Text(handleFailureText(l, e.failure))));
+        SnackBar(content: Text(handleFailureText(l, e.failure))),
+      );
     } on HandleFormatException catch (e) {
-      messenger.showSnackBar(SnackBar(
+      messenger.showSnackBar(
+        SnackBar(
           content: Text(
-              handleProblemText(l, e.problem, character: e.character))));
+            handleProblemText(l, e.problem, character: e.character),
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -103,8 +108,9 @@ class _HandleScreenState extends State<HandleScreen> {
           _noneFree = false;
         });
         if (_chooseDigits) {
-          final handle =
-              Handle.parse('${_nick.text.trim()}.${_digits.text.trim()}');
+          final handle = Handle.parse(
+            '${_nick.text.trim()}.${_digits.text.trim()}',
+          );
           final free = await h.isAvailable(handle);
           if (!mounted) return;
           setState(() {
@@ -113,7 +119,8 @@ class _HandleScreenState extends State<HandleScreen> {
           });
         } else {
           final found = await h.availableWithRandomDigits(
-              normaliseHandleInput(_nick.text));
+            normaliseHandleInput(_nick.text),
+          );
           if (!mounted) return;
           setState(() {
             _checked = found;
@@ -133,7 +140,8 @@ class _HandleScreenState extends State<HandleScreen> {
         final h = context.read<ChatService>().handles;
         final draft = await h.prepareClaim(handle);
         if (!mounted) return;
-        if (!await _showCodeOnce(draft.handle, draft.code, draft.recoveryCode)) {
+        if (!await _showCodeOnce(
+            draft.handle, draft.code, draft.recoveryCode)) {
           return; // nothing was kept: the draft goes with this frame
         }
         await h.commitClaim(draft);
@@ -148,7 +156,10 @@ class _HandleScreenState extends State<HandleScreen> {
   /// Show [code] once, then have it typed back. False if the person backed
   /// out at either step.
   Future<bool> _showCodeOnce(
-      Handle handle, String code, RecoveryCode expected) async {
+    Handle handle,
+    String code,
+    RecoveryCode expected,
+  ) async {
     final shown = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -180,7 +191,8 @@ class _HandleScreenState extends State<HandleScreen> {
       await h.commitRecover(draft);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l.hdlRecovered(draft.handle.canonical))));
+        SnackBar(content: Text(l.hdlRecovered(draft.handle.canonical))),
+      );
     });
   }
 
@@ -193,9 +205,13 @@ class _HandleScreenState extends State<HandleScreen> {
         content: Text(body),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l.cancel),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(action),
+          ),
         ],
       ),
     );
@@ -212,8 +228,10 @@ class _HandleScreenState extends State<HandleScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(l.hdlDifficultyHelp,
-                style: const TextStyle(fontSize: 13, height: 1.4)),
+            child: Text(
+              l.hdlDifficultyHelp,
+              style: const TextStyle(fontSize: 13, height: 1.4),
+            ),
           ),
           RadioGroup<int>(
             groupValue: current,
@@ -264,7 +282,11 @@ class _HandleScreenState extends State<HandleScreen> {
     );
   }
 
-  List<Widget> _state(BuildContext context, AppLocalizations l, HandleService h) {
+  List<Widget> _state(
+    BuildContext context,
+    AppLocalizations l,
+    HandleService h,
+  ) {
     final o = h.own;
     if (o == null) return _none(context, l, h);
     final name = o.handle;
@@ -272,14 +294,19 @@ class _HandleScreenState extends State<HandleScreen> {
     return switch (o.phase) {
       HandlePhase.pending => [
           _Name(handle: name),
-          _Para(l.hdlPendingBody(name.canonical,
-              ((o.publishAt ?? h.now()) - h.now()).clamp(0, 1 << 31) ~/ 60000)),
+          _Para(
+            l.hdlPendingBody(
+              name.canonical,
+              ((o.publishAt ?? h.now()) - h.now()).clamp(0, 1 << 31) ~/ 60000,
+            ),
+          ),
           _Para(l.hdlPendingWhy),
           if (problem != null) _Para(problem, warn: true),
           _Action(
-              icon: Icons.close,
-              label: l.hdlCancelClaim,
-              onTap: _busy ? null : () => _run(h.cancelClaim)),
+            icon: Icons.close,
+            label: l.hdlCancelClaim,
+            onTap: _busy ? null : () => _run(h.cancelClaim),
+          ),
         ],
       // A claim the log refused, whose read-back the witness then
       // contradicted, is held too (§21.8) — and was published, so neither
@@ -288,46 +315,52 @@ class _HandleScreenState extends State<HandleScreen> {
           _Name(handle: name),
           _Para(l.hdlClaimForked(name.canonical), warn: true),
           _Action(
-              icon: Icons.publish_outlined,
-              label: l.hdlPublishNow,
-              onTap: _busy ? null : () => _run(h.publishHeld)),
+            icon: Icons.publish_outlined,
+            label: l.hdlPublishNow,
+            onTap: _busy ? null : () => _run(h.publishHeld),
+          ),
           _Action(
-              icon: Icons.close,
-              label: l.hdlCancelClaim,
-              onTap: _busy ? null : () => _run(h.cancelClaim)),
+            icon: Icons.close,
+            label: l.hdlCancelClaim,
+            onTap: _busy ? null : () => _run(h.cancelClaim),
+          ),
         ],
       HandlePhase.held => [
           _Name(handle: name),
           _Para(l.hdlHeldBody),
           if (problem != null) _Para(problem, warn: true),
           _Action(
-              icon: Icons.publish_outlined,
-              label: l.hdlPublishNow,
-              onTap: _busy ? null : () => _run(h.publishHeld)),
+            icon: Icons.publish_outlined,
+            label: l.hdlPublishNow,
+            onTap: _busy ? null : () => _run(h.publishHeld),
+          ),
           _Action(
-              icon: Icons.close,
-              label: l.hdlCancelClaim,
-              onTap: _busy ? null : () => _run(h.cancelClaim)),
+            icon: Icons.close,
+            label: l.hdlCancelClaim,
+            onTap: _busy ? null : () => _run(h.cancelClaim),
+          ),
         ],
       HandlePhase.taken => [
           _Name(handle: name),
           _Para(l.hdlTakenBody(name.canonical), warn: true),
           _Action(
-              icon: Icons.casino_outlined,
-              label: l.hdlChooseOther,
-              onTap: _busy
-                  ? null
-                  : () async {
-                      _nick.text = name.nick;
-                      await _run(h.cancelClaim);
-                      if (!mounted) return;
-                      setState(() => _claiming = true);
-                      await _otherDigits();
-                    }),
+            icon: Icons.casino_outlined,
+            label: l.hdlChooseOther,
+            onTap: _busy
+                ? null
+                : () async {
+                    _nick.text = name.nick;
+                    await _run(h.cancelClaim);
+                    if (!mounted) return;
+                    setState(() => _claiming = true);
+                    await _otherDigits();
+                  },
+          ),
           _Action(
-              icon: Icons.close,
-              label: l.hdlDismiss,
-              onTap: _busy ? null : () => _run(h.cancelClaim)),
+            icon: Icons.close,
+            label: l.hdlDismiss,
+            onTap: _busy ? null : () => _run(h.cancelClaim),
+          ),
         ],
       HandlePhase.live => [
           _Name(handle: name, copyable: true),
@@ -348,26 +381,33 @@ class _HandleScreenState extends State<HandleScreen> {
             _Para(l.hdlInboxSaturated(handleStampDayCap), warn: true),
           if (problem != null) _Para(problem, warn: true),
           _Action(
-              icon: Icons.pause_circle_outline,
-              label: l.hdlPause,
-              help: l.hdlPauseHelp,
-              onTap: _busy ? null : () => _run(h.pause)),
+            icon: Icons.pause_circle_outline,
+            label: l.hdlPause,
+            help: l.hdlPauseHelp,
+            onTap: _busy ? null : () => _run(h.pause),
+          ),
           _Action(
-              icon: Icons.autorenew,
-              label: l.hdlRotate,
-              help: l.hdlRotateHelp,
-              onTap: _busy
-                  ? null
-                  : () async {
-                      if (await _confirm(l.hdlRotate, l.hdlRotateHelp, l.hdlRotate)) {
-                        await _run(h.rotate);
-                      }
-                    }),
+            icon: Icons.autorenew,
+            label: l.hdlRotate,
+            help: l.hdlRotateHelp,
+            onTap: _busy
+                ? null
+                : () async {
+                    if (await _confirm(
+                      l.hdlRotate,
+                      l.hdlRotateHelp,
+                      l.hdlRotate,
+                    )) {
+                      await _run(h.rotate);
+                    }
+                  },
+          ),
           _Action(
-              icon: Icons.speed_outlined,
-              label: l.hdlDifficulty,
-              help: handlePowText(l, o.pow),
-              onTap: _busy ? null : () => _difficulty(h)),
+            icon: Icons.speed_outlined,
+            label: l.hdlDifficulty,
+            help: handlePowText(l, o.pow),
+            onTap: _busy ? null : () => _difficulty(h),
+          ),
           _retire(l, h, o),
         ],
       HandlePhase.paused => [
@@ -375,9 +415,10 @@ class _HandleScreenState extends State<HandleScreen> {
           _Para(l.hdlPausedBody),
           if (problem != null) _Para(problem, warn: true),
           _Action(
-              icon: Icons.play_circle_outline,
-              label: l.hdlResume,
-              onTap: _busy ? null : () => _run(h.resume)),
+            icon: Icons.play_circle_outline,
+            label: l.hdlResume,
+            onTap: _busy ? null : () => _run(h.resume),
+          ),
           _retire(l, h, o),
         ],
       HandlePhase.lost => [
@@ -385,18 +426,21 @@ class _HandleScreenState extends State<HandleScreen> {
           // Another owner key (the code was used), or this device's owner key
           // with an inbox it does not hold (moved elsewhere): said apart.
           _Para(
-              o.problem == 'introUnknown'
-                  ? l.hdlIntroUnknown(name.canonical)
-                  : l.hdlLostBody(name.canonical),
-              warn: true),
+            o.problem == 'introUnknown'
+                ? l.hdlIntroUnknown(name.canonical)
+                : l.hdlLostBody(name.canonical),
+            warn: true,
+          ),
           _Action(
-              icon: Icons.key_outlined,
-              label: l.hdlRecover,
-              onTap: _busy ? null : () => _recover(handle: name.canonical)),
+            icon: Icons.key_outlined,
+            label: l.hdlRecover,
+            onTap: _busy ? null : () => _recover(handle: name.canonical),
+          ),
           _Action(
-              icon: Icons.close,
-              label: l.hdlForget,
-              onTap: _busy ? null : () => _run(h.forgetLost)),
+            icon: Icons.close,
+            label: l.hdlForget,
+            onTap: _busy ? null : () => _run(h.forgetLost),
+          ),
         ],
     };
   }
@@ -408,15 +452,22 @@ class _HandleScreenState extends State<HandleScreen> {
         onTap: _busy
             ? null
             : () async {
-                if (await _confirm(l.hdlRetireConfirmTitle(o.handle.canonical),
-                    l.hdlRetireConfirmBody, l.hdlRetire)) {
+                if (await _confirm(
+                  l.hdlRetireConfirmTitle(o.handle.canonical),
+                  l.hdlRetireConfirmBody,
+                  l.hdlRetire,
+                )) {
                   await _run(h.retire);
                 }
               },
       );
 
   /// No handle yet: what one is, what it makes public, and the form.
-  List<Widget> _none(BuildContext context, AppLocalizations l, HandleService h) {
+  List<Widget> _none(
+    BuildContext context,
+    AppLocalizations l,
+    HandleService h,
+  ) {
     final problem = _formProblem(l);
     final checked = _checked;
     return [
@@ -424,13 +475,15 @@ class _HandleScreenState extends State<HandleScreen> {
       _Para(l.hdlWhatItShows),
       if (!_claiming) ...[
         _Action(
-            icon: Icons.alternate_email,
-            label: l.hdlClaim,
-            onTap: _busy ? null : () => setState(() => _claiming = true)),
+          icon: Icons.alternate_email,
+          label: l.hdlClaim,
+          onTap: _busy ? null : () => setState(() => _claiming = true),
+        ),
         _Action(
-            icon: Icons.key_outlined,
-            label: l.hdlRecover,
-            onTap: _busy ? null : () => _recover()),
+          icon: Icons.key_outlined,
+          label: l.hdlRecover,
+          onTap: _busy ? null : () => _recover(),
+        ),
       ] else ...[
         const SizedBox(height: 8),
         TextField(
@@ -522,9 +575,13 @@ class _Name extends StatelessWidget {
             child: Semantics(
               label: l.hdlSemHandle(handle.canonical),
               excludeSemantics: true,
-              child: SelectableText(handle.display,
-                  style: const TextStyle(
-                      fontSize: 24, fontWeight: FontWeight.w700)),
+              child: SelectableText(
+                handle.display,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
           if (copyable)
@@ -534,8 +591,9 @@ class _Name extends StatelessWidget {
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: handle.display));
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text(l.hdlCopied)));
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(l.hdlCopied)));
               },
             ),
         ],
@@ -552,10 +610,13 @@ class _Para extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Text(text,
-            style: TextStyle(
-                height: 1.45,
-                color: warn ? context.z.warn : context.z.textSecondary)),
+        child: Text(
+          text,
+          style: TextStyle(
+            height: 1.45,
+            color: warn ? context.z.warn : context.z.textSecondary,
+          ),
+        ),
       );
 }
 
@@ -581,12 +642,13 @@ class _Action extends StatelessWidget {
   final String? help;
   final bool danger;
   final VoidCallback? onTap;
-  const _Action(
-      {required this.icon,
-      required this.label,
-      this.help,
-      this.danger = false,
-      required this.onTap});
+  const _Action({
+    required this.icon,
+    required this.label,
+    this.help,
+    this.danger = false,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -620,26 +682,33 @@ class _ShowCodeDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l.hdlCodeBody(handle.canonical),
-              style: const TextStyle(fontSize: 13, height: 1.4)),
+          Text(
+            l.hdlCodeBody(handle.canonical),
+            style: const TextStyle(fontSize: 13, height: 1.4),
+          ),
           const SizedBox(height: 16),
           Semantics(
             label: l.hdlSemCode,
-            child: SelectableText(code,
-                style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600)),
+            child: SelectableText(
+              code,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ],
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l.cancel)),
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(l.cancel),
+        ),
         FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l.hdlCodeWritten)),
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(l.hdlCodeWritten),
+        ),
       ],
     );
   }
@@ -686,8 +755,10 @@ class _ConfirmCodeDialogState extends State<_ConfirmCodeDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l.hdlCodeConfirmBody,
-              style: TextStyle(fontSize: 13, color: context.z.textSecondary)),
+          Text(
+            l.hdlCodeConfirmBody,
+            style: TextStyle(fontSize: 13, color: context.z.textSecondary),
+          ),
           const SizedBox(height: 12),
           TextField(
             controller: _ctrl,
@@ -707,8 +778,9 @@ class _ConfirmCodeDialogState extends State<_ConfirmCodeDialog> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l.back)),
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(l.back),
+        ),
         FilledButton(onPressed: _check, child: Text(l.confirm)),
       ],
     );
@@ -745,8 +817,10 @@ class _RecoverDialogState extends State<_RecoverDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l.hdlRecoverBody,
-                style: TextStyle(fontSize: 13, color: context.z.textSecondary)),
+            Text(
+              l.hdlRecoverBody,
+              style: TextStyle(fontSize: 13, color: context.z.textSecondary),
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: _handle,
@@ -770,11 +844,13 @@ class _RecoverDialogState extends State<_RecoverDialog> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
         FilledButton(
-            onPressed: () =>
-                Navigator.pop(context, (_handle.text, _code.text)),
-            child: Text(l.hdlRecoverAction)),
+          onPressed: () => Navigator.pop(context, (_handle.text, _code.text)),
+          child: Text(l.hdlRecoverAction),
+        ),
       ],
     );
   }

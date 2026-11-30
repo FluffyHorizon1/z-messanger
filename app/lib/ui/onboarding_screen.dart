@@ -18,8 +18,11 @@ import 'theme.dart';
 class OnboardingScreen extends StatefulWidget {
   final Vault vault;
   final Future<void> Function() onDone;
-  const OnboardingScreen(
-      {super.key, required this.vault, required this.onDone});
+  const OnboardingScreen({
+    super.key,
+    required this.vault,
+    required this.onDone,
+  });
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -143,8 +146,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         : await _askPassphrase(context);
     if (secret == null || secret.isEmpty) return;
     if (!mounted) return;
-    if (!await confirmInsecureRelay(
-        context, normalizeRelayUrl(_server.text))) {
+    if (!await confirmInsecureRelay(context, normalizeRelayUrl(_server.text))) {
       return;
     }
     if (!mounted) return;
@@ -213,17 +215,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               enableIMEPersonalizedLearning: false,
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(
-                  hintText: 'ZBK-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX'),
+                hintText: 'ZBK-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX',
+              ),
               onSubmitted: (v) => Navigator.pop(ctx, v),
             ),
           ],
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l.cancel),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text),
-              child: Text(l.onbRestore)),
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            child: Text(l.onbRestore),
+          ),
         ],
       ),
     );
@@ -246,10 +252,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l.cancel),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text),
-              child: Text(l.unlock)),
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            child: Text(l.unlock),
+          ),
         ],
       ),
     );
@@ -260,138 +269,169 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final l = AppLocalizations.of(context);
     return Scaffold(
       body: SafeArea(
-          child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Z',
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Z',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                        fontSize: 88,
-                        fontWeight: FontWeight.w900,
-                        color: context.z.accent,
-                        height: 1)),
-                const SizedBox(height: 8),
-                Text(
-                  l.onbTagline,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: context.z.textSecondary, height: 1.5),
-                ),
-                const SizedBox(height: 40),
-                TextField(
-                  controller: _name,
-                  decoration: InputDecoration(
-                    labelText: l.onbDisplayName,
-                    helperText: l.onbDisplayNameHelp,
-                  ),
-                ),
-                if (_showDev) ...[
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _server,
-                    onChanged: (_) => setState(() {
-                      _testOk = null;
-                      _testWarn = null;
-                    }),
-                    decoration: InputDecoration(
-                      labelText: l.onbRelayAddress,
-                      helperText: l.onbRelayHelp,
-                      helperMaxLines: 2,
+                      fontSize: 88,
+                      fontWeight: FontWeight.w900,
+                      color: context.z.accent,
+                      height: 1,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: (_busy || _testing) ? null : _test,
-                    icon: _testing
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.wifi_tethering, size: 18),
-                    label: Text(_testing ? l.onbTesting : l.onbTestConnection),
+                  const SizedBox(height: 8),
+                  Text(
+                    l.onbTagline,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: context.z.textSecondary,
+                      height: 1.5,
+                    ),
                   ),
-                  if (_testOk != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Row(
-                        children: [
-                          Icon(Icons.check_circle,
-                              color: context.z.ok, size: 18),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(_testOk!,
-                                style: TextStyle(color: context.z.ok)),
-                          ),
-                        ],
+                  const SizedBox(height: 40),
+                  TextField(
+                    controller: _name,
+                    decoration: InputDecoration(
+                      labelText: l.onbDisplayName,
+                      helperText: l.onbDisplayNameHelp,
+                    ),
+                  ),
+                  if (_showDev) ...[
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _server,
+                      onChanged: (_) => setState(() {
+                        _testOk = null;
+                        _testWarn = null;
+                      }),
+                      decoration: InputDecoration(
+                        labelText: l.onbRelayAddress,
+                        helperText: l.onbRelayHelp,
+                        helperMaxLines: 2,
                       ),
                     ),
-                  if (_testWarn != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Text(_testWarn!,
-                          style:
-                              TextStyle(color: context.z.accent, fontSize: 12)),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: (_busy || _testing) ? null : _test,
+                      icon: _testing
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.wifi_tethering, size: 18),
+                      label: Text(
+                        _testing ? l.onbTesting : l.onbTestConnection,
+                      ),
                     ),
+                    if (_testOk != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.check_circle,
+                              color: context.z.ok,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _testOk!,
+                                style: TextStyle(color: context.z.ok),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (_testWarn != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                          _testWarn!,
+                          style: TextStyle(
+                            color: context.z.accent,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 24),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: context.z.danger),
+                      ),
+                    ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: context.z.accent,
+                      foregroundColor: context.z.onAccent,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                    onPressed: _busy ? null : _create,
+                    child: _busy
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(l.onbCreateIdentity),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: _busy ? null : _restore,
+                    child: Text(l.onbRestoreFromBackup),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => NewDeviceLinkScreen(
+                                  vault: widget.vault,
+                                  onDone: widget.onDone,
+                                ),
+                              ),
+                            ),
+                    child: Text(l.onbLinkExisting),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _showDev = !_showDev),
+                    child: Text(
+                      _showDev ? l.onbHideDevOptions : l.onbDevOptions,
+                      style: TextStyle(
+                        color: context.z.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    l.onbIdentityNote,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: context.z.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
                 ],
-                const SizedBox(height: 24),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(_error!,
-                        style: TextStyle(color: context.z.danger)),
-                  ),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.z.accent,
-                    foregroundColor: context.z.onAccent,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                  onPressed: _busy ? null : _create,
-                  child: _busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(l.onbCreateIdentity),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: _busy ? null : _restore,
-                  child: Text(l.onbRestoreFromBackup),
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => NewDeviceLinkScreen(
-                              vault: widget.vault, onDone: widget.onDone))),
-                  child: Text(l.onbLinkExisting),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => _showDev = !_showDev),
-                  child: Text(
-                    _showDev ? l.onbHideDevOptions : l.onbDevOptions,
-                    style:
-                        TextStyle(color: context.z.textSecondary, fontSize: 12),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  l.onbIdentityNote,
-                  textAlign: TextAlign.center,
-                  style:
-                      TextStyle(color: context.z.textSecondary, fontSize: 12),
-                ),
-              ],
+              ),
             ),
           ),
         ),
-      )),
+      ),
     );
   }
 }

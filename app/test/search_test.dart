@@ -36,13 +36,17 @@ void main() {
     final portProbe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = portProbe.port;
     await portProbe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -69,19 +73,24 @@ void main() {
     final vault = await Vault.open(rootOverride: dir);
     final identity = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(identity.toJson()));
-    final transport =
-        Transport(identity: identity, serverUrl: 'ws://127.0.0.1:$port');
+    final transport = Transport(
+      identity: identity,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault,
-        identity: identity,
-        displayName: name,
-        transport: transport);
+      vault: vault,
+      identity: identity,
+      displayName: name,
+      transport: transport,
+    );
     services.add(svc);
     return svc;
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 25)}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 25),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -146,83 +155,116 @@ void main() {
     }
   }
 
-  test('search finds direct text, group text and attachment names', () async {
-    final me = await makeClient('me');
-    final alice = await makeClient('alice');
-    final bob = await makeClient('bob');
-    await waitUntil(() =>
-        me.transport.isConnected &&
-        alice.transport.isConnected &&
-        bob.transport.isConnected);
+  test(
+    'search finds direct text, group text and attachment names',
+    () async {
+      final me = await makeClient('me');
+      final alice = await makeClient('alice');
+      final bob = await makeClient('bob');
+      await waitUntil(
+        () =>
+            me.transport.isConnected &&
+            alice.transport.isConnected &&
+            bob.transport.isConnected,
+      );
 
-    for (final other in [alice, bob]) {
-      await me.addContactFromCode(await other.myContactCode());
-      await other.addContactFromCode(await me.myContactCode());
-    }
-    final aliceRid = alice.myRid, bobRid = bob.myRid;
-    await settled([me, alice, bob]);
+      for (final other in [alice, bob]) {
+        await me.addContactFromCode(await other.myContactCode());
+        await other.addContactFromCode(await me.myContactCode());
+      }
+      final aliceRid = alice.myRid, bobRid = bob.myRid;
+      await settled([me, alice, bob]);
 
-    // Direct messages both ways.
-    await me.sendText(aliceRid, 'the quarterly penguin report is ready');
-    await alice.sendText(me.myRid, 'thanks, sending the PENGUIN photos now');
-    await me.sendText(bobRid, 'lunch tomorrow?');
-    await me.sendFile(aliceRid, 'penguin-habitat.pdf',
-        Uint8List.fromList(List<int>.filled(2048, 3)), 'application/pdf');
+      // Direct messages both ways.
+      await me.sendText(aliceRid, 'the quarterly penguin report is ready');
+      await alice.sendText(me.myRid, 'thanks, sending the PENGUIN photos now');
+      await me.sendText(bobRid, 'lunch tomorrow?');
+      await me.sendFile(
+        aliceRid,
+        'penguin-habitat.pdf',
+        Uint8List.fromList(List<int>.filled(2048, 3)),
+        'application/pdf',
+      );
 
-    // A group message.
-    final gid = await me.createGroup('Field team', [aliceRid, bobRid]);
-    await waitUntil(() => me.groups.containsKey(gid));
-    await me.sendGroupText(gid, 'penguin sightings up this week');
+      // A group message.
+      final gid = await me.createGroup('Field team', [aliceRid, bobRid]);
+      await waitUntil(() => me.groups.containsKey(gid));
+      await me.sendGroupText(gid, 'penguin sightings up this week');
 
-    // Let inbound settle so the reply from Alice is stored too.
-    await waitUntil(() => (me.messagesByChat[aliceRid] ?? [])
-        .any((m) => !m.outgoing && m.body.contains('photos')));
+      // Let inbound settle so the reply from Alice is stored too.
+      await waitUntil(
+        () => (me.messagesByChat[aliceRid] ?? []).any(
+          (m) => !m.outgoing && m.body.contains('photos'),
+        ),
+      );
 
-    final hits = await me.searchMessages('penguin');
-    final bodies = hits.map((h) => h.snippet.toLowerCase()).toList();
-    // Direct outgoing, direct incoming, the attachment name, and the group msg.
-    expect(hits.any((h) => h.rid == aliceRid && h.kind == 'text' && h.outgoing),
+      final hits = await me.searchMessages('penguin');
+      final bodies = hits.map((h) => h.snippet.toLowerCase()).toList();
+      // Direct outgoing, direct incoming, the attachment name, and the group msg.
+      expect(
+        hits.any((h) => h.rid == aliceRid && h.kind == 'text' && h.outgoing),
         isTrue,
-        reason: 'own direct text');
-    expect(
+        reason: 'own direct text',
+      );
+      expect(
         hits.any((h) => h.rid == aliceRid && h.kind == 'text' && !h.outgoing),
         isTrue,
-        reason: 'received direct text');
-    expect(hits.any((h) => h.kind == 'file' && h.snippet.contains('penguin')),
+        reason: 'received direct text',
+      );
+      expect(
+        hits.any((h) => h.kind == 'file' && h.snippet.contains('penguin')),
         isTrue,
-        reason: 'attachment name');
-    expect(hits.any((h) => h.rid == gid && h.isGroup), isTrue,
-        reason: 'group text');
-    // The unrelated message is not a hit.
-    expect(bodies.every((b) => !b.contains('lunch')), isTrue);
+        reason: 'attachment name',
+      );
+      expect(
+        hits.any((h) => h.rid == gid && h.isGroup),
+        isTrue,
+        reason: 'group text',
+      );
+      // The unrelated message is not a hit.
+      expect(bodies.every((b) => !b.contains('lunch')), isTrue);
 
-    // Case-insensitive, and a non-match returns nothing.
-    expect((await me.searchMessages('PENGUIN')).length, hits.length);
-    expect(await me.searchMessages('platypus'), isEmpty);
-    expect(await me.searchMessages('   '), isEmpty);
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      // Case-insensitive, and a non-match returns nothing.
+      expect((await me.searchMessages('PENGUIN')).length, hits.length);
+      expect(await me.searchMessages('platypus'), isEmpty);
+      expect(await me.searchMessages('   '), isEmpty);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
-  test('search decrypts in memory only — stored cells stay sealed', () async {
-    final me = await makeClient('sealed');
-    final pal = await makeClient('pal');
-    await waitUntil(
-        () => me.transport.isConnected && pal.transport.isConnected);
-    await me.addContactFromCode(await pal.myContactCode());
-    await pal.addContactFromCode(await me.myContactCode());
-    await settled([me, pal]);
+  test(
+    'search decrypts in memory only — stored cells stay sealed',
+    () async {
+      final me = await makeClient('sealed');
+      final pal = await makeClient('pal');
+      await waitUntil(
+        () => me.transport.isConnected && pal.transport.isConnected,
+      );
+      await me.addContactFromCode(await pal.myContactCode());
+      await pal.addContactFromCode(await me.myContactCode());
+      await settled([me, pal]);
 
-    const secret = 'xyzzy-marker-42';
-    await me.sendText(pal.myRid, 'a message containing $secret here');
-    expect(await me.searchMessages(secret), isNotEmpty);
+      const secret = 'xyzzy-marker-42';
+      await me.sendText(pal.myRid, 'a message containing $secret here');
+      expect(await me.searchMessages(secret), isNotEmpty);
 
-    // The raw stored body must not contain the plaintext marker anywhere.
-    final rows = await me.vault.db.query('messages',
-        columns: ['enc_body'], where: 'kind = ?', whereArgs: ['text']);
-    for (final r in rows) {
-      expect((r['enc_body'] as String).contains(secret), isFalse,
-          reason: 'plaintext leaked into a stored cell');
-    }
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      // The raw stored body must not contain the plaintext marker anywhere.
+      final rows = await me.vault.db.query(
+        'messages',
+        columns: ['enc_body'],
+        where: 'kind = ?',
+        whereArgs: ['text'],
+      );
+      for (final r in rows) {
+        expect(
+          (r['enc_body'] as String).contains(secret),
+          isFalse,
+          reason: 'plaintext leaked into a stored cell',
+        );
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   group('jump to message', _jumpTests);
 }
@@ -242,17 +284,21 @@ void _jumpTests() {
     final identity = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(identity.toJson()));
     // A transport that never connects: the relay is not needed here.
-    final transport =
-        Transport(identity: identity, serverUrl: 'ws://127.0.0.1:1');
+    final transport = Transport(
+      identity: identity,
+      serverUrl: 'ws://127.0.0.1:1',
+    );
     svc = await ChatService.init(
-        vault: vault,
-        identity: identity,
-        displayName: 'j',
-        transport: transport);
+      vault: vault,
+      identity: identity,
+      displayName: 'j',
+      transport: transport,
+    );
     // A contact (needed for the thread to exist) and 700 stored messages.
     final other = await ZIdentity.generate();
-    final contact = await svc
-        .addContactFromCode(await other.bundle().then((b) => b.encode()));
+    final contact = await svc.addContactFromCode(
+      await other.bundle().then((b) => b.encode()),
+    );
     rid = contact.rid;
     for (var i = 0; i < 700; i++) {
       await vault.db.insert('messages', {
@@ -298,8 +344,11 @@ void _jumpTests() {
 
   test('unknown or too-deep hits fall back (nothing is loaded)', () async {
     expect(await svc.loadMessagesAround(rid, 'nope'), isFalse);
-    expect(await svc.loadMessagesAround(rid, 'm100'), isFalse,
-        reason: '600 newer messages exceed the jump window');
+    expect(
+      await svc.loadMessagesAround(rid, 'm100'),
+      isFalse,
+      reason: '600 newer messages exceed the jump window',
+    );
     expect(svc.messagesByChat[rid] ?? [], isEmpty);
   });
 }

@@ -78,11 +78,22 @@ Uint8List _u64(int n) {
   return b.buffer.asUint8List();
 }
 
-Uint8List _mapLeaf(Uint8List label, int index, int version) =>
-    _sha(concatBytes([const [0x10], label, _u64(index), _u64(version)]));
+Uint8List _mapLeaf(Uint8List label, int index, int version) => _sha(
+      concatBytes([
+        const [0x10],
+        label,
+        _u64(index),
+        _u64(version),
+      ]),
+    );
 
-Uint8List _mapNode(List<int> left, List<int> right) =>
-    _sha(concatBytes([const [0x11], left, right]));
+Uint8List _mapNode(List<int> left, List<int> right) => _sha(
+      concatBytes([
+        const [0x11],
+        left,
+        right,
+      ]),
+    );
 
 List<Uint8List>? _emptyTable;
 
@@ -202,7 +213,7 @@ Map<String, Object?> ktBucketsRequest(List<KtBucketQuery> queries) {
     throw ArgumentError('1..$ktMaxBuckets buckets in one request');
   }
   return {
-    'buckets': [for (final q in queries) q.toJson()]
+    'buckets': [for (final q in queries) q.toJson()],
   };
 }
 
@@ -224,7 +235,10 @@ Uint8List ktHeadInput(KtTreeHead head, KtLogMode mode) => mode == KtLogMode.kt
 /// rule ([ed25519VerifyStrict]), as every Ed25519 signature this library
 /// checks is since 2026-10-28.
 Future<bool> ktVerifyHead(
-    KtTreeHead head, Uint8List logPub, KtLogMode mode) async {
+  KtTreeHead head,
+  Uint8List logPub,
+  KtLogMode mode,
+) async {
   if (logPub.length != 32 || head.sig.length != 64) return false;
   try {
     return ed25519VerifyStrict(logPub, ktHeadInput(head, mode), head.sig);
@@ -251,10 +265,12 @@ Uint8List ktWitnessInputFor(KtTreeHead head, KtLogMode mode) =>
 /// carries, which says only that whoever served the record could sign it. A
 /// record naming another key is refused before anything is verified.
 /// ([KtWitnessRecord.verify] is the key-transparency half of this.)
-Future<bool> ktVerifyWitnessRecord(KtWitnessRecord record,
-    {required Uint8List logPub,
-    required Uint8List expectedWitnessPub,
-    required KtLogMode mode}) async {
+Future<bool> ktVerifyWitnessRecord(
+  KtWitnessRecord record, {
+  required Uint8List logPub,
+  required Uint8List expectedWitnessPub,
+  required KtLogMode mode,
+}) async {
   if (mode == KtLogMode.kt) {
     return record.verify(logPub, expectedWitnessPub: expectedWitnessPub);
   }
@@ -264,8 +280,11 @@ Future<bool> ktVerifyWitnessRecord(KtWitnessRecord record,
   if (!constantTimeEquals(expectedWitnessPub, record.witnessPub)) return false;
   if (!await ktVerifyHead(record.head, logPub, mode)) return false;
   try {
-    return ed25519VerifyStrict(expectedWitnessPub,
-        ktWitnessInputFor(record.head, mode), record.witnessSig);
+    return ed25519VerifyStrict(
+      expectedWitnessPub,
+      ktWitnessInputFor(record.head, mode),
+      record.witnessSig,
+    );
   } catch (_) {
     return false;
   }
@@ -346,15 +365,23 @@ Uint8List ktBucketSubtreeRoot(List<KtBucketLeaf> leaves, int depth) {
 
 /// [subtree] at depth [bits] folded to the root through [siblings] (depth
 /// bits−1 first), branching by the bits of [prefix].
-Uint8List ktBucketFold(Uint8List subtree, Uint8List prefix, int bits,
-    List<Uint8List> siblings) {
+Uint8List ktBucketFold(
+  Uint8List subtree,
+  Uint8List prefix,
+  int bits,
+  List<Uint8List> siblings,
+) {
   if (siblings.length != bits) {
-    throw KtVerifyException('$bits bits need $bits siblings, not ${siblings.length}');
+    throw KtVerifyException(
+      '$bits bits need $bits siblings, not ${siblings.length}',
+    );
   }
   var h = subtree;
   for (var i = 0; i < bits; i++) {
     final d = bits - 1 - i;
-    h = _bit(prefix, d) == 0 ? _mapNode(h, siblings[i]) : _mapNode(siblings[i], h);
+    h = _bit(prefix, d) == 0
+        ? _mapNode(h, siblings[i])
+        : _mapNode(siblings[i], h);
   }
   return h;
 }
@@ -376,7 +403,9 @@ class KtVerifiedBucket {
   /// answer proves nothing.
   KtBucketLeaf? leafFor(Uint8List label) {
     if (!query.holds(label)) {
-      throw ArgumentError('the label is not in $query; this answer says nothing about it');
+      throw ArgumentError(
+        'the label is not in $query; this answer says nothing about it',
+      );
     }
     for (final l in leaves) {
       if (constantTimeEquals(l.label, label)) return l;
@@ -426,12 +455,15 @@ Future<KtVerifiedBuckets> ktVerifyBucketAnswer(
   final head = KtTreeHead.fromJson(sth);
   if (!await ktVerifyHead(head, logPub, mode)) {
     throw KtVerifyException(
-        'bucket answer: the head is not signed by the pinned key in the ${mode.name} log\'s context');
+      'bucket answer: the head is not signed by the pinned key in the ${mode.name} log\'s context',
+    );
   }
   final rb = sth['bucketBits'];
   final served = json.containsKey('buckets') ? json['buckets'] : [json];
   if (served is! List || served.length != asked.length) {
-    throw KtVerifyException('bucket answer: not the ${asked.length} buckets asked for');
+    throw KtVerifyException(
+      'bucket answer: not the ${asked.length} buckets asked for',
+    );
   }
   final out = <KtVerifiedBucket>[];
   for (var n = 0; n < asked.length; n++) {
@@ -440,7 +472,9 @@ Future<KtVerifiedBuckets> ktVerifyBucketAnswer(
     if (b is! Map) throw KtVerifyException('bucket $n: not an object');
     final bits = b['bits'];
     final prefix = b['prefix'];
-    if (bits != want.bits || prefix is! String || prefix.toLowerCase() != want.prefix) {
+    if (bits != want.bits ||
+        prefix is! String ||
+        prefix.toLowerCase() != want.prefix) {
       throw KtVerifyException('bucket $n: not the bucket asked for ($want)');
     }
     final leavesJ = b['leaves'];
@@ -453,31 +487,48 @@ Future<KtVerifiedBuckets> ktVerifyBucketAnswer(
     }
     final leaves = <KtBucketLeaf>[];
     for (final lj in leavesJ) {
-      if (lj is! Map) throw KtVerifyException('bucket $n: a leaf is not an object');
+      if (lj is! Map)
+        throw KtVerifyException('bucket $n: a leaf is not an object');
       final l = lj.cast<String, Object?>();
-      leaves.add(KtBucketLeaf(
-        label: _bytes(l['label'], 32, 'leaf.label'),
-        index: _int(l['index'], 'leaf.index'),
-        version: _int(l['version'], 'leaf.version'),
-        value: mode == KtLogMode.handles ? _bytes(l['value'], null, 'leaf.value') : null,
-        ts: mode == KtLogMode.handles ? _int(l['ts'], 'leaf.ts') : null,
-        sig: mode == KtLogMode.handles ? _bytes(l['sig'], 64, 'leaf.sig') : null,
-        audit: mode == KtLogMode.handles ? _hashes(l['audit'], 'leaf.audit') : null,
-      ));
+      leaves.add(
+        KtBucketLeaf(
+          label: _bytes(l['label'], 32, 'leaf.label'),
+          index: _int(l['index'], 'leaf.index'),
+          version: _int(l['version'], 'leaf.version'),
+          value: mode == KtLogMode.handles
+              ? _bytes(l['value'], null, 'leaf.value')
+              : null,
+          ts: mode == KtLogMode.handles ? _int(l['ts'], 'leaf.ts') : null,
+          sig: mode == KtLogMode.handles
+              ? _bytes(l['sig'], 64, 'leaf.sig')
+              : null,
+          audit: mode == KtLogMode.handles
+              ? _hashes(l['audit'], 'leaf.audit')
+              : null,
+        ),
+      );
     }
     for (var i = 0; i < leaves.length; i++) {
       if (!want.holds(leaves[i].label)) {
         throw KtVerifyException('bucket $n: a label outside the bucket');
       }
       if (i > 0 && _compare(leaves[i - 1].label, leaves[i].label) >= 0) {
-        throw KtVerifyException('bucket $n: the labels are not in strictly ascending order');
+        throw KtVerifyException(
+          'bucket $n: the labels are not in strictly ascending order',
+        );
       }
     }
     final siblings = _hashes(sibsJ, 'bucket.siblings');
-    final root = ktBucketFold(ktBucketSubtreeRoot(leaves, want.bits), want._prefixBytes, want.bits, siblings);
+    final root = ktBucketFold(
+      ktBucketSubtreeRoot(leaves, want.bits),
+      want._prefixBytes,
+      want.bits,
+      siblings,
+    );
     if (!constantTimeEquals(root, head.mapRoot)) {
       throw KtVerifyException(
-          'bucket $n: the leaves and siblings do not fold to the head\'s mapRoot — a label left out, added or changed');
+        'bucket $n: the leaves and siblings do not fold to the head\'s mapRoot — a label left out, added or changed',
+      );
     }
     if (mode == KtLogMode.handles) {
       for (final l in leaves) {
@@ -485,26 +536,46 @@ Future<KtVerifiedBuckets> ktVerifyBucketAnswer(
           throw KtVerifyException('bucket $n: a ts that is not a whole hour');
         }
         if (l.value!.length > handleMaxRecordBytes) {
-          throw KtVerifyException('bucket $n: a record over $handleMaxRecordBytes bytes');
+          throw KtVerifyException(
+            'bucket $n: a record over $handleMaxRecordBytes bytes',
+          );
         }
-        final leafHash = await ktLeafHash(handleLeafInput(
-            label: l.label, version: l.version, valueHash: _sha(l.value!), ts: l.ts!));
+        final leafHash = await ktLeafHash(
+          handleLeafInput(
+            label: l.label,
+            version: l.version,
+            valueHash: _sha(l.value!),
+            ts: l.ts!,
+          ),
+        );
         final ok = await ktVerifyInclusion(
-            leafHash: leafHash, index: l.index, size: head.size, root: head.logRoot, path: l.audit!);
+          leafHash: leafHash,
+          index: l.index,
+          size: head.size,
+          root: head.logRoot,
+          path: l.audit!,
+        );
         if (!ok) {
           throw KtVerifyException(
-              'bucket $n: the record at index ${l.index} is not the entry the log tree holds there');
+            'bucket $n: the record at index ${l.index} is not the entry the log tree holds there',
+          );
         }
       }
     }
     out.add(KtVerifiedBucket(want, leaves));
   }
-  return KtVerifiedBuckets(head, out, rb is int && rb >= 0 && rb <= ktMaxBucketBits ? rb : null);
+  return KtVerifiedBuckets(
+    head,
+    out,
+    rb is int && rb >= 0 && rb <= ktMaxBucketBits ? rb : null,
+  );
 }
 
 /// The body of `POST /kt/v1/entries` for [indexes] — the entries whose
 /// values a bucket named, with the caller's decoys (phase 35).
-Map<String, Object?> ktEntriesRequest(List<int> indexes) => {'indexes': indexes};
+Map<String, Object?> ktEntriesRequest(List<int> indexes) => {
+      'indexes': indexes,
+    };
 
 /// A verified `POST /kt/v1/entries` answer: its head, how many were asked
 /// ([total]), and the entries served — a prefix of those asked, in order.
@@ -529,33 +600,54 @@ Future<KtVerifiedEntries> ktVerifyEntriesAnswer(
   if (sthJ is! Map) throw KtVerifyException('entries answer: no head');
   final head = KtTreeHead.fromJson(sthJ.cast<String, Object?>());
   if (!await ktVerifyHead(head, logPub, KtLogMode.kt)) {
-    throw KtVerifyException('entries answer: the head is not signed by the pinned log key');
+    throw KtVerifyException(
+      'entries answer: the head is not signed by the pinned log key',
+    );
   }
   final total = _int(json['total'], 'total');
   final items = json['entries'];
   if (total != asked.length || items is! List || items.length > asked.length) {
-    throw KtVerifyException('entries answer: not an answer to the ${asked.length} indexes asked');
+    throw KtVerifyException(
+      'entries answer: not an answer to the ${asked.length} indexes asked',
+    );
   }
   if (asked.isNotEmpty && items.isEmpty) {
-    throw KtVerifyException('entries answer: empty, though entries were asked for');
+    throw KtVerifyException(
+      'entries answer: empty, though entries were asked for',
+    );
   }
   final out = <KtEntry>[];
   for (var n = 0; n < items.length; n++) {
     final item = items[n];
-    if (item is! Map) throw KtVerifyException('entries answer: an item is not an object');
+    if (item is! Map)
+      throw KtVerifyException('entries answer: an item is not an object');
     final e = item['entry'];
     final i = item['inclusion'];
     if (e is! Map || i is! Map) {
-      throw KtVerifyException('entries answer: entry and inclusion are required');
+      throw KtVerifyException(
+        'entries answer: entry and inclusion are required',
+      );
     }
     final entry = await KtEntry.fromJson(e.cast<String, Object?>());
     final inc = KtInclusionProof.fromJson(i.cast<String, Object?>());
-    if (entry.index != asked[n] || inc.index != entry.index || inc.size != head.size) {
-      throw KtVerifyException('entries answer: item $n is not index ${asked[n]} at the head\'s size');
+    if (entry.index != asked[n] ||
+        inc.index != entry.index ||
+        inc.size != head.size) {
+      throw KtVerifyException(
+        'entries answer: item $n is not index ${asked[n]} at the head\'s size',
+      );
     }
     final ok = await ktVerifyInclusion(
-        leafHash: await entry.leafHash(), index: inc.index, size: inc.size, root: head.logRoot, path: inc.path);
-    if (!ok) throw KtVerifyException('entries answer: entry ${entry.index} is not included under logRoot');
+      leafHash: await entry.leafHash(),
+      index: inc.index,
+      size: inc.size,
+      root: head.logRoot,
+      path: inc.path,
+    );
+    if (!ok)
+      throw KtVerifyException(
+        'entries answer: entry ${entry.index} is not included under logRoot',
+      );
     out.add(entry);
   }
   return KtVerifiedEntries(head, total, out);

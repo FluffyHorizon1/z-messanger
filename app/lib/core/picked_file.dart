@@ -55,8 +55,7 @@ Future<Uint8List> readAndDeletePicked(File file) async {
 //    directory, and is called after every pick).
 //
 // Java's UUID prints in lower case, so nothing upper-case is taken for one.
-const _uuid =
-    '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const _uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 final _galleryDir = RegExp('^$_uuid\$');
 final _cameraFile = RegExp('^$_uuid-?[0-9]+\\.(jpg|mp4)\$');
 

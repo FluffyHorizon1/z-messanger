@@ -40,22 +40,30 @@ void main() {
     bobRid = await bob.routingId();
   });
 
-  test('1. a genuine request round-trips and verifies to its recipient',
-      () async {
-    final req =
-        await ContactRequest.create(me: alice, toRid: bobRid, displayName: 'Alice');
-    final wire = req.encode();
-    final parsed = ContactRequest.tryParse(wire);
-    expect(parsed, isNotNull);
-    expect(await parsed!.verify(expectedTo: bobRid), isTrue);
-    expect(await parsed.fromRid(), await alice.routingId());
-    expect(parsed.bundle.displayName, 'Alice');
-    // And with the sealed sender cross-checked.
-    expect(
+  test(
+    '1. a genuine request round-trips and verifies to its recipient',
+    () async {
+      final req = await ContactRequest.create(
+        me: alice,
+        toRid: bobRid,
+        displayName: 'Alice',
+      );
+      final wire = req.encode();
+      final parsed = ContactRequest.tryParse(wire);
+      expect(parsed, isNotNull);
+      expect(await parsed!.verify(expectedTo: bobRid), isTrue);
+      expect(await parsed.fromRid(), await alice.routingId());
+      expect(parsed.bundle.displayName, 'Alice');
+      // And with the sealed sender cross-checked.
+      expect(
         await parsed.verify(
-            expectedTo: bobRid, sealedFrom: await alice.routingId()),
-        isTrue);
-  });
+          expectedTo: bobRid,
+          sealedFrom: await alice.routingId(),
+        ),
+        isTrue,
+      );
+    },
+  );
 
   test('2. it is bound to one recipient', () async {
     final carol = await ZIdentity.generate();
@@ -69,13 +77,20 @@ void main() {
     final req = await ContactRequest.create(me: alice, toRid: bobRid);
     final parsed = ContactRequest.tryParse(req.encode())!;
     expect(
-        await parsed.verify(
-            expectedTo: bobRid, sealedFrom: await mallory.routingId()),
-        isFalse);
+      await parsed.verify(
+        expectedTo: bobRid,
+        sealedFrom: await mallory.routingId(),
+      ),
+      isFalse,
+    );
   });
 
   test('4. tampering any signed field fails verification', () async {
-    final req = await ContactRequest.create(me: alice, toRid: bobRid, displayName: 'Alice');
+    final req = await ContactRequest.create(
+      me: alice,
+      toRid: bobRid,
+      displayName: 'Alice',
+    );
 
     // A different name under the same signature.
     final renamed = ContactRequest(
@@ -93,7 +108,11 @@ void main() {
 
     // A different timestamp under the same signature.
     final retimed = ContactRequest(
-        bundle: req.bundle, toRid: req.toRid, ts: req.ts + 1, sig: req.sig);
+      bundle: req.bundle,
+      toRid: req.toRid,
+      ts: req.ts + 1,
+      sig: req.sig,
+    );
     expect(await retimed.verify(expectedTo: bobRid), isFalse);
 
     // A swapped X key (still self-consistent bundle would need its own binding
@@ -113,7 +132,8 @@ void main() {
     expect(await swappedX.verify(expectedTo: bobRid), isFalse);
   });
 
-  test('5. a victim\'s public bundle cannot be minted into a request', () async {
+  test('5. a victim\'s public bundle cannot be minted into a request',
+      () async {
     // Mallory holds Alice's public code (her bundle) but not her private key.
     final mallory = await ZIdentity.generate();
     final alicePublic = await alice.bundle(displayName: 'Alice');
@@ -125,23 +145,37 @@ void main() {
       keyPair: mallory.edKeyPair,
     );
     final forged = ContactRequest(
-        bundle: alicePublic,
-        toRid: bobRid,
-        ts: ts,
-        sig: Uint8List.fromList(forgedSig.bytes));
+      bundle: alicePublic,
+      toRid: bobRid,
+      ts: ts,
+      sig: Uint8List.fromList(forgedSig.bytes),
+    );
     // It does not verify: the signature must be by the bundle's key (Alice's),
     // which Mallory cannot produce.
     expect(await forged.verify(expectedTo: bobRid), isFalse);
     expect(
-        await forged.verify(
-            expectedTo: bobRid, sealedFrom: await alice.routingId()),
-        isFalse);
+      await forged.verify(
+        expectedTo: bobRid,
+        sealedFrom: await alice.routingId(),
+      ),
+      isFalse,
+    );
   });
 
   test('6. tryParse returns null on non-requests', () {
     // A file-chunk-shaped payload.
-    final chunk = base64Encode(utf8.encode(jsonEncode(
-        {'v': 1, 't': 'f', 'fid': 'x', 'idx': 0, 'ct': 'AA', 'mac': 'AA'})));
+    final chunk = base64Encode(
+      utf8.encode(
+        jsonEncode({
+          'v': 1,
+          't': 'f',
+          'fid': 'x',
+          'idx': 0,
+          'ct': 'AA',
+          'mac': 'AA',
+        }),
+      ),
+    );
     expect(ContactRequest.tryParse(chunk), isNull);
     // Garbage.
     expect(ContactRequest.tryParse('not base64 json at all'), isNull);

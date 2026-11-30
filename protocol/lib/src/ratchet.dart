@@ -213,8 +213,7 @@ class PqState {
         offerHeard: offerHeard,
         staleSeeds: [for (final s in staleSeeds) Uint8List.fromList(s)],
         oldUntilMs: oldUntilMs,
-        classicalSkips:
-            classicalSkips == null ? null : {...classicalSkips!},
+        classicalSkips: classicalSkips == null ? null : {...classicalSkips!},
         classicalUntilMs: classicalUntilMs,
       );
 
@@ -279,7 +278,7 @@ class PqState {
           offerHeard: j['heard'] == true,
           staleSeeds: [
             for (final s in (j['stale'] as List? ?? const []))
-              unb64(s as String)
+              unb64(s as String),
           ],
           oldUntilMs: (j['oldUntil'] as num?)?.toInt() ?? 0,
           classicalSkips: j['cls'] == null
@@ -294,11 +293,12 @@ class RatchetMessage {
   final Uint8List nonce;
   final Uint8List cipherText;
   final Uint8List mac;
-  RatchetMessage(
-      {required this.header,
-      required this.nonce,
-      required this.cipherText,
-      required this.mac});
+  RatchetMessage({
+    required this.header,
+    required this.nonce,
+    required this.cipherText,
+    required this.mac,
+  });
 }
 
 class RatchetDecryptException implements Exception {
@@ -418,7 +418,8 @@ class RatchetState {
         skipped: j['skipped'] == null
             ? LinkedHashMap<String, String>()
             : LinkedHashMap<String, String>.from(
-                (j['skipped'] as Map).cast<String, String>()),
+                (j['skipped'] as Map).cast<String, String>(),
+              ),
       );
 }
 
@@ -441,12 +442,14 @@ Future<Uint8List> _dh(Uint8List privSeed, Uint8List remotePub) async {
 /// KDF_RK: (rootKey, dhOutput) -> (newRootKey, chainKey)
 Future<(Uint8List, Uint8List)> _kdfRk(Uint8List rk, Uint8List dhOut) async {
   final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 64);
-  final out = Uint8List.fromList(await (await hkdf.deriveKey(
-    secretKey: SecretKey(dhOut),
-    nonce: rk,
-    info: utf8.encode('Z-RK-v1'),
-  ))
-      .extractBytes());
+  final out = Uint8List.fromList(
+    await (await hkdf.deriveKey(
+      secretKey: SecretKey(dhOut),
+      nonce: rk,
+      info: utf8.encode('Z-RK-v1'),
+    ))
+        .extractBytes(),
+  );
   return (out.sublist(0, 32), out.sublist(32, 64));
 }
 
@@ -516,13 +519,17 @@ Future<RatchetState> ratchetInitResponder({
 /// Encrypts [plaintext]; mutates [state] (advances the sending chain).
 /// Callers must persist the new state BEFORE handing the ciphertext to the
 /// network, so a crash can never reuse a message key.
-Future<RatchetMessage> ratchetEncrypt(RatchetState state, Uint8List plaintext,
-    {PqState? pq}) async {
+Future<RatchetMessage> ratchetEncrypt(
+  RatchetState state,
+  Uint8List plaintext, {
+  PqState? pq,
+}) async {
   final cks = state.cks;
   if (cks == null) {
     throw StateError(
-        'sending chain not initialized (responder must receive before sending '
-        'on this session)');
+      'sending chain not initialized (responder must receive before sending '
+      'on this session)',
+    );
   }
   final (mk0, nextCk) = await _kdfCk(cks);
   // v2: once the ML-KEM secret is established every message key is mixed
@@ -569,8 +576,11 @@ bool ratchetHoldsSkippedKey(RatchetState state, RatchetMessage msg) =>
 /// Decrypts a message, handling out-of-order delivery and DH ratchet steps.
 /// On success returns the plaintext and REPLACES the contents of [state].
 /// On any failure the state is left completely untouched.
-Future<Uint8List> ratchetDecrypt(RatchetState state, RatchetMessage msg,
-    {PqState? pq}) async {
+Future<Uint8List> ratchetDecrypt(
+  RatchetState state,
+  RatchetMessage msg, {
+  PqState? pq,
+}) async {
   var work = state.clone();
   var pqWork = pq?.clone();
   Uint8List plaintext;
@@ -634,8 +644,11 @@ List<Uint8List> _abandonedKeysFor(PqState? pq, RatchetMessage msg) {
 }
 
 Future<Uint8List> _decryptInner(
-    RatchetState s, RatchetMessage msg, PqState? pq,
-    {Uint8List? seed}) async {
+  RatchetState s,
+  RatchetMessage msg,
+  PqState? pq, {
+  Uint8List? seed,
+}) async {
   // 0. v2: a ciphertext in the header establishes the ML-KEM secret for its
   //    generation (only the side that offered a key for that generation can
   //    decapsulate; anyone else must reject). 7.5b: a ciphertext for gen+1
@@ -709,7 +722,8 @@ Future<Uint8List> _decryptInner(
     // indistinguishably from a chain that has genuinely diverged. Say which
     // it is instead: see [RatchetReplayException].
     throw RatchetReplayException(
-        'message ${msg.header.n} on a chain already at ${s.nr}');
+      'message ${msg.header.n} on a chain already at ${s.nr}',
+    );
   }
   // A classical message at a fresh position — after the replay check, so a
   // relay redelivering one already read is still reported as just that.
@@ -732,7 +746,11 @@ Future<Uint8List> _decryptInner(
 }
 
 Future<Uint8List> _aeadOpen(
-    Uint8List mk0, RatchetState s, RatchetMessage msg, PqState? pq) async {
+  Uint8List mk0,
+  RatchetState s,
+  RatchetMessage msg,
+  PqState? pq,
+) async {
   final mk = msg.header.pq
       ? await pqMixMessageKey(mk0, pq!.secretFor(msg.header.pqGen)!)
       : mk0;

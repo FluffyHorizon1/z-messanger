@@ -153,8 +153,11 @@ class FileExport {
       );
       return path;
     }
-    final path =
-        await pick(dialogTitle: dialogTitle, fileName: fileName, bytes: null);
+    final path = await pick(
+      dialogTitle: dialogTitle,
+      fileName: fileName,
+      bytes: null,
+    );
     if (path == null) return null;
     if (File(path).absolute.path == source.absolute.path) return path;
     final sink = File(path).openWrite();

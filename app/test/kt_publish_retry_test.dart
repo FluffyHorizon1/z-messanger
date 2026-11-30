@@ -37,7 +37,8 @@ class _EmptyHost implements KtHost {
   @override
   Future<KtOwnInput?> ktOwn() async => null;
   @override
-  Future<bool> ktInstallFromLog(String rid, SignedDeviceList list) async => false;
+  Future<bool> ktInstallFromLog(String rid, SignedDeviceList list) async =>
+      false;
   @override
   void ktChanged() {}
 }
@@ -53,7 +54,10 @@ class _ScriptedFetcher implements KtFetcher {
   Future<KtResponse> post(Uri url, String jsonBody) async {
     posts.add(jsonBody);
     final status = answers.isEmpty ? 500 : answers.removeAt(0);
-    return KtResponse(status, status == 201 ? '{"index":0}' : '{"error":"x","message":"x"}');
+    return KtResponse(
+      status,
+      status == 201 ? '{"index":0}' : '{"error":"x","message":"x"}',
+    );
   }
 }
 
@@ -63,7 +67,10 @@ Future<KeyTransparency> ktWith(Directory dir, KtFetcher f) async {
     vault: vault,
     host: _EmptyHost(),
     fetcher: f,
-    config: KtConfig(logUrl: 'http://127.0.0.1:1', logPubB64: b64(Uint8List(32))),
+    config: KtConfig(
+      logUrl: 'http://127.0.0.1:1',
+      logPubB64: b64(Uint8List(32)),
+    ),
   )..publishRetryDelay = const Duration(milliseconds: 100);
 }
 
@@ -89,33 +96,51 @@ void main() {
   });
   tearDown(() => dir.delete(recursive: true).catchError((_) => dir));
 
-  test('1. a 429 keeps the publish queued and it is sent again soon, and is not a failure', () async {
-    final f = _ScriptedFetcher([429, 429, 201]);
-    final kt = await ktWith(dir, f);
-    addTearDown(kt.dispose);
-    await publishOnce(kt);
-    await settle();
-    expect(f.posts.length, 1, reason: 'sent once, answered 429');
-    // Kept: in memory, and in the vault so a restart keeps it too.
-    expect(await kt.vault.kvGet('kt_pub_pending'), isNotNull,
-        reason: 'the publish stays queued — a 429 is not a refusal the log will repeat');
-    expect(await kt.vault.kvGet('kt_pub_done'), isNull);
-    expect(kt.lastFailMs, 0, reason: 'a log at capacity is a reachable log');
+  test(
+    '1. a 429 keeps the publish queued and it is sent again soon, and is not a failure',
+    () async {
+      final f = _ScriptedFetcher([429, 429, 201]);
+      final kt = await ktWith(dir, f);
+      addTearDown(kt.dispose);
+      await publishOnce(kt);
+      await settle();
+      expect(f.posts.length, 1, reason: 'sent once, answered 429');
+      // Kept: in memory, and in the vault so a restart keeps it too.
+      expect(
+        await kt.vault.kvGet('kt_pub_pending'),
+        isNotNull,
+        reason:
+            'the publish stays queued — a 429 is not a refusal the log will repeat',
+      );
+      expect(await kt.vault.kvGet('kt_pub_done'), isNull);
+      expect(kt.lastFailMs, 0, reason: 'a log at capacity is a reachable log');
 
-    // Tried again after the delay, not at the next check; the second 429 is
-    // waited out the same way; the 201 clears it.
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-    expect(f.posts.length, 2, reason: 'retried after publishRetryDelay');
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-    expect(f.posts.length, 3);
-    await settle();
-    expect(await kt.vault.kvGet('kt_pub_pending'), isNull, reason: 'accepted, so cleared');
-    expect(await kt.vault.kvGet('kt_pub_done'), '1|${b64(Uint8List.fromList(List<int>.filled(16, 7)))}');
-    // And it stays cleared: no further retry fires.
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-    expect(f.posts.length, 3, reason: 'nothing left to send');
-    expect(f.posts.every((p) => (jsonDecode(p) as Map)['v'] == 1), isTrue, reason: 'the same publish every time');
-  });
+      // Tried again after the delay, not at the next check; the second 429 is
+      // waited out the same way; the 201 clears it.
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(f.posts.length, 2, reason: 'retried after publishRetryDelay');
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(f.posts.length, 3);
+      await settle();
+      expect(
+        await kt.vault.kvGet('kt_pub_pending'),
+        isNull,
+        reason: 'accepted, so cleared',
+      );
+      expect(
+        await kt.vault.kvGet('kt_pub_done'),
+        '1|${b64(Uint8List.fromList(List<int>.filled(16, 7)))}',
+      );
+      // And it stays cleared: no further retry fires.
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(f.posts.length, 3, reason: 'nothing left to send');
+      expect(
+        f.posts.every((p) => (jsonDecode(p) as Map)['v'] == 1),
+        isTrue,
+        reason: 'the same publish every time',
+      );
+    },
+  );
 
   test('2. a 5xx keeps it and is counted; a 400 clears it', () async {
     final f = _ScriptedFetcher([503, 201]);
@@ -124,8 +149,16 @@ void main() {
     await publishOnce(kt);
     await settle();
     expect(f.posts.length, 1);
-    expect(await kt.vault.kvGet('kt_pub_pending'), isNotNull, reason: 'the log could not take it; it is kept');
-    expect(kt.lastFailMs, greaterThan(0), reason: 'and that is counted as a failure to reach a working log');
+    expect(
+      await kt.vault.kvGet('kt_pub_pending'),
+      isNotNull,
+      reason: 'the log could not take it; it is kept',
+    );
+    expect(
+      kt.lastFailMs,
+      greaterThan(0),
+      reason: 'and that is counted as a failure to reach a working log',
+    );
     await Future<void>.delayed(const Duration(milliseconds: 150));
     expect(f.posts.length, 2, reason: 'and retried');
     await settle();
@@ -141,7 +174,11 @@ void main() {
     await publishOnce(kt2, version: 2);
     await settle();
     expect(g.posts.length, 1);
-    expect(await kt2.vault.kvGet('kt_pub_pending'), isNull, reason: 'malformed is final');
+    expect(
+      await kt2.vault.kvGet('kt_pub_pending'),
+      isNull,
+      reason: 'malformed is final',
+    );
     await Future<void>.delayed(const Duration(milliseconds: 150));
     expect(g.posts.length, 1, reason: 'and not retried');
   });

@@ -43,7 +43,9 @@ class MemoryAudioSource extends StreamAudioSource {
 /// On Linux libmpv is a system library the user installs; on Windows it ships
 /// beside Z's executable, so the fix is the download, not a package.
 String voicePlaybackUnavailableText(AppLocalizations l) =>
-    voicePlaybackOs == 'windows' ? l.voiceNoLibmpvWindows : l.voiceNoLibmpvLinux;
+    voicePlaybackOs == 'windows'
+        ? l.voiceNoLibmpvWindows
+        : l.voiceNoLibmpvLinux;
 
 /// P1-18 — the strip above every screen when the voice backend could not
 /// load: playback is off for this run, and here is what is missing. Laid out
@@ -121,7 +123,8 @@ class _VoiceNoteBodyState extends State<VoiceNoteBody> {
       // P1-18: there is no player to hand the bytes to, so they are not
       // read; say why, and what would fix it.
       messenger.showSnackBar(
-          SnackBar(content: Text(voicePlaybackUnavailableText(l))));
+        SnackBar(content: Text(voicePlaybackUnavailableText(l))),
+      );
       return;
     }
     // Resolved now, not in the catch block: reading it after an await
@@ -131,8 +134,9 @@ class _VoiceNoteBodyState extends State<VoiceNoteBody> {
       var p = _player;
       if (p == null) {
         setState(() => _loading = true);
-        final bytes =
-            await context.read<ChatService>().readAttachment(widget.fid);
+        final bytes = await context.read<ChatService>().readAttachment(
+              widget.fid,
+            );
         p = AudioPlayer();
         await p.setAudioSource(MemoryAudioSource(bytes, widget.meta.mime));
         _stateSub = p.playerStateStream.listen((s) {
@@ -173,7 +177,8 @@ class _VoiceNoteBodyState extends State<VoiceNoteBody> {
             ? 0.0
             : (pos.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
         final label = describeDuration(
-            playing || pos > Duration.zero ? pos.inSeconds : total.inSeconds);
+          playing || pos > Duration.zero ? pos.inSeconds : total.inSeconds,
+        );
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -184,7 +189,9 @@ class _VoiceNoteBodyState extends State<VoiceNoteBody> {
                   ? Padding(
                       padding: EdgeInsets.all(8),
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: context.z.accent),
+                        strokeWidth: 2,
+                        color: context.z.accent,
+                      ),
                     )
                   : IconButton(
                       tooltip: off
@@ -194,11 +201,13 @@ class _VoiceNoteBodyState extends State<VoiceNoteBody> {
                               : l.voicePlay,
                       padding: EdgeInsets.zero,
                       color: off ? context.z.textSecondary : context.z.accent,
-                      icon: Icon(off
-                          ? Icons.volume_off
-                          : playing
-                              ? Icons.pause_circle_filled
-                              : Icons.play_circle_fill),
+                      icon: Icon(
+                        off
+                            ? Icons.volume_off
+                            : playing
+                                ? Icons.pause_circle_filled
+                                : Icons.play_circle_fill,
+                      ),
                       iconSize: off ? 26 : 32,
                       onPressed: _toggle,
                     ),
@@ -217,8 +226,10 @@ class _VoiceNoteBodyState extends State<VoiceNoteBody> {
               ),
             ),
             const SizedBox(width: 8),
-            Text(label,
-                style: TextStyle(fontSize: 12, color: context.z.textSecondary)),
+            Text(
+              label,
+              style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+            ),
           ],
         );
       },

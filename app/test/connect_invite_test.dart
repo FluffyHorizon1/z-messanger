@@ -218,9 +218,12 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     Map<String, Object?>? frame(dynamic d) {
       if (d is! String) return null;
       try {
@@ -243,8 +246,10 @@ void main() {
       }
       // The Host header passed on, as a front passes it: the client signs
       // its authentication over the address it dialled (§12.1).
-      final up = await WebSocket.connect('ws://127.0.0.1:$port',
-          headers: {'host': req.headers.value('host') ?? ''});
+      final up = await WebSocket.connect(
+        'ws://127.0.0.1:$port',
+        headers: {'host': req.headers.value('host') ?? ''},
+      );
       String? answerLost;
       var dead = false; // cut: nothing more goes either way
       void cut() {
@@ -253,67 +258,81 @@ void main() {
         unawaited(up.close());
       }
 
-      down.listen((d) {
-        if (dead) return;
-        final f = frame(d);
-        final drop = dropAt;
-        final authRefused = refuseAuth;
-        if (f != null && f['t'] == 'auth' && authRefused != null) {
-          refuseAuth = null;
-          down.add(jsonEncode({'t': 'error', 'code': authRefused}));
-          return;
-        }
-        if (f != null && f['t'] == 'send') {
-          linkSends.add(f);
-          final refuse = refuseAt;
-          if (refuse != null && f['id'] == refuse.id) {
-            refuseAt = null;
-            down.add(jsonEncode({
-              't': 'error',
-              if (refuse.code != null) 'code': refuse.code,
-              if (refuse.named) 'id': refuse.id,
-              if (refuse.code == 'pow_required') ...{'bits': 16, 'day': 20393},
-            }));
+      down.listen(
+        (d) {
+          if (dead) return;
+          final f = frame(d);
+          final drop = dropAt;
+          final authRefused = refuseAuth;
+          if (f != null && f['t'] == 'auth' && authRefused != null) {
+            refuseAuth = null;
+            down.add(jsonEncode({'t': 'error', 'code': authRefused}));
             return;
           }
-          if (drop != null && f['id'] == drop.id) {
-            dropAt = null;
-            if (!drop.relayTakes) {
-              cut();
+          if (f != null && f['t'] == 'send') {
+            linkSends.add(f);
+            final refuse = refuseAt;
+            if (refuse != null && f['id'] == refuse.id) {
+              refuseAt = null;
+              down.add(
+                jsonEncode({
+                  't': 'error',
+                  if (refuse.code != null) 'code': refuse.code,
+                  if (refuse.named) 'id': refuse.id,
+                  if (refuse.code == 'pow_required') ...{
+                    'bits': 16,
+                    'day': 20393,
+                  },
+                }),
+              );
               return;
             }
-            answerLost = drop.id;
+            if (drop != null && f['id'] == drop.id) {
+              dropAt = null;
+              if (!drop.relayTakes) {
+                cut();
+                return;
+              }
+              answerLost = drop.id;
+            }
           }
-        }
-        up.add(d);
-      }, onDone: () => up.close(), onError: (_) => up.close());
-      up.listen((d) {
-        if (dead) return;
-        final f = frame(d);
-        if (answerLost != null &&
-            f != null &&
-            f['t'] == 'sent' &&
-            f['id'] == answerLost) {
-          answerLost = null;
-          cut();
-          return;
-        }
-        final hold = holdAt;
-        if (hold != null &&
-            f != null &&
-            f['t'] == 'sent' &&
-            f['id'] == hold.id) {
-          holdAt = null;
-          hold.taken.complete(cut);
-          return;
-        }
-        down.add(d);
-      }, onDone: () => down.close(), onError: (_) => down.close());
+          up.add(d);
+        },
+        onDone: () => up.close(),
+        onError: (_) => up.close(),
+      );
+      up.listen(
+        (d) {
+          if (dead) return;
+          final f = frame(d);
+          if (answerLost != null &&
+              f != null &&
+              f['t'] == 'sent' &&
+              f['id'] == answerLost) {
+            answerLost = null;
+            cut();
+            return;
+          }
+          final hold = holdAt;
+          if (hold != null &&
+              f != null &&
+              f['t'] == 'sent' &&
+              f['id'] == hold.id) {
+            holdAt = null;
+            hold.taken.complete(cut);
+            return;
+          }
+          down.add(d);
+        },
+        onDone: () => down.close(),
+        onError: (_) => down.close(),
+      );
     });
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -337,19 +356,32 @@ void main() {
     }
   });
 
-  Future<Person> open(Directory dir, ZIdentity id, String name,
-      {String? url, Duration? pollEvery}) async {
+  Future<Person> open(
+    Directory dir,
+    ZIdentity id,
+    String name, {
+    String? url,
+    Duration? pollEvery,
+  }) async {
     final vault = await Vault.open(rootOverride: dir);
     await vault.kvPut('identity', jsonEncode(id.toJson()));
-    final transport =
-        Transport(identity: id, serverUrl: url ?? 'ws://127.0.0.1:$port');
+    final transport = Transport(
+      identity: id,
+      serverUrl: url ?? 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault, identity: id, displayName: name, transport: transport);
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: transport,
+    );
     final person = (
       svc: svc,
       vault: vault,
-      invites: ConnectInvites(svc,
-          pollEvery: pollEvery ?? ConnectInvites.defaultPollEvery)
+      invites: ConnectInvites(
+        svc,
+        pollEvery: pollEvery ?? ConnectInvites.defaultPollEvery,
+      ),
     );
     live.add(person);
     return person;
@@ -358,13 +390,23 @@ void main() {
   Future<Person> person(String name, {String? url, Duration? pollEvery}) async {
     final dir = await Directory.systemTemp.createTemp('z_ci_');
     temps.add(dir);
-    return open(dir, await ZIdentity.generate(), name,
-        url: url, pollEvery: pollEvery);
+    return open(
+      dir,
+      await ZIdentity.generate(),
+      name,
+      url: url,
+      pollEvery: pollEvery,
+    );
   }
 
   /// The app being killed and relaunched: nothing in memory survives.
-  Future<Person> restart(Person p, Directory dir, ZIdentity id, String name,
-      {String? url}) async {
+  Future<Person> restart(
+    Person p,
+    Directory dir,
+    ZIdentity id,
+    String name, {
+    String? url,
+  }) async {
     await p.svc.transport.stop();
     p.svc.dispose();
     await p.vault.db.close();
@@ -376,9 +418,10 @@ void main() {
   /// as SQLite refuses a write it cannot make; nothing else in the vault is
   /// touched. (`s:` is the vault's prefix for a sealed key.)
   Future<void> refuseWrites(Person p) => p.vault.db.execute(
-      'CREATE TEMP TRIGGER refuse_invites BEFORE INSERT ON kv '
-      "WHEN NEW.k = 's:connect_invites' "
-      "BEGIN SELECT RAISE(ABORT, 'database is locked'); END");
+        'CREATE TEMP TRIGGER refuse_invites BEFORE INSERT ON kv '
+        "WHEN NEW.k = 's:connect_invites' "
+        "BEGIN SELECT RAISE(ABORT, 'database is locked'); END",
+      );
   Future<void> allowWrites(Person p) =>
       p.vault.db.execute('DROP TRIGGER refuse_invites');
 
@@ -419,13 +462,17 @@ void main() {
   /// would hide it. `pumpAndSettle` is deliberately not used at the end —
   /// it advances the fake clock until nothing is scheduled, which runs a
   /// SnackBar's four seconds out and dismisses the message being asserted.
-  Future<void> settleUntil(WidgetTester t, bool Function() cond,
-      {Duration timeout = const Duration(seconds: 30)}) async {
+  Future<void> settleUntil(
+    WidgetTester t,
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     await t.pump(const Duration(milliseconds: 50));
     while (!cond() && DateTime.now().isBefore(deadline)) {
       await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
       await t.pump(const Duration(milliseconds: 50));
     }
     await t.pump(const Duration(milliseconds: 350));
@@ -441,10 +488,15 @@ void main() {
     var open = all.length;
     final failures = <Object>[];
     for (final invites in all) {
-      unawaited(invites.pump().then((_) => open--, onError: (Object e) {
-        failures.add(e);
-        open--;
-      }));
+      unawaited(
+        invites.pump().then(
+          (_) => open--,
+          onError: (Object e) {
+            failures.add(e);
+            open--;
+          },
+        ),
+      );
     }
     final deadline = DateTime.now().add(const Duration(seconds: 30));
     while (open > 0) {
@@ -452,64 +504,82 @@ void main() {
         fail('a round the tab started was still in flight after 30 s');
       }
       await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
       await t.pump(const Duration(seconds: 1));
     }
     if (failures.isNotEmpty) fail('a round the tab started threw: $failures');
   }
 
-  testWidgets('1. an invite has two renderings and one secret', (t) async {
-    // No relay for this one: making an invite and rendering it is local work,
-    // and nothing here should need a network to happen.
-    late Person alice;
-    await t.runAsync(
-        () async => alice = await person('Alice', url: 'ws://127.0.0.1:1'));
+  testWidgets(
+    '1. an invite has two renderings and one secret',
+    (t) async {
+      // No relay for this one: making an invite and rendering it is local work,
+      // and nothing here should need a network to happen.
+      late Person alice;
+      await t.runAsync(
+        () async => alice = await person('Alice', url: 'ws://127.0.0.1:1'),
+      );
 
-    await t.pumpWidget(tab(alice, const ConnectTab()));
-    await t.pumpAndSettle();
-    expect(find.text('Create an invite'), findsOneWidget);
-    expect(find.textContaining('Works once'), findsOneWidget,
-        reason: 'the two limits are on screen before an invite is made');
-    expect(find.text('No invites waiting.'), findsOneWidget);
-
-    await t.tap(find.text('Create an invite'));
-    await settleUntil(
-        t, () => find.byType(SelectableText).evaluate().isNotEmpty);
-
-    final invite = alice.invites.invites.single;
-    // BOTH renderings are shown, and the screen says they are one invite.
-    expect(
-        find.byWidgetPredicate(
-            (w) => w is SelectableText && w.data == invite.link),
+      await t.pumpWidget(tab(alice, const ConnectTab()));
+      await t.pumpAndSettle();
+      expect(find.text('Create an invite'), findsOneWidget);
+      expect(
+        find.textContaining('Works once'),
         findsOneWidget,
-        reason: 'the link is on screen');
-    expect(
+        reason: 'the two limits are on screen before an invite is made',
+      );
+      expect(find.text('No invites waiting.'), findsOneWidget);
+
+      await t.tap(find.text('Create an invite'));
+      await settleUntil(
+        t,
+        () => find.byType(SelectableText).evaluate().isNotEmpty,
+      );
+
+      final invite = alice.invites.invites.single;
+      // BOTH renderings are shown, and the screen says they are one invite.
+      expect(
         find.byWidgetPredicate(
-            (w) => w is SelectableText && w.data == invite.code),
+          (w) => w is SelectableText && w.data == invite.link,
+        ),
         findsOneWidget,
-        reason: 'and so is the code');
-    expect(find.textContaining('the same invite'), findsOneWidget);
+        reason: 'the link is on screen',
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is SelectableText && w.data == invite.code,
+        ),
+        findsOneWidget,
+        reason: 'and so is the code',
+      );
+      expect(find.textContaining('the same invite'), findsOneWidget);
 
-    // A link and a printed code, computed from the same ten bytes.
-    expect(invite.link, startsWith('https://www.zmessengers.com/i#'));
-    // An invite made now is version 2 (ADR 0024): its marker, then base32.
-    expect(invite.code, matches(RegExp(r'^9[A-Z2-7-]{16,}$')));
-    final fromLink = ConnectCode.fromLink(invite.link);
-    final fromCode = ConnectCode.parse(invite.code);
-    expect(fromLink, isNotNull);
-    expect(b64(fromLink!.secret), b64(invite.run.code.secret));
-    expect(b64(fromCode.secret), b64(invite.run.code.secret),
-        reason: 'the two renderings are one invite, not two');
+      // A link and a printed code, computed from the same ten bytes.
+      expect(invite.link, startsWith('https://www.zmessengers.com/i#'));
+      // An invite made now is version 2 (ADR 0024): its marker, then base32.
+      expect(invite.code, matches(RegExp(r'^9[A-Z2-7-]{16,}$')));
+      final fromLink = ConnectCode.fromLink(invite.link);
+      final fromCode = ConnectCode.parse(invite.code);
+      expect(fromLink, isNotNull);
+      expect(b64(fromLink!.secret), b64(invite.run.code.secret));
+      expect(
+        b64(fromCode.secret),
+        b64(invite.run.code.secret),
+        reason: 'the two renderings are one invite, not two',
+      );
 
-    // And the app accepts either of them back.
-    for (final rendering in [invite.link, invite.code]) {
-      final parsed = ConnectInvites.parseInvite(rendering);
-      expect(parsed, isNotNull);
-      expect(b64(parsed!.secret), b64(invite.run.code.secret));
-    }
-    expect(ConnectInvites.parseInvite('not an invite'), isNull);
-    await drain(t, [alice.invites]);
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      // And the app accepts either of them back.
+      for (final rendering in [invite.link, invite.code]) {
+        final parsed = ConnectInvites.parseInvite(rendering);
+        expect(parsed, isNotNull);
+        expect(b64(parsed!.secret), b64(invite.run.code.secret));
+      }
+      expect(ConnectInvites.parseInvite('not an invite'), isNull);
+      await drain(t, [alice.invites]);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   test('2. an invite link is consumed entirely on the device', () async {
     // A service whose relay is a port nothing is listening on. If opening a
@@ -531,11 +601,17 @@ void main() {
     } finally {
       HttpOverrides.global = previous;
     }
-    expect(net.created, 0,
-        reason: 'consuming the invite constructed no HTTP client — the '
-            'fragment never left the device');
-    expect(b64(opened.run.code.secret), b64(invite.run.code.secret),
-        reason: 'the code in the fragment is what the ceremony runs on');
+    expect(
+      net.created,
+      0,
+      reason: 'consuming the invite constructed no HTTP client — the '
+          'fragment never left the device',
+    );
+    expect(
+      b64(opened.run.code.secret),
+      b64(invite.run.code.secret),
+      reason: 'the code in the fragment is what the ceremony runs on',
+    );
     expect(opened.mine, isFalse);
     expect(offline.invites.invites, contains(opened));
 
@@ -543,8 +619,11 @@ void main() {
     // endpoint this ceremony will ever contact is the relay the app is
     // configured for.
     expect(offline.svc.transport.serverUrl, 'ws://127.0.0.1:1');
-    expect(invite.link.contains(ConnectCode.parse(invite.code).text), isFalse,
-        reason: 'the link carries the raw secret, not the printed rendering');
+    expect(
+      invite.link.contains(ConnectCode.parse(invite.code).text),
+      isFalse,
+      reason: 'the link carries the raw secret, not the printed rendering',
+    );
 
     // A pump against the dead relay changes nothing and throws nothing: an
     // unreachable relay is not a fact about the invite.
@@ -554,244 +633,337 @@ void main() {
 
     // The same invite cannot be opened twice on one device.
     await expectLater(
-        offline.invites.open(invite.link), throwsA(isA<FormatException>()));
+      offline.invites.open(invite.link),
+      throwsA(isA<FormatException>()),
+    );
   });
 
-  test('3. a pending invite survives the app being killed, and completes',
-      () async {
-    final dir = await Directory.systemTemp.createTemp('z_ci_restart_');
-    temps.add(dir);
-    final id = await ZIdentity.generate();
-    var alice = await open(dir, id, 'Alice');
-    final bob = await person('Bob');
+  test(
+    '3. a pending invite survives the app being killed, and completes',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('z_ci_restart_');
+      temps.add(dir);
+      final id = await ZIdentity.generate();
+      var alice = await open(dir, id, 'Alice');
+      final bob = await person('Bob');
 
-    // Alice makes an invite over lunch and posts it.
-    final invite = await alice.invites.create();
-    final link = invite.link;
-    await alice.invites.pump();
+      // Alice makes an invite over lunch and posts it.
+      final invite = await alice.invites.create();
+      final link = invite.link;
+      await alice.invites.pump();
 
-    // Her phone is killed. Everything in memory is gone.
-    alice = await restart(alice, dir, id, 'Alice');
-    await alice.invites.load();
-    expect(alice.invites.invites, hasLength(1),
-        reason: 'the invite was read back out of the vault');
-    expect(alice.invites.invites.single.link, link,
-        reason: 'and it is the same invite, not a new one');
+      // Her phone is killed. Everything in memory is gone.
+      alice = await restart(alice, dir, id, 'Alice');
+      await alice.invites.load();
+      expect(
+        alice.invites.invites,
+        hasLength(1),
+        reason: 'the invite was read back out of the vault',
+      );
+      expect(
+        alice.invites.invites.single.link,
+        link,
+        reason: 'and it is the same invite, not a new one',
+      );
 
-    // Midnight. Bob opens the link and the ceremony finishes without Alice
-    // touching anything — she was not even running when he started.
-    await bob.invites.open(link);
-    await danceTo(alice, bob);
+      // Midnight. Bob opens the link and the ceremony finishes without Alice
+      // touching anything — she was not even running when he started.
+      await bob.invites.open(link);
+      await danceTo(alice, bob);
 
-    final aliceSide = alice.invites.invites.single;
-    final bobSide = bob.invites.invites.single;
-    expect(aliceSide.sas, isNotNull);
-    expect(bobSide.sas, aliceSide.sas, reason: 'both screens show the same digits');
-    expect(aliceSide.sas, matches(RegExp(r'^\d{4} \d{4}$')));
-    expect(aliceSide.peer?.displayName, 'Bob');
-    expect(bobSide.peer?.displayName, 'Alice');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      final aliceSide = alice.invites.invites.single;
+      final bobSide = bob.invites.invites.single;
+      expect(aliceSide.sas, isNotNull);
+      expect(
+        bobSide.sas,
+        aliceSide.sas,
+        reason: 'both screens show the same digits',
+      );
+      expect(aliceSide.sas, matches(RegExp(r'^\d{4} \d{4}$')));
+      expect(aliceSide.peer?.displayName, 'Bob');
+      expect(bobSide.peer?.displayName, 'Alice');
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  test('4. confirming marks the contact verified; not comparing says so',
-      () async {
-    final alice = await person('Alice');
-    final bob = await person('Bob');
-    final invite = await alice.invites.create();
-    await bob.invites.open(invite.link);
-    await danceTo(alice, bob);
-    expect(alice.invites.invites.single.sas, isNotNull);
-
-    // Alice read the digits and they matched.
-    final added = await alice.invites.confirm(alice.invites.invites.single);
-    expect(added.name, 'Bob');
-    final contact = alice.svc.contacts[added.rid]!;
-    expect(contact.verified, isTrue);
-    expect(contact.verifiedSn, isNotNull,
-        reason: 'a tick must never stand without the number behind it (13.3)');
-    expect(contact.verifiedSn, await alice.svc.safetyNumberWith(added.rid),
-        reason: 'and it is the number this pair actually has, so every reader '
-            'of verified_sn treats a connect-verified contact like a scanned one');
-    expect(alice.svc.verificationWith(added.rid), VerificationState.verified);
-    // ADR 0012: the ceremony added both sides, so it is not a one-sided add —
-    // the chat must not linger as "requested".
-    expect(contact.requested, isFalse,
-        reason: 'a connect-added contact is not a pending request');
-    // The invite is spent and gone from the list either way.
-    expect(alice.invites.invites, isEmpty);
-
-    // Bob did not compare anything: he added Alice and the app says the
-    // contact is unverified rather than implying the ceremony verified it.
-    final bobAdded = await bob.invites.defer(bob.invites.invites.single);
-    final bobContact = bob.svc.contacts[bobAdded.rid]!;
-    expect(bobContact.verified, isFalse);
-    expect(bobContact.verifiedSn, isNull);
-    expect(bob.svc.verificationWith(bobAdded.rid), VerificationState.unverified);
-    expect(bobContact.requested, isFalse,
-        reason: 'unverified, but still not a pending request (ADR 0012)');
-    expect(bob.invites.invites, isEmpty);
-  }, timeout: const Timeout(Duration(minutes: 3)));
-
-  testWidgets('5. a mismatch offers only stop, and adds nothing', (t) async {
-    late Person alice;
-    late PendingInvite ready;
-    // The ceremony is real sockets and real timers, and a widget test's fake
-    // clock never advances them: it runs outside the fake zone.
-    await t.runAsync(() async {
-      alice = await person('Alice');
+  test(
+    '4. confirming marks the contact verified; not comparing says so',
+    () async {
+      final alice = await person('Alice');
       final bob = await person('Bob');
       final invite = await alice.invites.create();
       await bob.invites.open(invite.link);
       await danceTo(alice, bob);
-      ready = alice.invites.invites.single;
-    });
-    expect(ready.sas, isNotNull);
+      expect(alice.invites.invites.single.sas, isNotNull);
 
-    // Pump it the way the CONNECT tab shows it — inside a scroll view
-    // (connect_tab.dart wraps its body in one), so the panel's natural height
-    // is not clipped to a bare 800x600 test viewport.
-    await t.pumpWidget(
-        tab(alice, SingleChildScrollView(child: ConnectConfirmPanel(invite: ready))));
-    await t.pumpAndSettle();
+      // Alice read the digits and they matched.
+      final added = await alice.invites.confirm(alice.invites.invites.single);
+      expect(added.name, 'Bob');
+      final contact = alice.svc.contacts[added.rid]!;
+      expect(contact.verified, isTrue);
+      expect(
+        contact.verifiedSn,
+        isNotNull,
+        reason: 'a tick must never stand without the number behind it (13.3)',
+      );
+      expect(
+        contact.verifiedSn,
+        await alice.svc.safetyNumberWith(added.rid),
+        reason: 'and it is the number this pair actually has, so every reader '
+            'of verified_sn treats a connect-verified contact like a scanned one',
+      );
+      expect(alice.svc.verificationWith(added.rid), VerificationState.verified);
+      // ADR 0012: the ceremony added both sides, so it is not a one-sided add —
+      // the chat must not linger as "requested".
+      expect(
+        contact.requested,
+        isFalse,
+        reason: 'a connect-added contact is not a pending request',
+      );
+      // The invite is spent and gone from the list either way.
+      expect(alice.invites.invites, isEmpty);
 
-    // The digits are on screen, and so is the warning about what a mismatch
-    // means — before the user has to decide anything.
-    expect(find.text(ready.sas!), findsOneWidget);
-    expect(find.textContaining('someone is relaying between you'), findsOneWidget);
-    expect(find.textContaining('Do not try the same invite again'), findsOneWidget);
+      // Bob did not compare anything: he added Alice and the app says the
+      // contact is unverified rather than implying the ceremony verified it.
+      final bobAdded = await bob.invites.defer(bob.invites.invites.single);
+      final bobContact = bob.svc.contacts[bobAdded.rid]!;
+      expect(bobContact.verified, isFalse);
+      expect(bobContact.verifiedSn, isNull);
+      expect(
+        bob.svc.verificationWith(bobAdded.rid),
+        VerificationState.unverified,
+      );
+      expect(
+        bobContact.requested,
+        isFalse,
+        reason: 'unverified, but still not a pending request (ADR 0012)',
+      );
+      expect(bob.invites.invites, isEmpty);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-    // Exactly three ways out, and only one of them is a mismatch.
-    expect(find.text('They match'), findsOneWidget);
-    expect(find.text('We have not compared yet'), findsOneWidget);
-    expect(find.text('They do not match'), findsOneWidget);
-    // Criterion 4's on-screen half: what "not yet" costs is stated before the
-    // user picks it, not discovered afterwards.
-    expect(find.textContaining('this contact is unverified'), findsOneWidget);
+  testWidgets(
+    '5. a mismatch offers only stop, and adds nothing',
+    (t) async {
+      late Person alice;
+      late PendingInvite ready;
+      // The ceremony is real sockets and real timers, and a widget test's fake
+      // clock never advances them: it runs outside the fake zone.
+      await t.runAsync(() async {
+        alice = await person('Alice');
+        final bob = await person('Bob');
+        final invite = await alice.invites.create();
+        await bob.invites.open(invite.link);
+        await danceTo(alice, bob);
+        ready = alice.invites.invites.single;
+      });
+      expect(ready.sas, isNotNull);
 
-    await t.tap(find.text('They do not match'));
-    await settleUntil(
-        t, () => find.textContaining('Nothing was added').evaluate().isNotEmpty);
+      // Pump it the way the CONNECT tab shows it — inside a scroll view
+      // (connect_tab.dart wraps its body in one), so the panel's natural height
+      // is not clipped to a bare 800x600 test viewport.
+      await t.pumpWidget(
+        tab(
+          alice,
+          SingleChildScrollView(child: ConnectConfirmPanel(invite: ready)),
+        ),
+      );
+      await t.pumpAndSettle();
 
-    // Nothing was added, and there is no second chance on this invite: a
-    // retry would meet whoever produced the mismatch.
-    expect(alice.svc.contacts, isEmpty);
-    expect(alice.invites.invites, isEmpty);
-    expect(find.text('They match'), findsNothing,
-        reason: 'the panel is gone; there is no path back to adding');
-    expect(find.textContaining('Nothing was added'), findsOneWidget);
-    await drain(t, [alice.invites]);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      // The digits are on screen, and so is the warning about what a mismatch
+      // means — before the user has to decide anything.
+      expect(find.text(ready.sas!), findsOneWidget);
+      expect(
+        find.textContaining('someone is relaying between you'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Do not try the same invite again'),
+        findsOneWidget,
+      );
 
-  test('7. the ceremony carries itself: nobody presses anything', () async {
-    // Both apps are in front, and neither person touches the tab again after
-    // the first tap. Fast poll so the test is not a minute of waiting.
-    const fast = Duration(milliseconds: 400);
-    final alice = await person('Alice', pollEvery: fast);
-    final bob = await person('Bob', pollEvery: fast);
-    alice.invites.resume();
-    bob.invites.resume();
+      // Exactly three ways out, and only one of them is a mismatch.
+      expect(find.text('They match'), findsOneWidget);
+      expect(find.text('We have not compared yet'), findsOneWidget);
+      expect(find.text('They do not match'), findsOneWidget);
+      // Criterion 4's on-screen half: what "not yet" costs is stated before the
+      // user picks it, not discovered afterwards.
+      expect(find.textContaining('this contact is unverified'), findsOneWidget);
 
-    final invite = await alice.invites.create();
-    await bob.invites.open(invite.link);
+      await t.tap(find.text('They do not match'));
+      await settleUntil(
+        t,
+        () => find.textContaining('Nothing was added').evaluate().isNotEmpty,
+      );
 
-    // No pump() from here on. The two polls carry it: x1, x2, x3, x4. Five
-    // rounds of a second and a half each on a quiet machine; the budget is
-    // for the loaded CI runner, not for this one.
-    //
-    // Waited for is what is asserted below: each side at the digits AND the
-    // round that reached them over, `confirm` what it returned. The digits
-    // come first — the run's session is set inside the round, which then
-    // writes the run down and acknowledges what it read before it returns
-    // what the invite's progress is set from — so a wait for the digits
-    // alone could end with a poll's round still in flight, its invite's
-    // progress still `waiting`.
-    PendingInvite? only(Person p) =>
-        p.invites.invites.length == 1 ? p.invites.invites.single : null;
-    bool there(PendingInvite? i) =>
-        i != null && i.sas != null && i.progress == ConnectProgress.confirm;
-    String state(PendingInvite? i) => i == null
-        ? 'no single invite'
-        : '${i.progress.name}, digits ${i.sas ?? 'none'}, '
-            'failure ${i.lastFailure ?? 'none'}';
-    final deadline = DateTime.now().add(const Duration(seconds: 120));
-    while (!(there(only(alice)) && there(only(bob)))) {
-      if (DateTime.now().isAfter(deadline)) {
-        fail('the polls never brought both sides to the digits with their '
+      // Nothing was added, and there is no second chance on this invite: a
+      // retry would meet whoever produced the mismatch.
+      expect(alice.svc.contacts, isEmpty);
+      expect(alice.invites.invites, isEmpty);
+      expect(
+        find.text('They match'),
+        findsNothing,
+        reason: 'the panel is gone; there is no path back to adding',
+      );
+      expect(find.textContaining('Nothing was added'), findsOneWidget);
+      await drain(t, [alice.invites]);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    '7. the ceremony carries itself: nobody presses anything',
+    () async {
+      // Both apps are in front, and neither person touches the tab again after
+      // the first tap. Fast poll so the test is not a minute of waiting.
+      const fast = Duration(milliseconds: 400);
+      final alice = await person('Alice', pollEvery: fast);
+      final bob = await person('Bob', pollEvery: fast);
+      alice.invites.resume();
+      bob.invites.resume();
+
+      final invite = await alice.invites.create();
+      await bob.invites.open(invite.link);
+
+      // No pump() from here on. The two polls carry it: x1, x2, x3, x4. Five
+      // rounds of a second and a half each on a quiet machine; the budget is
+      // for the loaded CI runner, not for this one.
+      //
+      // Waited for is what is asserted below: each side at the digits AND the
+      // round that reached them over, `confirm` what it returned. The digits
+      // come first — the run's session is set inside the round, which then
+      // writes the run down and acknowledges what it read before it returns
+      // what the invite's progress is set from — so a wait for the digits
+      // alone could end with a poll's round still in flight, its invite's
+      // progress still `waiting`.
+      PendingInvite? only(Person p) =>
+          p.invites.invites.length == 1 ? p.invites.invites.single : null;
+      bool there(PendingInvite? i) =>
+          i != null && i.sas != null && i.progress == ConnectProgress.confirm;
+      String state(PendingInvite? i) => i == null
+          ? 'no single invite'
+          : '${i.progress.name}, digits ${i.sas ?? 'none'}, '
+              'failure ${i.lastFailure ?? 'none'}';
+      final deadline = DateTime.now().add(const Duration(seconds: 120));
+      while (!(there(only(alice)) && there(only(bob)))) {
+        if (DateTime.now().isAfter(deadline)) {
+          fail(
+            'the polls never brought both sides to the digits with their '
             'rounds over: inviter ${state(only(alice))}; acceptor '
-            '${state(only(bob))}');
+            '${state(only(bob))}',
+          );
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
       }
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-    alice.invites.pause();
-    bob.invites.pause();
-    // A pass still in flight — the one that set the progress may still be
-    // writing it to the vault — joined, so nothing of either app's is left
-    // running.
-    await Future.wait([alice.invites.pump(), bob.invites.pump()]);
+      alice.invites.pause();
+      bob.invites.pause();
+      // A pass still in flight — the one that set the progress may still be
+      // writing it to the vault — joined, so nothing of either app's is left
+      // running.
+      await Future.wait([alice.invites.pump(), bob.invites.pump()]);
 
-    final a = alice.invites.invites.single, b = bob.invites.invites.single;
-    expect(a.sas, isNotNull, reason: 'the inviter reached the digits unaided');
-    expect(b.sas, a.sas, reason: 'and so did the acceptor, the same digits');
-    expect(a.lastFailure, isNull);
-    expect(b.lastFailure, isNull);
-    expect(a.progress, ConnectProgress.confirm);
-    expect(b.progress, ConnectProgress.confirm);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      final a = alice.invites.invites.single, b = bob.invites.invites.single;
+      expect(
+        a.sas,
+        isNotNull,
+        reason: 'the inviter reached the digits unaided',
+      );
+      expect(b.sas, a.sas, reason: 'and so did the acceptor, the same digits');
+      expect(a.lastFailure, isNull);
+      expect(b.lastFailure, isNull);
+      expect(a.progress, ConnectProgress.confirm);
+      expect(b.progress, ConnectProgress.confirm);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  test('8. two rounds asked for at once are one round', () async {
-    final alice = await person('Alice');
-    final bob = await person('Bob');
-    final invite = await alice.invites.create();
-    await alice.invites.pump(); // x1 is in Bob's mailbox
-    await bob.invites.open(invite.link);
+  test(
+    '8. two rounds asked for at once are one round',
+    () async {
+      final alice = await person('Alice');
+      final bob = await person('Bob');
+      final invite = await alice.invites.create();
+      await alice.invites.pump(); // x1 is in Bob's mailbox
+      await bob.invites.open(invite.link);
 
-    // The poll and the button, in the same instant: the second call is the
-    // first call's future, not a second step on the same run.
-    final one = bob.invites.pump();
-    final two = bob.invites.pump();
-    expect(identical(one, two), isTrue,
-        reason: 'a pump asked for while one is in flight joins it');
-    await Future.wait([one, two]);
-    // And a pump asked for AFTER it finished is a new one.
-    final three = bob.invites.pump();
-    expect(identical(three, one), isFalse);
-    await three;
+      // The poll and the button, in the same instant: the second call is the
+      // first call's future, not a second step on the same run.
+      final one = bob.invites.pump();
+      final two = bob.invites.pump();
+      expect(
+        identical(one, two),
+        isTrue,
+        reason: 'a pump asked for while one is in flight joins it',
+      );
+      await Future.wait([one, two]);
+      // And a pump asked for AFTER it finished is a new one.
+      final three = bob.invites.pump();
+      expect(identical(three, one), isFalse);
+      await three;
 
-    await danceTo(alice, bob);
-    final a = alice.invites.invites.single, b = bob.invites.invites.single;
-    expect(b.progress, isNot(ConnectProgress.aborted),
-        reason: 'one ephemeral was chosen, so the reveal opened');
-    expect(a.sas, isNotNull);
-    expect(b.sas, a.sas);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      await danceTo(alice, bob);
+      final a = alice.invites.invites.single, b = bob.invites.invites.single;
+      expect(
+        b.progress,
+        isNot(ConnectProgress.aborted),
+        reason: 'one ephemeral was chosen, so the reveal opened',
+      );
+      expect(a.sas, isNotNull);
+      expect(b.sas, a.sas);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  testWidgets('9. a relay that cannot be reached is said so, and the invite kept',
-      (t) async {
-    late Person alice;
-    await t.runAsync(
-        () async => alice = await person('Alice', url: 'ws://127.0.0.1:1'));
-    await t.pumpWidget(tab(alice, const ConnectTab()));
-    await t.pumpAndSettle();
+  testWidgets(
+    '9. a relay that cannot be reached is said so, and the invite kept',
+    (t) async {
+      late Person alice;
+      await t.runAsync(
+        () async => alice = await person('Alice', url: 'ws://127.0.0.1:1'),
+      );
+      await t.pumpWidget(tab(alice, const ConnectTab()));
+      await t.pumpAndSettle();
 
-    await t.tap(find.text('Create an invite'));
-    // The tab pumps behind the tap; the socket is refused at once.
-    await settleUntil(t, () => find.textContaining('keep trying').evaluate().isNotEmpty);
+      await t.tap(find.text('Create an invite'));
+      // The tab pumps behind the tap; the socket is refused at once.
+      await settleUntil(
+        t,
+        () => find.textContaining('keep trying').evaluate().isNotEmpty,
+      );
 
-    final invite = alice.invites.invites.single;
-    expect(invite.lastFailure, isNotNull,
-        reason: 'the refusal was recorded rather than swallowed');
-    expect(invite.progress, ConnectProgress.waiting,
-        reason: 'and it is not a fact about the invite, which is kept');
-    expect(find.textContaining('Could not reach the relay'), findsOneWidget,
-        reason: 'the card says why, not only "waiting for them"');
-    expect(find.text('Waiting for them to open it'), findsOneWidget,
-        reason: 'the state line is still the state, not the failure');
-    // The invite is still on offer: a refused round is not an expired token.
-    expect(
+      final invite = alice.invites.invites.single;
+      expect(
+        invite.lastFailure,
+        isNotNull,
+        reason: 'the refusal was recorded rather than swallowed',
+      );
+      expect(
+        invite.progress,
+        ConnectProgress.waiting,
+        reason: 'and it is not a fact about the invite, which is kept',
+      );
+      expect(
+        find.textContaining('Could not reach the relay'),
+        findsOneWidget,
+        reason: 'the card says why, not only "waiting for them"',
+      );
+      expect(
+        find.text('Waiting for them to open it'),
+        findsOneWidget,
+        reason: 'the state line is still the state, not the failure',
+      );
+      // The invite is still on offer: a refused round is not an expired token.
+      expect(
         find.byWidgetPredicate(
-            (w) => w is SelectableText && w.data == invite.link),
-        findsOneWidget);
-    await drain(t, [alice.invites]);
-  }, timeout: const Timeout(Duration(minutes: 2)));
+          (w) => w is SelectableText && w.data == invite.link,
+        ),
+        findsOneWidget,
+      );
+      await drain(t, [alice.invites]);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   test('6. every new string is in both locales, with a description', () async {
     final root = Directory.current.path;
@@ -802,30 +974,49 @@ void main() {
     final keys = en.keys
         .where((k) => k.startsWith('connect') || k == 'addConnect')
         .toList();
-    expect(keys.length, greaterThanOrEqualTo(30),
-        reason: 'the CONNECT tab has strings and they are all in the ARB');
+    expect(
+      keys.length,
+      greaterThanOrEqualTo(30),
+      reason: 'the CONNECT tab has strings and they are all in the ARB',
+    );
 
     for (final k in keys) {
       final meta = en['@$k'];
       expect(meta, isA<Map>(), reason: '$k has no metadata');
       final description = (meta as Map)['description'] as String?;
       expect(description, isNotNull, reason: '$k has no description');
-      expect(description!.length, greaterThan(20),
-          reason: '$k: a translator cannot render a string from four words');
+      expect(
+        description!.length,
+        greaterThan(20),
+        reason: '$k: a translator cannot render a string from four words',
+      );
       expect(es[k], isNotNull, reason: '$k is missing from Spanish');
-      expect((es[k] as String).trim(), isNotEmpty, reason: '$k is empty in Spanish');
-      expect(es[k], isNot(en[k]),
-          reason: '$k was copied through rather than translated');
+      expect(
+        (es[k] as String).trim(),
+        isNotEmpty,
+        reason: '$k is empty in Spanish',
+      );
+      expect(
+        es[k],
+        isNot(en[k]),
+        reason: '$k was copied through rather than translated',
+      );
     }
 
     // The clauses that carry the security meaning are named as load-bearing,
     // so a translator knows which words cannot be smoothed away (15.4).
     final flagged = keys
-        .where((k) =>
-            ((en['@$k'] as Map)['description'] as String).contains('load-bearing'))
+        .where(
+          (k) => ((en['@$k'] as Map)['description'] as String).contains(
+            'load-bearing',
+          ),
+        )
         .toList();
-    expect(flagged.length, greaterThanOrEqualTo(4),
-        reason: 'the security wording is marked, not left to be guessed');
+    expect(
+      flagged.length,
+      greaterThanOrEqualTo(4),
+      reason: 'the security wording is marked, not left to be guessed',
+    );
 
     // And the Spanish carries them: the one-time rule, the unverified state
     // and the do-not-retry instruction all survive the translation.
@@ -834,7 +1025,8 @@ void main() {
     expect(es['connectMismatchWarning'] as String, contains('No vuelvas'));
   });
 
-  test('10. a stored invite this build cannot read costs that invite alone, '
+  test(
+      '10. a stored invite this build cannot read costs that invite alone, '
       'and is written back as it was', () async {
     final dir = await Directory.systemTemp.createTemp('z_ci_unread_');
     temps.add(dir);
@@ -844,9 +1036,10 @@ void main() {
       await alice.invites.create();
     }
     Future<List<Map<String, Object?>>> stored() async => [
-          for (final r in jsonDecode((await alice.vault.kvGet('connect_invites'))!)
-              as List)
-            (r as Map).cast<String, Object?>()
+          for (final r
+              in jsonDecode((await alice.vault.kvGet('connect_invites'))!)
+                  as List)
+            (r as Map).cast<String, Object?>(),
         ];
     final three = await stored();
     expect(three, hasLength(3));
@@ -856,12 +1049,15 @@ void main() {
     // R the identity and S = 0: that build's verifier took the code, and
     // this one's refuses it.
     final peer = ContactBundle(
-            edPub: Uint8List.fromList(
-                [0xec, for (var i = 0; i < 30; i++) 0xff, 0x7f]),
-            xPub: (await ZIdentity.generate()).xPub,
-            bindingSig: Uint8List(64)..[0] = 1,
-            displayName: 'Mallory')
-        .encode();
+      edPub: Uint8List.fromList([
+        0xec,
+        for (var i = 0; i < 30; i++) 0xff,
+        0x7f,
+      ]),
+      xPub: (await ZIdentity.generate()).xPub,
+      bindingSig: Uint8List(64)..[0] = 1,
+      displayName: 'Mallory',
+    ).encode();
     final unread = {
       ...three[1],
       'run': {
@@ -874,34 +1070,45 @@ void main() {
       },
     };
     await alice.vault.kvPut(
-        'connect_invites', jsonEncode([three[0], unread, three[2]]));
+      'connect_invites',
+      jsonEncode([three[0], unread, three[2]]),
+    );
 
     alice = await restart(alice, dir, id, 'Alice');
     await alice.invites.load();
-    expect(alice.invites.invites.map((i) => i.id),
-        [three[0]['id'], three[2]['id']],
-        reason: 'the two that parse are read, and only they');
+    expect(
+      alice.invites.invites.map((i) => i.id),
+      [three[0]['id'], three[2]['id']],
+      reason: 'the two that parse are read, and only they',
+    );
 
     final made = await alice.invites.create();
     final kept = await stored();
-    expect(kept.map((r) => r['id']),
-        unorderedEquals([for (final r in three) r['id'], made.id]),
-        reason: 'the vault still holds all three, and the one just made');
-    expect(kept.singleWhere((r) => r['id'] == unread['id']), equals(unread),
-        reason: 'the one that does not parse, as it was');
+    expect(
+      kept.map((r) => r['id']),
+      unorderedEquals([for (final r in three) r['id'], made.id]),
+      reason: 'the vault still holds all three, and the one just made',
+    );
+    expect(
+      kept.singleWhere((r) => r['id'] == unread['id']),
+      equals(unread),
+      reason: 'the one that does not parse, as it was',
+    );
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('11. an app killed while its invite waits for the other side resumes '
+  test(
+      '11. an app killed while its invite waits for the other side resumes '
       'where the invite got to', () async {
     // One invite for each way of being killed. Where it ended: both sides
     // at one string, or what each side's card was left at. [midPass]: the
     // acceptor is killed during its pass rather than after it — once this
     // invite's round has run, before the round of another invite it holds,
     // each at least a poll (ConnectRun.step's 1.5 s).
-    Future<String> killed(
-        {required bool acceptor,
-        required bool inviter,
-        bool midPass = false}) async {
+    Future<String> killed({
+      required bool acceptor,
+      required bool inviter,
+      bool midPass = false,
+    }) async {
       final aDir = await Directory.systemTemp.createTemp('z_ci_wait_a_');
       final bDir = await Directory.systemTemp.createTemp('z_ci_wait_b_');
       temps
@@ -971,8 +1178,12 @@ void main() {
     // her card already said what the dropped round says; [kill]: her app is
     // killed after the round that dropped. Where it ended, as for [killed],
     // and how many different messages went under the id that dropped.
-    Future<String> dropped(String at,
-        {bool relayTakes = false, bool again = false, bool kill = false}) async {
+    Future<String> dropped(
+      String at, {
+      bool relayTakes = false,
+      bool again = false,
+      bool kill = false,
+    }) async {
       final via = 'ws://127.0.0.1:${link.port}';
       final aDir = await Directory.systemTemp.createTemp('z_ci_drop_a_');
       temps.add(aDir);
@@ -998,8 +1209,11 @@ void main() {
       expect(dropAt, isNull, reason: 'the link dropped at $at');
       final dropping =
           at == 'z-connect-c2' ? mine : alice.invites.invites.single;
-      expect(dropping.lastFailure, isNotNull,
-          reason: 'the card says the round did not get through');
+      expect(
+        dropping.lastFailure,
+        isNotNull,
+        reason: 'the card says the round did not get through',
+      );
       expect(dropping.progress, ConnectProgress.waiting);
       if (kill) {
         alice = await restart(alice, aDir, aId, 'Alice', url: via);
@@ -1014,7 +1228,7 @@ void main() {
           : 'acceptor ${b.progress.name}, inviter ${a.progress.name}';
       final drawn = {
         for (final f in linkSends)
-          if (f['id'] == at) f['payload']
+          if (f['id'] == at) f['payload'],
       }.length;
       return drawn == 1 ? ended : '$ended, $at drawn $drawn times';
     }
@@ -1068,7 +1282,7 @@ void main() {
               'inviter ${a.progress.name}';
       final drawn = {
         for (final f in linkSends)
-          if (f['id'] == at) f['payload']
+          if (f['id'] == at) f['payload'],
       }.length;
       return drawn == 1 ? ended : '$ended, $at drawn $drawn times';
     }
@@ -1102,10 +1316,16 @@ void main() {
       await refuseWrites(refusing);
       await refusing.invites.pump();
       await allowWrites(refusing);
-      expect(refusing.invites.invites.single.lastFailure, ConnectFailure.vault,
-          reason: 'the write before the post was refused, and ended the round');
-      expect(linkSends.where((f) => f['id'] == at), isEmpty,
-          reason: 'before the post');
+      expect(
+        refusing.invites.invites.single.lastFailure,
+        ConnectFailure.vault,
+        reason: 'the write before the post was refused, and ended the round',
+      );
+      expect(
+        linkSends.where((f) => f['id'] == at),
+        isEmpty,
+        reason: 'before the post',
+      );
       final taken = Completer<void Function()>();
       holdAt = (id: at, taken: taken);
       final round = refusing.invites.pump();
@@ -1130,7 +1350,7 @@ void main() {
               'inviter ${a.progress.name}';
       final drawn = {
         for (final f in linkSends)
-          if (f['id'] == at) f['payload']
+          if (f['id'] == at) f['payload'],
       }.length;
       return drawn == 1 ? ended : '$ended, $at drawn $drawn times';
     }
@@ -1151,13 +1371,17 @@ void main() {
       await bob.invites.open(invite.link);
       await danceTo(bob, alice);
       final stored = [
-        for (final r in jsonDecode((await bob.vault.kvGet('connect_invites'))!)
-            as List)
-          (r as Map).cast<String, Object?>()
+        for (final r
+            in jsonDecode((await bob.vault.kvGet('connect_invites'))!) as List)
+          (r as Map).cast<String, Object?>(),
       ];
       expect(stored.single['progress'], 'confirm');
-      await bob.vault.kvPut('connect_invites',
-          jsonEncode([...stored.map((r) => {...r, 'progress': 'waiting'})]));
+      await bob.vault.kvPut(
+        'connect_invites',
+        jsonEncode([
+          ...stored.map((r) => {...r, 'progress': 'waiting'}),
+        ]),
+      );
       bob = await restart(bob, bDir, bId, 'Bob');
       await bob.invites.load();
       final a = alice.invites.invites.single;
@@ -1171,266 +1395,296 @@ void main() {
     }
 
     expect(
-        [
-          await killed(acceptor: true, inviter: false),
-          await killed(acceptor: false, inviter: true),
-          await killed(acceptor: true, inviter: true),
-          await killed(acceptor: true, inviter: false, midPass: true),
-          await dropped('z-connect-c2'),
-          await dropped('z-connect-c3'),
-          await dropped('z-connect-c3', again: true, kill: true),
-          await dropped('z-connect-c2', relayTakes: true),
-          await killedMidRound('z-connect-c2'),
-          await killedMidRound('z-connect-c3'),
-          await killedAtTheDigits(),
-          await vaultRefused('z-connect-c2'),
-          await vaultRefused('z-connect-c3'),
-        ],
-        [for (var i = 0; i < 13; i++) 'one string'],
-        reason: 'the acceptor killed after its message 2, the inviter after '
-            'its message 3, both, and the acceptor while its pass was still '
-            "at another invite's round; the link dropped as message 2 was "
-            'posted, as message 3 was, as message 3 was after a round that '
-            'dropped already and with the app killed after, and as message 2 '
-            'was with the relay holding it; and the acceptor killed after '
-            'the relay took its message 2, the inviter after it took its '
-            'message 3, each before its round was over, and the acceptor in '
-            'the round that reached the digits, after it was written down '
-            'and before what it returned was; and the acceptor killed after '
-            'the relay took its message 2, the inviter after it took its '
-            'message 3, each posted by the round after one whose every write '
-            'the vault refused, which ended before its post');
+      [
+        await killed(acceptor: true, inviter: false),
+        await killed(acceptor: false, inviter: true),
+        await killed(acceptor: true, inviter: true),
+        await killed(acceptor: true, inviter: false, midPass: true),
+        await dropped('z-connect-c2'),
+        await dropped('z-connect-c3'),
+        await dropped('z-connect-c3', again: true, kill: true),
+        await dropped('z-connect-c2', relayTakes: true),
+        await killedMidRound('z-connect-c2'),
+        await killedMidRound('z-connect-c3'),
+        await killedAtTheDigits(),
+        await vaultRefused('z-connect-c2'),
+        await vaultRefused('z-connect-c3'),
+      ],
+      [for (var i = 0; i < 13; i++) 'one string'],
+      reason: 'the acceptor killed after its message 2, the inviter after '
+          'its message 3, both, and the acceptor while its pass was still '
+          "at another invite's round; the link dropped as message 2 was "
+          'posted, as message 3 was, as message 3 was after a round that '
+          'dropped already and with the app killed after, and as message 2 '
+          'was with the relay holding it; and the acceptor killed after '
+          'the relay took its message 2, the inviter after it took its '
+          'message 3, each before its round was over, and the acceptor in '
+          'the round that reached the digits, after it was written down '
+          'and before what it returned was; and the acceptor killed after '
+          'the relay took its message 2, the inviter after it took its '
+          'message 3, each posted by the round after one whose every write '
+          'the vault refused, which ended before its post',
+    );
   }, timeout: const Timeout(Duration(minutes: 8)));
 
-  test('12. a write the vault refuses ends neither the pass nor the polls',
-      () async {
-    final ended = <String>[];
+  test(
+    '12. a write the vault refuses ends neither the pass nor the polls',
+    () async {
+      final ended = <String>[];
 
-    // Bob holds two invites, each with its message 1 waiting, and his vault
-    // refuses every write of the invites: the first invite's round draws
-    // its message 2, and the write before the post is refused, then the
-    // write after the round threw. The pass goes on to the second invite's
-    // round all the same, and is over without throwing.
-    {
-      final alice = await person('Alice'), carol = await person('Carol');
-      final bob = await person('Bob');
-      final fromAlice = await alice.invites.create();
-      await alice.invites.pump();
-      final fromCarol = await carol.invites.create();
-      await carol.invites.pump();
-      await bob.invites.open(fromAlice.link);
-      await bob.invites.open(fromCarol.link);
-      final rounds = <String>[];
-      bob.invites.debugBeforeRound = (i) async => rounds.add(
-          i.code == fromAlice.code ? "Alice's" : "Carol's");
-      await refuseWrites(bob);
-      Object? thrown;
-      try {
-        await bob.invites.pump();
-      } catch (e) {
-        thrown = e;
-      }
-      await allowWrites(bob);
-      ended.add('rounds: $rounds; the pass '
-          '${thrown == null ? 'over' : 'threw'}; cards: ${[
-        for (final i in bob.invites.invites)
-          i.lastFailure == ConnectFailure.vault
-              ? 'refused'
-              : '${i.lastFailure?.name}'
-      ]}');
-    }
-
-    // Both apps in front, their polls running. Bob's vault refuses the
-    // first pass after resume, which has his message 2 to write down; once
-    // his card says so the vault takes writes again, and nobody presses
-    // anything. The polls carry both sides to the digits.
-    {
-      Future<String> polls() async {
-        const fast = Duration(milliseconds: 400);
-        final alice = await person('Alice', pollEvery: fast);
-        final bob = await person('Bob', pollEvery: fast);
-        final invite = await alice.invites.create();
-        await alice.invites.pump(); // message 1 waits for Bob
-        await bob.invites.open(invite.link);
+      // Bob holds two invites, each with its message 1 waiting, and his vault
+      // refuses every write of the invites: the first invite's round draws
+      // its message 2, and the write before the post is refused, then the
+      // write after the round threw. The pass goes on to the second invite's
+      // round all the same, and is over without throwing.
+      {
+        final alice = await person('Alice'), carol = await person('Carol');
+        final bob = await person('Bob');
+        final fromAlice = await alice.invites.create();
+        await alice.invites.pump();
+        final fromCarol = await carol.invites.create();
+        await carol.invites.pump();
+        await bob.invites.open(fromAlice.link);
+        await bob.invites.open(fromCarol.link);
+        final rounds = <String>[];
+        bob.invites.debugBeforeRound = (i) async =>
+            rounds.add(i.code == fromAlice.code ? "Alice's" : "Carol's");
         await refuseWrites(bob);
-        alice.invites.resume();
-        bob.invites.resume();
-        final refused = DateTime.now().add(const Duration(seconds: 60));
-        while (bob.invites.invites.single.lastFailure == null) {
-          if (DateTime.now().isAfter(refused)) {
-            return "Bob's card never said the refusal";
-          }
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+        Object? thrown;
+        try {
+          await bob.invites.pump();
+        } catch (e) {
+          thrown = e;
         }
         await allowWrites(bob);
-        bool there(Person p) =>
-            p.invites.invites.single.progress == ConnectProgress.confirm;
-        final deadline = DateTime.now().add(const Duration(seconds: 90));
-        while (!(there(alice) && there(bob)) &&
-            DateTime.now().isBefore(deadline)) {
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-        }
-        alice.invites.pause();
-        bob.invites.pause();
-        await Future.wait([alice.invites.pump(), bob.invites.pump()]);
-        final a = alice.invites.invites.single, b = bob.invites.invites.single;
-        return there(alice) && there(bob) && a.sas == b.sas
-            ? 'both at the digits'
-            : 'Alice ${a.progress.name}, Bob ${b.progress.name}';
+        ended.add(
+          'rounds: $rounds; the pass '
+          '${thrown == null ? 'over' : 'threw'}; cards: ${[
+            for (final i in bob.invites.invites)
+              i.lastFailure == ConnectFailure.vault
+                  ? 'refused'
+                  : '${i.lastFailure?.name}'
+          ]}',
+        );
       }
 
-      // What the polls threw that nobody caught: a pass a timer started
-      // has nobody to throw to.
-      final errors = <String>[];
-      final over = Completer<String>();
-      runZonedGuarded(
-          () => polls().then(over.complete,
-              onError: (Object e) => over.complete('the case threw: $e')),
-          (e, _) => errors.add('$e'));
-      ended.add('${await over.future}; uncaught errors from the polls: '
-          '${errors.length}');
-    }
+      // Both apps in front, their polls running. Bob's vault refuses the
+      // first pass after resume, which has his message 2 to write down; once
+      // his card says so the vault takes writes again, and nobody presses
+      // anything. The polls carry both sides to the digits.
+      {
+        Future<String> polls() async {
+          const fast = Duration(milliseconds: 400);
+          final alice = await person('Alice', pollEvery: fast);
+          final bob = await person('Bob', pollEvery: fast);
+          final invite = await alice.invites.create();
+          await alice.invites.pump(); // message 1 waits for Bob
+          await bob.invites.open(invite.link);
+          await refuseWrites(bob);
+          alice.invites.resume();
+          bob.invites.resume();
+          final refused = DateTime.now().add(const Duration(seconds: 60));
+          while (bob.invites.invites.single.lastFailure == null) {
+            if (DateTime.now().isAfter(refused)) {
+              return "Bob's card never said the refusal";
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+          await allowWrites(bob);
+          bool there(Person p) =>
+              p.invites.invites.single.progress == ConnectProgress.confirm;
+          final deadline = DateTime.now().add(const Duration(seconds: 90));
+          while (!(there(alice) && there(bob)) &&
+              DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }
+          alice.invites.pause();
+          bob.invites.pause();
+          await Future.wait([alice.invites.pump(), bob.invites.pump()]);
+          final a = alice.invites.invites.single,
+              b = bob.invites.invites.single;
+          return there(alice) && there(bob) && a.sas == b.sas
+              ? 'both at the digits'
+              : 'Alice ${a.progress.name}, Bob ${b.progress.name}';
+        }
 
-    expect(ended, [
-      "rounds: [Alice's, Carol's]; the pass over; cards: [refused, refused]",
-      'both at the digits; uncaught errors from the polls: 0',
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 4)));
+        // What the polls threw that nobody caught: a pass a timer started
+        // has nobody to throw to.
+        final errors = <String>[];
+        final over = Completer<String>();
+        runZonedGuarded(
+          () => polls().then(
+            over.complete,
+            onError: (Object e) => over.complete('the case threw: $e'),
+          ),
+          (e, _) => errors.add('$e'),
+        );
+        ended.add(
+          '${await over.future}; uncaught errors from the polls: '
+          '${errors.length}',
+        );
+      }
+
+      expect(ended, [
+        "rounds: [Alice's, Carol's]; the pass over; cards: [refused, refused]",
+        'both at the digits; uncaught errors from the polls: 0',
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 
   testWidgets(
-      '13. no CONNECT screen shows an exception\'s text, in either language',
-      (t) async {
-    await t.binding.setSurfaceSize(const Size(800, 2400));
-    addTearDown(() => t.binding.setSurfaceSize(null));
-    final root = Directory.current.path;
-    // An exception's own words: its type, or what dart:io, SQLite and the
-    // service put in one — what these screens showed until 2026-10-31.
-    final leak = RegExp('Exception|Bad state|errno|sqlite_error|OS Error|'
+    '13. no CONNECT screen shows an exception\'s text, in either language',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(800, 2400));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final root = Directory.current.path;
+      // An exception's own words: its type, or what dart:io, SQLite and the
+      // service put in one — what these screens showed until 2026-10-31.
+      final leak = RegExp(
+        'Exception|Bad state|errno|sqlite_error|OS Error|'
         'that is not a Z invite|that invite is already open|'
-        'stopped after the add');
-    final seen = <String>[];
-    const failures = [
-      ('a write the vault refused, opening', 'connectSaveFailed'),
-      ('a write the vault refused, in a round', 'connectFailedVault'),
-      ('not an invite', 'connectNotAnInvite'),
-      ('an invite already open', 'connectAlreadyOpen'),
-      ('a relay that cannot be reached', 'connectFailedRelay'),
-      ('an answer that failed otherwise', 'connectActionFailed'),
-    ];
+        'stopped after the add',
+      );
+      final seen = <String>[];
+      const failures = [
+        ('a write the vault refused, opening', 'connectSaveFailed'),
+        ('a write the vault refused, in a round', 'connectFailedVault'),
+        ('not an invite', 'connectNotAnInvite'),
+        ('an invite already open', 'connectAlreadyOpen'),
+        ('a relay that cannot be reached', 'connectFailedRelay'),
+        ('an answer that failed otherwise', 'connectActionFailed'),
+      ];
 
-    for (final lang in const ['en', 'es']) {
-      final locale = Locale(lang);
-      final l = lookupAppLocalizations(locale);
-      // The line each failure is said in, from the ARB the screens read.
-      final arb = jsonDecode(File('$root/lib/l10n/app_$lang.arb')
-          .readAsStringSync()) as Map<String, Object?>;
-      // What the person reads: every Text and SelectableText on the screen.
-      List<String> texts() => [
-            for (final w in t.widgetList<Text>(find.byType(Text)))
-              w.data ?? w.textSpan?.toPlainText() ?? '',
-            for (final w
-                in t.widgetList<SelectableText>(find.byType(SelectableText)))
-              w.data ?? w.textSpan?.toPlainText() ?? '',
-          ];
-      void said(int n) {
-        final (what, key) = failures[n];
-        final own = arb[key] as String?;
-        final shown = own != null && find.text(own).evaluate().isNotEmpty;
-        final leaked = texts().where(leak.hasMatch).toList();
-        seen.add('$lang, $what: ${shown ? 'its own line' : 'not its line'}; '
-            'exception text: ${leaked.isEmpty ? 'none' : leaked.first}');
-      }
+      for (final lang in const ['en', 'es']) {
+        final locale = Locale(lang);
+        final l = lookupAppLocalizations(locale);
+        // The line each failure is said in, from the ARB the screens read.
+        final arb =
+            jsonDecode(File('$root/lib/l10n/app_$lang.arb').readAsStringSync())
+                as Map<String, Object?>;
+        // What the person reads: every Text and SelectableText on the screen.
+        List<String> texts() => [
+              for (final w in t.widgetList<Text>(find.byType(Text)))
+                w.data ?? w.textSpan?.toPlainText() ?? '',
+              for (final w in t.widgetList<SelectableText>(
+                find.byType(SelectableText),
+              ))
+                w.data ?? w.textSpan?.toPlainText() ?? '',
+            ];
+        void said(int n) {
+          final (what, key) = failures[n];
+          final own = arb[key] as String?;
+          final shown = own != null && find.text(own).evaluate().isNotEmpty;
+          final leaked = texts().where(leak.hasMatch).toList();
+          seen.add(
+            '$lang, $what: ${shown ? 'its own line' : 'not its line'}; '
+            'exception text: ${leaked.isEmpty ? 'none' : leaked.first}',
+          );
+        }
 
-      // A press, and the screen let run until its button takes presses
-      // again: the action behind it over.
-      bool idle(String label) => (t.widget(find
-              .ancestor(
-                  of: find.text(label),
-                  matching:
-                      find.byWidgetPredicate((w) => w is ButtonStyleButton))
-              .first) as ButtonStyleButton)
-          .enabled;
-      Future<void> press(String label) async {
-        await t.tap(find.text(label));
+        // A press, and the screen let run until its button takes presses
+        // again: the action behind it over.
+        bool idle(String label) => (t.widget(
+              find
+                  .ancestor(
+                    of: find.text(label),
+                    matching: find.byWidgetPredicate(
+                      (w) => w is ButtonStyleButton,
+                    ),
+                  )
+                  .first,
+            ) as ButtonStyleButton)
+                .enabled;
+        Future<void> press(String label) async {
+          await t.tap(find.text(label));
+          await t.pump();
+          await settleUntil(t, () => idle(label));
+        }
+
+        late Person alice, bob, dee;
+        late String link;
+        await t.runAsync(() async {
+          alice = await person('Alice$lang');
+          bob = await person('Bob$lang');
+          dee = await person('Dee$lang', url: 'ws://127.0.0.1:1');
+          final invite = await alice.invites.create();
+          await alice.invites.pump(); // message 1 waits for Bob
+          link = invite.link;
+        });
+
+        // Bob's vault refuses every write of the invites: his open's, and
+        // then his round's, which draws his message 2.
+        await t.pumpWidget(tab(bob, const ConnectTab(), locale: locale));
         await t.pump();
-        await settleUntil(t, () => idle(label));
+        await t.runAsync(() => refuseWrites(bob));
+        await t.enterText(find.byType(TextField), link);
+        await press(l.connectOpen);
+        said(0);
+        // The tab runs his invite's round after the open, as after any open
+        // (criterion 18), on this test's clock; this is the next.
+        await drain(t, [bob.invites]);
+        await t.pump();
+        said(1);
+        await t.runAsync(() => allowWrites(bob));
+        // A code that is not an invite, and the invite he has open already.
+        await t.enterText(find.byType(TextField), 'not an invite');
+        await press(l.connectOpen);
+        said(2);
+        await t.enterText(find.byType(TextField), link);
+        await press(l.connectOpen);
+        said(3);
+
+        // Dee's relay is a port nothing listens on.
+        await t.pumpWidget(tab(dee, const ConnectTab(), locale: locale));
+        await t.pump();
+        await press(l.connectCreate);
+        await t.runAsync(() => dee.invites.pump());
+        await t.pump();
+        said(4);
+
+        // At the digits, Alice's answer fails after the add, as nothing
+        // names (the seam that stops it there).
+        // Bob's run has had its rounds on this test's clock, and has them
+        // there to the digits.
+        bool atDigits(Person p) =>
+            p.invites.invites.every((x) => x.sas != null);
+        for (var i = 0; i < 8 && !(atDigits(alice) && atDigits(bob)); i++) {
+          await drain(t, [alice.invites, bob.invites]);
+        }
+        final ready = alice.invites.invites.single;
+        await t.pumpWidget(
+          tab(
+            alice,
+            SingleChildScrollView(child: ConnectConfirmPanel(invite: ready)),
+            locale: locale,
+          ),
+        );
+        await t.pump();
+        // The press's own work runs on this test's clock, which no socket
+        // should be opened under: Alice's link is down while it runs, as in
+        // group_invite_link_test.
+        await t.runAsync(() => alice.svc.transport.stop());
+        alice.invites.debugStopAfterAdd = true;
+        await press(l.connectMatch);
+        said(5);
+        alice.invites.debugStopAfterAdd = false;
+        await t.pump(const Duration(seconds: 5)); // the snackbar's time
+        await t.pumpWidget(const SizedBox());
+        await drain(t, [alice.invites, bob.invites, dee.invites]);
       }
 
-      late Person alice, bob, dee;
-      late String link;
-      await t.runAsync(() async {
-        alice = await person('Alice$lang');
-        bob = await person('Bob$lang');
-        dee = await person('Dee$lang', url: 'ws://127.0.0.1:1');
-        final invite = await alice.invites.create();
-        await alice.invites.pump(); // message 1 waits for Bob
-        link = invite.link;
-      });
+      expect(seen, [
+        for (final lang in const ['en', 'es'])
+          for (final (what, _) in failures)
+            '$lang, $what: its own line; exception text: none',
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 
-      // Bob's vault refuses every write of the invites: his open's, and
-      // then his round's, which draws his message 2.
-      await t.pumpWidget(tab(bob, const ConnectTab(), locale: locale));
-      await t.pump();
-      await t.runAsync(() => refuseWrites(bob));
-      await t.enterText(find.byType(TextField), link);
-      await press(l.connectOpen);
-      said(0);
-      // The tab runs his invite's round after the open, as after any open
-      // (criterion 18), on this test's clock; this is the next.
-      await drain(t, [bob.invites]);
-      await t.pump();
-      said(1);
-      await t.runAsync(() => allowWrites(bob));
-      // A code that is not an invite, and the invite he has open already.
-      await t.enterText(find.byType(TextField), 'not an invite');
-      await press(l.connectOpen);
-      said(2);
-      await t.enterText(find.byType(TextField), link);
-      await press(l.connectOpen);
-      said(3);
-
-      // Dee's relay is a port nothing listens on.
-      await t.pumpWidget(tab(dee, const ConnectTab(), locale: locale));
-      await t.pump();
-      await press(l.connectCreate);
-      await t.runAsync(() => dee.invites.pump());
-      await t.pump();
-      said(4);
-
-      // At the digits, Alice's answer fails after the add, as nothing
-      // names (the seam that stops it there).
-      // Bob's run has had its rounds on this test's clock, and has them
-      // there to the digits.
-      bool atDigits(Person p) => p.invites.invites.every((x) => x.sas != null);
-      for (var i = 0; i < 8 && !(atDigits(alice) && atDigits(bob)); i++) {
-        await drain(t, [alice.invites, bob.invites]);
-      }
-      final ready = alice.invites.invites.single;
-      await t.pumpWidget(tab(alice,
-          SingleChildScrollView(child: ConnectConfirmPanel(invite: ready)),
-          locale: locale));
-      await t.pump();
-      // The press's own work runs on this test's clock, which no socket
-      // should be opened under: Alice's link is down while it runs, as in
-      // group_invite_link_test.
-      await t.runAsync(() => alice.svc.transport.stop());
-      alice.invites.debugStopAfterAdd = true;
-      await press(l.connectMatch);
-      said(5);
-      alice.invites.debugStopAfterAdd = false;
-      await t.pump(const Duration(seconds: 5)); // the snackbar's time
-      await t.pumpWidget(const SizedBox());
-      await drain(t, [alice.invites, bob.invites, dee.invites]);
-    }
-
-    expect(seen, [
-      for (final lang in const ['en', 'es'])
-        for (final (what, _) in failures)
-          '$lang, $what: its own line; exception text: none',
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 4)));
-
-  test('14. a ConnectInvites disposed with a pass in flight carries nothing '
+  test(
+      '14. a ConnectInvites disposed with a pass in flight carries nothing '
       'forward after it', () async {
     const poll = Duration(milliseconds: 1234);
     final alice = await person('Alice');
@@ -1454,11 +1708,13 @@ void main() {
     var disposed = false;
     var armed = 0;
     final zone = Zone.current.fork(
-        specification: ZoneSpecification(
-            createPeriodicTimer: (self, parent, z, period, f) {
-      if (disposed && period == poll) armed++;
-      return parent.createPeriodicTimer(z, period, f);
-    }));
+      specification: ZoneSpecification(
+        createPeriodicTimer: (self, parent, z, period, f) {
+          if (disposed && period == poll) armed++;
+          return parent.createPeriodicTimer(z, period, f);
+        },
+      ),
+    );
     zone.run(bob.invites.resume); // the first pass, held in its first round
     final until = DateTime.now().add(const Duration(seconds: 30));
     while (rounds == 0) {
@@ -1489,18 +1745,21 @@ void main() {
     bob.invites.pause();
     bob.invites.debugBeforeRound = null;
     expect(
-        'rounds begun after dispose(): $after; polls armed after it: $armed; '
-        'the pass: $ended; a pump after it: $again',
-        'rounds begun after dispose(): 0; polls armed after it: 0; the pass: '
-        'over; a pump after it: began 0 rounds');
+      'rounds begun after dispose(): $after; polls armed after it: $armed; '
+          'the pass: $ended; a pump after it: $again',
+      'rounds begun after dispose(): 0; polls armed after it: 0; the pass: '
+          'over; a pump after it: began 0 rounds',
+    );
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   /// The line [key] of the ARB [lang]'s screens read, or null when it has
   /// none: read from the ARB rather than the generated class, so that the
   /// criteria below say the same of a build that has no such line.
-  String? arbLine(String lang, String key) =>
-      (jsonDecode(File('${Directory.current.path}/lib/l10n/app_$lang.arb')
-              .readAsStringSync()) as Map<String, Object?>)[key] as String?;
+  String? arbLine(String lang, String key) => (jsonDecode(
+        File(
+          '${Directory.current.path}/lib/l10n/app_$lang.arb',
+        ).readAsStringSync(),
+      ) as Map<String, Object?>)[key] as String?;
 
   /// Whether the line [key] of [lang]'s ARB is on screen.
   bool showing(String lang, String key) {
@@ -1517,172 +1776,193 @@ void main() {
   }
 
   testWidgets(
-      '15. a discard the vault refuses leaves the invite as it was, and says '
-      'so', (t) async {
-    // Tall enough for the whole of the card, Discard at its foot.
-    await t.binding.setSurfaceSize(const Size(800, 2400));
-    addTearDown(() => t.binding.setSurfaceSize(null));
-    final seen = <String>[];
-    for (final lang in const ['en', 'es']) {
-      final locale = Locale(lang);
-      final l = lookupAppLocalizations(locale);
-      late Person dee;
-      late String id;
-      await t.runAsync(() async {
-        dee = await person('Dee$lang', url: 'ws://127.0.0.1:1');
-        id = (await dee.invites.create()).id;
-      });
-      await t.pumpWidget(tab(dee, const ConnectTab(), locale: locale));
-      await t.pump();
-      await drain(t, [dee.invites]); // the round the tab began, over
-      final discard = find.text(l.connectDiscard);
-      // Where the invite is: in memory, and whether its run goes on; on
-      // screen; in the vault.
-      Future<String> where() async {
-        final held =
-            dee.invites.invites.where((i) => i.id == id).firstOrNull;
-        final raw =
-            await t.runAsync(() => dee.vault.kvGet('connect_invites'));
-        final stored = raw != null &&
-            (jsonDecode(raw) as List).any((e) => (e as Map)['id'] == id);
-        final memory = held == null
-            ? 'gone from memory'
-            : held.run.finished
-                ? 'in memory, ended'
-                : 'in memory, carried forward';
-        return '$memory; '
-            '${discard.evaluate().isEmpty ? 'no card' : 'its card shown'}; '
-            '${stored ? 'in the vault' : 'not in the vault'}';
+    '15. a discard the vault refuses leaves the invite as it was, and says '
+    'so',
+    (t) async {
+      // Tall enough for the whole of the card, Discard at its foot.
+      await t.binding.setSurfaceSize(const Size(800, 2400));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final seen = <String>[];
+      for (final lang in const ['en', 'es']) {
+        final locale = Locale(lang);
+        final l = lookupAppLocalizations(locale);
+        late Person dee;
+        late String id;
+        await t.runAsync(() async {
+          dee = await person('Dee$lang', url: 'ws://127.0.0.1:1');
+          id = (await dee.invites.create()).id;
+        });
+        await t.pumpWidget(tab(dee, const ConnectTab(), locale: locale));
+        await t.pump();
+        await drain(t, [dee.invites]); // the round the tab began, over
+        final discard = find.text(l.connectDiscard);
+        // Where the invite is: in memory, and whether its run goes on; on
+        // screen; in the vault.
+        Future<String> where() async {
+          final held = dee.invites.invites.where((i) => i.id == id).firstOrNull;
+          final raw = await t.runAsync(
+            () => dee.vault.kvGet('connect_invites'),
+          );
+          final stored = raw != null &&
+              (jsonDecode(raw) as List).any((e) => (e as Map)['id'] == id);
+          final memory = held == null
+              ? 'gone from memory'
+              : held.run.finished
+                  ? 'in memory, ended'
+                  : 'in memory, carried forward';
+          return '$memory; '
+              '${discard.evaluate().isEmpty ? 'no card' : 'its card shown'}; '
+              '${stored ? 'in the vault' : 'not in the vault'}';
+        }
+
+        await t.runAsync(() => refuseWrites(dee));
+        await t.tap(discard);
+        await settleUntil(t, () => find.byType(SnackBar).evaluate().isNotEmpty);
+        final own = showing(lang, 'connectNotSaved');
+        seen.add(
+          '$lang, refused: ${own ? 'its own line' : 'not its line'}; '
+          '${await where()}',
+        );
+        await dismissSnackBar(t);
+        await t.runAsync(() => allowWrites(dee));
+        await t.tap(discard);
+        await settleUntil(t, () => discard.evaluate().isEmpty);
+        seen.add('$lang, pressed again: ${await where()}');
+        await t.pumpWidget(const SizedBox());
       }
 
-      await t.runAsync(() => refuseWrites(dee));
-      await t.tap(discard);
-      await settleUntil(t, () => find.byType(SnackBar).evaluate().isNotEmpty);
-      final own = showing(lang, 'connectNotSaved');
-      seen.add('$lang, refused: ${own ? 'its own line' : 'not its line'}; '
-          '${await where()}');
-      await dismissSnackBar(t);
-      await t.runAsync(() => allowWrites(dee));
-      await t.tap(discard);
-      await settleUntil(t, () => discard.evaluate().isEmpty);
-      seen.add('$lang, pressed again: ${await where()}');
-      await t.pumpWidget(const SizedBox());
-    }
-
-    expect(seen, [
-      for (final lang in const ['en', 'es']) ...[
-        '$lang, refused: its own line; in memory, carried forward; its card '
-            'shown; in the vault',
-        '$lang, pressed again: gone from memory; no card; not in the vault',
-      ],
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      expect(seen, [
+        for (final lang in const ['en', 'es']) ...[
+          '$lang, refused: its own line; in memory, carried forward; its card '
+              'shown; in the vault',
+          '$lang, pressed again: gone from memory; no card; not in the vault',
+        ],
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   testWidgets(
-      '16. a stop to a group link\'s wait that the vault refuses leaves the '
-      'wait as it was, and says so', (t) async {
-    final seen = <String>[];
-    for (final lang in const ['en', 'es']) {
-      final locale = Locale(lang);
-      final l = lookupAppLocalizations(locale);
-      late Person owen;
-      late String id;
-      // Owen made a group link, and went ahead with whoever answered it:
-      // their go-ahead is awaited.
-      await t.runAsync(() async {
-        owen = await person('Owen$lang', url: 'ws://127.0.0.1:1');
-        final joiner = await ZIdentity.generate();
-        final code = (await joiner.bundle(displayName: 'Jo')).encode();
-        await owen.svc.addContactFromCode(code);
-        final rid = await (await ContactBundle.decode(code)).routingId();
-        final gid = await owen.svc.createGroup('Book club', [rid]);
-        final waiting = await owen.svc.expectLinkJoin(rid, gid,
+    '16. a stop to a group link\'s wait that the vault refuses leaves the '
+    'wait as it was, and says so',
+    (t) async {
+      final seen = <String>[];
+      for (final lang in const ['en', 'es']) {
+        final locale = Locale(lang);
+        final l = lookupAppLocalizations(locale);
+        late Person owen;
+        late String id;
+        // Owen made a group link, and went ahead with whoever answered it:
+        // their go-ahead is awaited.
+        await t.runAsync(() async {
+          owen = await person('Owen$lang', url: 'ws://127.0.0.1:1');
+          final joiner = await ZIdentity.generate();
+          final code = (await joiner.bundle(displayName: 'Jo')).encode();
+          await owen.svc.addContactFromCode(code);
+          final rid = await (await ContactBundle.decode(code)).routingId();
+          final gid = await owen.svc.createGroup('Book club', [rid]);
+          final waiting = await owen.svc.expectLinkJoin(
+            rid,
+            gid,
             issuedMs: DateTime.now().millisecondsSinceEpoch,
             joinerKnows: true,
             tag: Uint8List.fromList(
-                List.generate(connectGoAheadTagBytes, (i) => i + 1)));
-        expect(waiting, LinkJoinOutcome.waiting);
-        id = owen.svc.pendingLinkJoins.single.id;
-      });
-      await t.pumpWidget(tab(owen, const ConnectLinkWaits(), locale: locale));
-      await t.pump();
-      final stop = find.text(l.connectLinkWaitStop);
-      Future<String> where() async {
-        final raw = await t.runAsync(() => owen.vault.kvGet('group_links'));
-        final stored = raw != null &&
-            ((jsonDecode(raw) as Map)['adds'] as Map).containsKey(id);
-        final held = owen.svc.pendingLinkJoins.any((w) => w.id == id);
-        return '${held ? 'awaited' : 'not awaited'}; '
-            '${stop.evaluate().isEmpty ? 'not listed' : 'listed'}; '
-            '${stored ? 'in the vault' : 'not in the vault'}';
+              List.generate(connectGoAheadTagBytes, (i) => i + 1),
+            ),
+          );
+          expect(waiting, LinkJoinOutcome.waiting);
+          id = owen.svc.pendingLinkJoins.single.id;
+        });
+        await t.pumpWidget(tab(owen, const ConnectLinkWaits(), locale: locale));
+        await t.pump();
+        final stop = find.text(l.connectLinkWaitStop);
+        Future<String> where() async {
+          final raw = await t.runAsync(() => owen.vault.kvGet('group_links'));
+          final stored = raw != null &&
+              ((jsonDecode(raw) as Map)['adds'] as Map).containsKey(id);
+          final held = owen.svc.pendingLinkJoins.any((w) => w.id == id);
+          return '${held ? 'awaited' : 'not awaited'}; '
+              '${stop.evaluate().isEmpty ? 'not listed' : 'listed'}; '
+              '${stored ? 'in the vault' : 'not in the vault'}';
+        }
+
+        await t.runAsync(
+          () => owen.vault.db.execute(
+            'CREATE TEMP TRIGGER refuse_links BEFORE INSERT ON kv '
+            "WHEN NEW.k = 's:group_links' "
+            "BEGIN SELECT RAISE(ABORT, 'database is locked'); END",
+          ),
+        );
+        await t.tap(stop);
+        await settleUntil(t, () => find.byType(SnackBar).evaluate().isNotEmpty);
+        final own = showing(lang, 'connectNotSaved');
+        seen.add(
+          '$lang, refused: ${own ? 'its own line' : 'not its line'}; '
+          '${await where()}',
+        );
+        await dismissSnackBar(t);
+        await t.runAsync(
+          () => owen.vault.db.execute('DROP TRIGGER refuse_links'),
+        );
+        await t.tap(stop);
+        await settleUntil(t, () => stop.evaluate().isEmpty);
+        seen.add('$lang, stopped again: ${await where()}');
+        await t.pumpWidget(const SizedBox());
       }
 
-      await t.runAsync(() => owen.vault.db.execute(
-          'CREATE TEMP TRIGGER refuse_links BEFORE INSERT ON kv '
-          "WHEN NEW.k = 's:group_links' "
-          "BEGIN SELECT RAISE(ABORT, 'database is locked'); END"));
-      await t.tap(stop);
-      await settleUntil(t, () => find.byType(SnackBar).evaluate().isNotEmpty);
-      final own = showing(lang, 'connectNotSaved');
-      seen.add('$lang, refused: ${own ? 'its own line' : 'not its line'}; '
-          '${await where()}');
-      await dismissSnackBar(t);
-      await t.runAsync(
-          () => owen.vault.db.execute('DROP TRIGGER refuse_links'));
-      await t.tap(stop);
-      await settleUntil(t, () => stop.evaluate().isEmpty);
-      seen.add('$lang, stopped again: ${await where()}');
-      await t.pumpWidget(const SizedBox());
-    }
-
-    expect(seen, [
-      for (final lang in const ['en', 'es']) ...[
-        '$lang, refused: its own line; awaited; listed; in the vault',
-        '$lang, stopped again: not awaited; not listed; not in the vault',
-      ],
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      expect(seen, [
+        for (final lang in const ['en', 'es']) ...[
+          '$lang, refused: its own line; awaited; listed; in the vault',
+          '$lang, stopped again: not awaited; not listed; not in the vault',
+        ],
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   testWidgets(
-      '17. a step the relay refuses is said as its refusal, not as a relay '
-      'that could not be reached', (t) async {
-    final via = 'ws://127.0.0.1:${link.port}';
-    final seen = <String>[];
-    for (final lang in const ['en', 'es']) {
-      final locale = Locale(lang);
-      // What the card says of the last round.
-      String card() => showing(lang, 'connectFailedRefused')
-          ? 'the relay refused it'
-          : showing(lang, 'connectFailedRelay')
-              ? 'the relay could not be reached'
-              : 'nothing';
-      late Person alice;
-      await t.runAsync(() async {
-        alice = await person('Alice$lang', url: via);
-        await alice.invites.create();
-        // Message 1 refused as the relay refuses a send to a mailbox that
-        // holds all it may (§12.4).
-        refuseAt = (id: 'z-connect-c1', code: 'queue_full', named: true);
-        await alice.invites.pump();
-      });
-      expect(refuseAt, isNull, reason: 'the post met the refusal');
-      await t.pumpWidget(tab(alice, const ConnectTab(), locale: locale));
-      await t.pump();
-      seen.add('$lang, its mailbox full: ${card()}');
-      // The round the tab began posts it again, and the relay takes it.
-      await drain(t, [alice.invites]);
-      await t.pump();
-      seen.add('$lang, taken: ${card()}');
-      await t.pumpWidget(const SizedBox());
-    }
+    '17. a step the relay refuses is said as its refusal, not as a relay '
+    'that could not be reached',
+    (t) async {
+      final via = 'ws://127.0.0.1:${link.port}';
+      final seen = <String>[];
+      for (final lang in const ['en', 'es']) {
+        final locale = Locale(lang);
+        // What the card says of the last round.
+        String card() => showing(lang, 'connectFailedRefused')
+            ? 'the relay refused it'
+            : showing(lang, 'connectFailedRelay')
+                ? 'the relay could not be reached'
+                : 'nothing';
+        late Person alice;
+        await t.runAsync(() async {
+          alice = await person('Alice$lang', url: via);
+          await alice.invites.create();
+          // Message 1 refused as the relay refuses a send to a mailbox that
+          // holds all it may (§12.4).
+          refuseAt = (id: 'z-connect-c1', code: 'queue_full', named: true);
+          await alice.invites.pump();
+        });
+        expect(refuseAt, isNull, reason: 'the post met the refusal');
+        await t.pumpWidget(tab(alice, const ConnectTab(), locale: locale));
+        await t.pump();
+        seen.add('$lang, its mailbox full: ${card()}');
+        // The round the tab began posts it again, and the relay takes it.
+        await drain(t, [alice.invites]);
+        await t.pump();
+        seen.add('$lang, taken: ${card()}');
+        await t.pumpWidget(const SizedBox());
+      }
 
-    expect(seen, [
-      for (final lang in const ['en', 'es']) ...[
-        '$lang, its mailbox full: the relay refused it',
-        '$lang, taken: nothing',
-      ],
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      expect(seen, [
+        for (final lang in const ['en', 'es']) ...[
+          '$lang, its mailbox full: the relay refused it',
+          '$lang, taken: nothing',
+        ],
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   testWidgets(
       '18. an invite made, opened or said yes to while the vault refuses its '
@@ -1710,8 +1990,12 @@ void main() {
     // [button] pressed on [p]'s tab while [p]'s vault refuses every write of
     // the invites: whether a round ran before the press was over, and
     // whether the polls ran more after it.
-    Future<String> refusedPress(String name, Person p, Finder button,
-        {String? typed}) async {
+    Future<String> refusedPress(
+      String name,
+      Person p,
+      Finder button, {
+      String? typed,
+    }) async {
       await t.pumpWidget(tab(p, const ConnectTab()));
       await t.pump();
       await drain(t, [p.invites]); // the round the tab begins as it opens
@@ -1724,17 +2008,24 @@ void main() {
       final atOnce = (rounds[name] ?? 0) - before;
       // A negative check over a window where nothing comes: twenty seconds
       // is many polls of [poll], and each round a second and a half.
-      await settleUntil(t, () => (rounds[name] ?? 0) - before > atOnce,
-          timeout: const Duration(seconds: 20));
+      await settleUntil(
+        t,
+        () => (rounds[name] ?? 0) - before > atOnce,
+        timeout: const Duration(seconds: 20),
+      );
       final later = (rounds[name] ?? 0) - before - atOnce;
       return '${atOnce > 0 ? 'a round as the press ended' : 'no round as the press ended'}, '
           '${later > 0 ? 'rounds after it' : 'none after it in 20 s'}';
     }
 
-    seen.add('Alice makes one: '
-        '${await refusedPress('Alice', alice, find.text(l.connectCreate))}');
+    seen.add(
+      'Alice makes one: '
+      '${await refusedPress('Alice', alice, find.text(l.connectCreate))}',
+    );
     final link = alice.invites.invites.single.link;
-    seen.add('Bob opens it: ${await refusedPress('Bob', bob, find.text(l.connectOpen), typed: link)}');
+    seen.add(
+      'Bob opens it: ${await refusedPress('Bob', bob, find.text(l.connectOpen), typed: link)}',
+    );
 
     // Dee holds one of Alice's, opened from a link and waiting for a yes.
     late String held;
@@ -1777,9 +2068,11 @@ void main() {
         x.sas != null && x.sas == other.invites.invites.single.sas
             ? 'at one string'
             : 'not at the digits';
-    seen.add('once the vault takes writes: Alice and Bob '
-        '${pair(aBob, bob)}, Alice and Dee ${pair(aDee, dee)}; '
-        '${allStored ? 'every invite in its vault' : 'not every invite in its vault'}');
+    seen.add(
+      'once the vault takes writes: Alice and Bob '
+      '${pair(aBob, bob)}, Alice and Dee ${pair(aDee, dee)}; '
+      '${allStored ? 'every invite in its vault' : 'not every invite in its vault'}',
+    );
     for (final p in [alice, bob, dee]) {
       p.invites.pause();
     }
@@ -1795,58 +2088,80 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 5)));
 
   test(
-      '19. every refusal PROTOCOL §12.2 names, and one it does not, is the '
-      'relay\'s refusal; a link lost is a relay that could not be reached',
-      () async {
-    final alice =
-        await person('Alice', url: 'ws://127.0.0.1:${link.port}');
-    final invite = await alice.invites.create();
-    // §12.2's codes; the five that refuse an envelope name it.
-    const codes = [
-      'rate_limited', 'bad_json', 'internal', 'bad_auth', 'not_authed',
-      'bad_send', 'too_large', 'bad_push', 'unknown_frame', 'queue_full',
-      'store_full', 'pow_required', 'bad_intro', 'push_refused',
-      'intro_full', 'bad_ikey', 'anon_only',
-    ];
-    const named = {
-      'too_large', 'bad_send', 'queue_full', 'store_full', 'pow_required',
-    };
-    final seen = <String>[];
-    // One round, its failure read from the card's kind.
-    Future<void> round(String what) async {
-      invite.lastFailure = null;
-      await alice.invites.pump();
-      seen.add('$what: ${invite.lastFailure?.name ?? 'carried forward'}');
-    }
+    '19. every refusal PROTOCOL §12.2 names, and one it does not, is the '
+    'relay\'s refusal; a link lost is a relay that could not be reached',
+    () async {
+      final alice = await person('Alice', url: 'ws://127.0.0.1:${link.port}');
+      final invite = await alice.invites.create();
+      // §12.2's codes; the five that refuse an envelope name it.
+      const codes = [
+        'rate_limited',
+        'bad_json',
+        'internal',
+        'bad_auth',
+        'not_authed',
+        'bad_send',
+        'too_large',
+        'bad_push',
+        'unknown_frame',
+        'queue_full',
+        'store_full',
+        'pow_required',
+        'bad_intro',
+        'push_refused',
+        'intro_full',
+        'bad_ikey',
+        'anon_only',
+      ];
+      const named = {
+        'too_large',
+        'bad_send',
+        'queue_full',
+        'store_full',
+        'pow_required',
+      };
+      final seen = <String>[];
+      // One round, its failure read from the card's kind.
+      Future<void> round(String what) async {
+        invite.lastFailure = null;
+        await alice.invites.pump();
+        seen.add('$what: ${invite.lastFailure?.name ?? 'carried forward'}');
+      }
 
-    for (final code in codes) {
-      refuseAt = (id: 'z-connect-c1', code: code, named: named.contains(code));
-      await round(code);
-      expect(refuseAt, isNull, reason: 'message 1 met $code');
-    }
-    // A code no relay this build knows of sends.
-    refuseAt = (id: 'z-connect-c1', code: 'mailbox_moved', named: true);
-    await round('mailbox_moved, a code §12.2 does not name');
-    // An error frame that names no code, with the envelope's id and without.
-    refuseAt = (id: 'z-connect-c1', code: null, named: true);
-    await round('an error naming no code, with the id');
-    refuseAt = (id: 'z-connect-c1', code: null, named: false);
-    await round('an error naming no code, without it');
-    refuseAuth = 'bad_auth';
-    await round('the authentication refused');
-    expect(refuseAuth, isNull, reason: 'the authentication met the refusal');
-    dropAt = (id: 'z-connect-c1', relayTakes: false);
-    await round('the link lost as message 1 goes');
+      for (final code in codes) {
+        refuseAt = (
+          id: 'z-connect-c1',
+          code: code,
+          named: named.contains(code),
+        );
+        await round(code);
+        expect(refuseAt, isNull, reason: 'message 1 met $code');
+      }
+      // A code no relay this build knows of sends.
+      refuseAt = (id: 'z-connect-c1', code: 'mailbox_moved', named: true);
+      await round('mailbox_moved, a code §12.2 does not name');
+      // An error frame that names no code, with the envelope's id and without.
+      refuseAt = (id: 'z-connect-c1', code: null, named: true);
+      await round('an error naming no code, with the id');
+      refuseAt = (id: 'z-connect-c1', code: null, named: false);
+      await round('an error naming no code, without it');
+      refuseAuth = 'bad_auth';
+      await round('the authentication refused');
+      expect(refuseAuth, isNull, reason: 'the authentication met the refusal');
+      dropAt = (id: 'z-connect-c1', relayTakes: false);
+      await round('the link lost as message 1 goes');
 
-    expect(seen, [
-      for (final code in codes) '$code: refused',
-      'mailbox_moved, a code §12.2 does not name: refused',
-      'an error naming no code, with the id: refused',
-      'an error naming no code, without it: refused',
-      'the authentication refused: refused',
-      'the link lost as message 1 goes: relay',
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      expect(seen, [
+        for (final code in codes) '$code: refused',
+        'mailbox_moved, a code §12.2 does not name: refused',
+        'an error naming no code, with the id: refused',
+        'an error naming no code, without it: refused',
+        'the authentication refused: refused',
+        'the link lost as message 1 goes: relay',
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   test(
       '20. a ConnectInvites put away while a write of its invites is out '
@@ -1874,8 +2189,10 @@ void main() {
           case 'opens one':
             link = (await alice.invites.create()).link;
           case 'says yes to one':
-            held = await bob.invites
-                .open((await alice.invites.create()).link, consented: false);
+            held = await bob.invites.open(
+              (await alice.invites.create()).link,
+              consented: false,
+            );
           case 'discards one' || 'stops one at a mismatch':
             held = await bob.invites.create();
         }

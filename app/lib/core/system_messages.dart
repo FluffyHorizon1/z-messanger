@@ -169,8 +169,10 @@ abstract final class DevlistAlertKind {
 }
 
 /// The stored form of a device-list alert.
-String devlistAlertBody(String kind,
-        [Map<String, Object?> params = const {}]) =>
+String devlistAlertBody(
+  String kind, [
+  Map<String, Object?> params = const {},
+]) =>
     jsonEncode({'k': kind, ...params});
 
 /// Whether [stored] is the alert a refused list leaves when it named a device

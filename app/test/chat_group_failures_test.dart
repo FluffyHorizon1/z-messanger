@@ -137,9 +137,11 @@ class _Reading {
 
   /// An exception's own words: its type, or what dart:io, SQLite and the
   /// service put in one — what these screens showed until 2026-10-31.
-  static final leak = RegExp('Exception|Bad state|errno|OS Error|sqlite|'
-      'database is locked|INSERT INTO|attachment too large|'
-      'no such attachment|already active|Cannot open file');
+  static final leak = RegExp(
+    'Exception|Bad state|errno|OS Error|sqlite|'
+    'database is locked|INSERT INTO|attachment too large|'
+    'no such attachment|already active|Cannot open file',
+  );
 
   /// The ARB's line [key], with [args] in it; null when it has none.
   String? line(String key, [Map<String, String> args = const {}]) {
@@ -170,15 +172,20 @@ class _Reading {
     final own = line(key, args);
     final shown = own != null && find.text(own).evaluate().isNotEmpty;
     final leaked = texts().where(leak.hasMatch).toList();
-    seen.add('$lang, $what: ${shown ? 'its own line' : 'not its line'}; '
-        'exception text: ${leaked.isEmpty ? 'none' : leaked.first}');
+    seen.add(
+      '$lang, $what: ${shown ? 'its own line' : 'not its line'}; '
+      'exception text: ${leaked.isEmpty ? 'none' : leaked.first}',
+    );
   }
 }
 
 /// Pump until [cond] holds, letting real work run in between: a widget
 /// test's clock is fake, and the vault is real files and a real database.
-Future<void> _settleUntil(WidgetTester t, bool Function() cond,
-    {required String what}) async {
+Future<void> _settleUntil(
+  WidgetTester t,
+  bool Function() cond, {
+  required String what,
+}) async {
   final deadline = DateTime.now().add(const Duration(seconds: 60));
   await t.pump();
   while (!cond()) {
@@ -186,19 +193,28 @@ Future<void> _settleUntil(WidgetTester t, bool Function() cond,
       throw TimeoutException('condition not met: $what');
     }
     await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 40)));
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+    );
     await t.pump(const Duration(milliseconds: 16));
   }
 }
 
 /// [act], and the screen let run until it says something; then what it said
 /// is read ([key]'s line, with [args]) and put away, for the next.
-Future<void> _fails(WidgetTester t, _Reading r, String what, String key,
-    Future<void> Function() act,
-    [Map<String, String> args = const {}]) async {
+Future<void> _fails(
+  WidgetTester t,
+  _Reading r,
+  String what,
+  String key,
+  Future<void> Function() act, [
+  Map<String, String> args = const {},
+]) async {
   await act();
-  await _settleUntil(t, () => find.byType(SnackBar).evaluate().isNotEmpty,
-      what: 'something said of $what');
+  await _settleUntil(
+    t,
+    () => find.byType(SnackBar).evaluate().isNotEmpty,
+    what: 'something said of $what',
+  );
   r.said(what, key, args);
   t
       .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
@@ -222,24 +238,30 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
-        const MethodChannel('com.llfbandit.record/messages'), (call) async {
-      final args = call.arguments;
-      final id = args is Map ? args['recorderId'] : null;
-      switch (call.method) {
-        case 'create':
-          messenger.setMockStreamHandler(
+      const MethodChannel('com.llfbandit.record/messages'),
+      (call) async {
+        final args = call.arguments;
+        final id = args is Map ? args['recorderId'] : null;
+        switch (call.method) {
+          case 'create':
+            messenger.setMockStreamHandler(
               EventChannel('com.llfbandit.record/events/$id'),
-              MockStreamHandler.inline(onListen: (args, events) {}));
-          messenger.setMockStreamHandler(
+              MockStreamHandler.inline(onListen: (args, events) {}),
+            );
+            messenger.setMockStreamHandler(
               EventChannel('com.llfbandit.record/eventsRecord/$id'),
-              MockStreamHandler.inline(onListen: (args, events) {
-                mic = events;
-              }));
-        case 'hasPermission':
-          return true;
-      }
-      return null;
-    });
+              MockStreamHandler.inline(
+                onListen: (args, events) {
+                  mic = events;
+                },
+              ),
+            );
+          case 'hasPermission':
+            return true;
+        }
+        return null;
+      },
+    );
   });
 
   tearDownAll(() {
@@ -262,17 +284,18 @@ void main() {
         vault: vault,
         identity: identity,
         displayName: name,
-        transport:
-            Transport(identity: identity, serverUrl: 'ws://127.0.0.1:1'),
+        transport: Transport(identity: identity, serverUrl: 'ws://127.0.0.1:1'),
       );
       await svc.transport.stop();
       return svc;
     }))!;
-    addTearDown(() => t.runAsync(() async {
-          await svc.transport.stop();
-          svc.dispose();
-          await svc.vault.db.close();
-        }));
+    addTearDown(
+      () => t.runAsync(() async {
+        await svc.transport.stop();
+        svc.dispose();
+        await svc.vault.db.close();
+      }),
+    );
     return svc;
   }
 
@@ -291,7 +314,8 @@ void main() {
     final held = await vault.kvGet('identity');
     final identity = held != null
         ? await ZIdentity.fromJson(
-            (jsonDecode(held) as Map).cast<String, Object?>())
+            (jsonDecode(held) as Map).cast<String, Object?>(),
+          )
         : await ZIdentity.generate();
     if (held == null) {
       await vault.kvPut('identity', jsonEncode(identity.toJson()));
@@ -316,12 +340,18 @@ void main() {
   /// [svc]'s storage refusing every new row of [table] (that [when] holds
   /// for) from here on, as a full or locked database does.
   Future<void> refuse(ChatService svc, String table, {String? when}) =>
-      svc.vault.db.execute('CREATE TEMP TRIGGER refuse_$table BEFORE INSERT '
-          'ON $table ${when == null ? '' : 'WHEN $when '}'
-          "BEGIN SELECT RAISE(ABORT, 'database is locked'); END");
+      svc.vault.db.execute(
+        'CREATE TEMP TRIGGER refuse_$table BEFORE INSERT '
+        'ON $table ${when == null ? '' : 'WHEN $when '}'
+        "BEGIN SELECT RAISE(ABORT, 'database is locked'); END",
+      );
 
-  Widget app(ChatService svc, Widget home, Locale locale,
-          {double textScale = 1}) =>
+  Widget app(
+    ChatService svc,
+    Widget home,
+    Locale locale, {
+    double textScale = 1,
+  }) =>
       ChangeNotifierProvider<ChatService>.value(
         value: svc,
         child: MaterialApp(
@@ -334,8 +364,9 @@ void main() {
           // The size the person set their text to, as the platform hands
           // it over.
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(textScale)),
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
             child: child!,
           ),
           home: home,
@@ -346,8 +377,12 @@ void main() {
   /// marks it — its last write over before anything is asked of the screen,
   /// so that none is left running when the test puts the vault away.
   Future<void> openChat(
-      WidgetTester t, ChatService svc, String rid, Locale locale,
-      {double textScale = 1}) async {
+    WidgetTester t,
+    ChatService svc,
+    String rid,
+    Locale locale, {
+    double textScale = 1,
+  }) async {
     var opened = false;
     void heard() {
       if (svc.openChatRid == rid) opened = true;
@@ -355,216 +390,313 @@ void main() {
 
     svc.addListener(heard);
     await t.pumpWidget(
-        app(svc, ChatScreen(rid: rid), locale, textScale: textScale));
+      app(svc, ChatScreen(rid: rid), locale, textScale: textScale),
+    );
     await _settleUntil(t, () => opened, what: 'the chat marked open');
     svc.removeListener(heard);
   }
 
   /// Record [sound] and send it as a voice message.
   Future<void> recordAndSend(
-      WidgetTester t, AppLocalizations l, Uint8List sound) async {
+    WidgetTester t,
+    AppLocalizations l,
+    Uint8List sound,
+  ) async {
     mic = null;
     await t.tap(find.byTooltip(l.chatRecordVoice));
     await _settleUntil(
-        t,
-        () =>
-            mic != null &&
-            find.text(l.chatRecordingHint).evaluate().isNotEmpty,
-        what: 'recording');
+      t,
+      () => mic != null && find.text(l.chatRecordingHint).evaluate().isNotEmpty,
+      what: 'recording',
+    );
     mic!.success(sound);
     await t.pump();
     await t.tap(find.byTooltip(l.chatSendVoice));
   }
 
   testWidgets(
-      '1. a message the storage refuses to keep says so, and one over the '
-      'limit says that; none is sent', (t) async {
-    final seen = <String>[];
-    // Two seconds heard, and as much sound as one message can carry, which
-    // the voice message's header then takes over it.
-    final heard = Uint8List(2 * 2 * voiceSampleRate);
-    final tooLong = Uint8List(maxAttachmentBytes);
-    for (final lang in const ['en', 'es']) {
-      final locale = Locale(lang);
-      final l = lookupAppLocalizations(locale);
-      final r = _Reading(t, lang, seen);
-      final svc = await person(t, 'send$lang');
-      late String rid, gid;
-      await t.runAsync(() async {
-        rid = await contact(svc, 'Pat');
-        gid = await svc.createGroup('Two', [rid, await contact(svc, 'Quinn')]);
-        await svc.waitForGroupFanout(gid);
-        await refuse(svc, 'messages');
-      });
-      final picker = _HandingPicker();
-      FilePicker.platform = picker;
+    '1. a message the storage refuses to keep says so, and one over the '
+    'limit says that; none is sent',
+    (t) async {
+      final seen = <String>[];
+      // Two seconds heard, and as much sound as one message can carry, which
+      // the voice message's header then takes over it.
+      final heard = Uint8List(2 * 2 * voiceSampleRate);
+      final tooLong = Uint8List(maxAttachmentBytes);
+      for (final lang in const ['en', 'es']) {
+        final locale = Locale(lang);
+        final l = lookupAppLocalizations(locale);
+        final r = _Reading(t, lang, seen);
+        final svc = await person(t, 'send$lang');
+        late String rid, gid;
+        await t.runAsync(() async {
+          rid = await contact(svc, 'Pat');
+          gid = await svc.createGroup('Two', [
+            rid,
+            await contact(svc, 'Quinn'),
+          ]);
+          await svc.waitForGroupFanout(gid);
+          await refuse(svc, 'messages');
+        });
+        final picker = _HandingPicker();
+        FilePicker.platform = picker;
 
-      await t.pumpWidget(app(svc, ChatScreen(rid: rid), locale));
-      await _settleUntil(
-          t, () => find.byTooltip(l.chatAttachFile).evaluate().isNotEmpty,
-          what: 'the composer');
-      await _fails(t, r, 'a text the storage refused', 'chatFailedStorage',
-          () async {
-        await t.enterText(find.byType(TextField), 'Hello');
-        await t.tap(find.byIcon(Icons.arrow_upward));
-      });
-      await _fails(t, r, 'a voice message the storage refused',
-          'chatFailedStorage', () => recordAndSend(t, l, heard));
-      picker.bytes = Uint8List.fromList(List.generate(4096, (i) => i % 251));
-      await _fails(t, r, 'a file the storage refused', 'chatFailedStorage',
-          () => t.tap(find.byTooltip(l.chatAttachFile)));
-      await _fails(t, r, 'a voice message over the limit', 'chatFileTooLarge',
-          () => recordAndSend(t, l, tooLong), {'limit': r.limit});
-      picker.bytes = Uint8List(maxAttachmentBytes + 1);
-      await _fails(t, r, 'a file over the limit', 'chatFileTooLarge',
-          () => t.tap(find.byTooltip(l.chatAttachFile)), {'limit': r.limit});
-
-      await t.pumpWidget(app(svc, ChatScreen(rid: gid), locale));
-      await _settleUntil(
-          t, () => find.byTooltip(l.chatRecordVoice).evaluate().isNotEmpty,
-          what: 'the group\'s composer');
-      await _fails(t, r, 'a voice message to a group the storage refused',
-          'chatFailedStorage', () => recordAndSend(t, l, heard));
-      // Kept, as a voice message to a group that does not go is (48.3):
-      // discarded here, to record the next.
-      await t.tap(find.byTooltip(l.chatDiscard));
-      await t.pump();
-      await _fails(t, r, 'a voice message to a group over the limit',
-          'chatFileTooLarge', () => recordAndSend(t, l, tooLong),
-          {'limit': r.limit});
-
-      final sent = [
-        for (final c in [rid, gid])
-          ...?svc.messagesByChat[c]?.where((m) =>
-              m.outgoing && const {'text', 'gtext', 'file'}.contains(m.kind)),
-      ];
-      seen.add('$lang: ${sent.isEmpty ? 'nothing' : '${sent.length}'} sent');
-      await t.pumpWidget(const SizedBox());
-    }
-
-    expect(seen, [
-      for (final lang in const ['en', 'es']) ...[
-        for (final what in const [
+        await t.pumpWidget(app(svc, ChatScreen(rid: rid), locale));
+        await _settleUntil(
+          t,
+          () => find.byTooltip(l.chatAttachFile).evaluate().isNotEmpty,
+          what: 'the composer',
+        );
+        await _fails(
+          t,
+          r,
           'a text the storage refused',
+          'chatFailedStorage',
+          () async {
+            await t.enterText(find.byType(TextField), 'Hello');
+            await t.tap(find.byIcon(Icons.arrow_upward));
+          },
+        );
+        await _fails(
+          t,
+          r,
           'a voice message the storage refused',
+          'chatFailedStorage',
+          () => recordAndSend(t, l, heard),
+        );
+        picker.bytes = Uint8List.fromList(List.generate(4096, (i) => i % 251));
+        await _fails(
+          t,
+          r,
           'a file the storage refused',
+          'chatFailedStorage',
+          () => t.tap(find.byTooltip(l.chatAttachFile)),
+        );
+        await _fails(
+          t,
+          r,
           'a voice message over the limit',
+          'chatFileTooLarge',
+          () => recordAndSend(t, l, tooLong),
+          {'limit': r.limit},
+        );
+        picker.bytes = Uint8List(maxAttachmentBytes + 1);
+        await _fails(
+          t,
+          r,
           'a file over the limit',
+          'chatFileTooLarge',
+          () => t.tap(find.byTooltip(l.chatAttachFile)),
+          {'limit': r.limit},
+        );
+
+        await t.pumpWidget(app(svc, ChatScreen(rid: gid), locale));
+        await _settleUntil(
+          t,
+          () => find.byTooltip(l.chatRecordVoice).evaluate().isNotEmpty,
+          what: 'the group\'s composer',
+        );
+        await _fails(
+          t,
+          r,
           'a voice message to a group the storage refused',
+          'chatFailedStorage',
+          () => recordAndSend(t, l, heard),
+        );
+        // Kept, as a voice message to a group that does not go is (48.3):
+        // discarded here, to record the next.
+        await t.tap(find.byTooltip(l.chatDiscard));
+        await t.pump();
+        await _fails(
+          t,
+          r,
           'a voice message to a group over the limit',
-        ])
-          '$lang, $what: its own line; exception text: none',
-        '$lang: nothing sent',
-      ],
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+          'chatFileTooLarge',
+          () => recordAndSend(t, l, tooLong),
+          {'limit': r.limit},
+        );
+
+        final sent = [
+          for (final c in [rid, gid])
+            ...?svc.messagesByChat[c]?.where(
+              (m) =>
+                  m.outgoing &&
+                  const {'text', 'gtext', 'file'}.contains(m.kind),
+            ),
+        ];
+        seen.add('$lang: ${sent.isEmpty ? 'nothing' : '${sent.length}'} sent');
+        await t.pumpWidget(const SizedBox());
+      }
+
+      expect(seen, [
+        for (final lang in const ['en', 'es']) ...[
+          for (final what in const [
+            'a text the storage refused',
+            'a voice message the storage refused',
+            'a file the storage refused',
+            'a voice message over the limit',
+            'a file over the limit',
+            'a voice message to a group the storage refused',
+            'a voice message to a group over the limit',
+          ])
+            '$lang, $what: its own line; exception text: none',
+          '$lang: nothing sent',
+        ],
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   testWidgets(
-      '2. a forward and a reaction the storage refuses say so, and a file '
-      'that cannot be saved says it could not be', (t) async {
-    // The test's own 800×600, at which a message's action sheet is a little
-    // shorter than its items (criterion 7): Forward is brought into view
-    // before it is pressed.
-    final seen = <String>[];
-    for (final lang in const ['en', 'es']) {
-      final locale = Locale(lang);
-      final l = lookupAppLocalizations(locale);
-      final r = _Reading(t, lang, seen);
-      final svc = await person(t, 'acts$lang');
-      late String rid, fid;
-      await t.runAsync(() async {
-        rid = await contact(svc, 'Pat');
-        await contact(svc, 'Quinn');
-        await svc.sendText(rid, 'Hello');
-        await svc.sendFile(
+    '2. a forward and a reaction the storage refuses say so, and a file '
+    'that cannot be saved says it could not be',
+    (t) async {
+      // The test's own 800×600, at which a message's action sheet is a little
+      // shorter than its items (criterion 7): Forward is brought into view
+      // before it is pressed.
+      final seen = <String>[];
+      for (final lang in const ['en', 'es']) {
+        final locale = Locale(lang);
+        final l = lookupAppLocalizations(locale);
+        final r = _Reading(t, lang, seen);
+        final svc = await person(t, 'acts$lang');
+        late String rid, fid;
+        await t.runAsync(() async {
+          rid = await contact(svc, 'Pat');
+          await contact(svc, 'Quinn');
+          await svc.sendText(rid, 'Hello');
+          await svc.sendFile(
             rid,
             'notes.bin',
             Uint8List.fromList(List.generate(4096, (i) => i % 251)),
-            'application/octet-stream');
-        fid = svc.messagesByChat[rid]!
-            .singleWhere((m) => m.kind == 'file')
-            .fid!;
-      });
+            'application/octet-stream',
+          );
+          fid = svc.messagesByChat[rid]!
+              .singleWhere((m) => m.kind == 'file')
+              .fid!;
+        });
 
-      await t.pumpWidget(app(svc, ChatScreen(rid: rid), locale));
-      await _settleUntil(t, () => find.text('Hello').evaluate().isNotEmpty,
-          what: 'the chat');
-      await t.runAsync(() async {
-        await refuse(svc, 'messages');
-        await refuse(svc, 'reactions');
-      });
-      // A sheet's items are pressed once it is up, not while it rises.
-      final reply = find.text(l.chatReply).hitTestable();
-      final forward = find.text(l.chatForward).hitTestable();
-      final quinn = find.text('Quinn').hitTestable();
-      final thumbs = find.byTooltip(l.chatReactWith('👍')).hitTestable();
-      await t.longPress(find.text('Hello'));
-      await _settleUntil(t, () => reply.evaluate().isNotEmpty,
-          what: 'what can be done with it');
-      await t.ensureVisible(find.text(l.chatForward));
-      await _settleUntil(t, () => forward.evaluate().isNotEmpty,
-          what: 'Forward, scrolled to');
-      await t.tap(forward);
-      await _settleUntil(t, () => quinn.evaluate().isNotEmpty,
-          what: 'who it can go to');
-      await _fails(t, r, 'a forward the storage refused', 'chatFailedStorage',
-          () => t.tap(quinn));
-
-      await t.longPress(find.text('Hello'));
-      await _settleUntil(t, () => thumbs.evaluate().isNotEmpty,
-          what: 'the reactions');
-      await _fails(t, r, 'a reaction the storage refused', 'chatFailedStorage',
-          () => t.tap(thumbs));
-
-      // The file's sealed copy on this device is gone.
-      await t.runAsync(() => svc.vault.blobFile(fid).delete());
-      await _fails(t, r, 'a file that could not be saved',
-          'chatSaveFailedOther', () => t.tap(find.text(l.save)));
-      await t.pumpWidget(const SizedBox());
-    }
-
-    expect(seen, [
-      for (final lang in const ['en', 'es'])
-        for (final what in const [
+        await t.pumpWidget(app(svc, ChatScreen(rid: rid), locale));
+        await _settleUntil(
+          t,
+          () => find.text('Hello').evaluate().isNotEmpty,
+          what: 'the chat',
+        );
+        await t.runAsync(() async {
+          await refuse(svc, 'messages');
+          await refuse(svc, 'reactions');
+        });
+        // A sheet's items are pressed once it is up, not while it rises.
+        final reply = find.text(l.chatReply).hitTestable();
+        final forward = find.text(l.chatForward).hitTestable();
+        final quinn = find.text('Quinn').hitTestable();
+        final thumbs = find.byTooltip(l.chatReactWith('👍')).hitTestable();
+        await t.longPress(find.text('Hello'));
+        await _settleUntil(
+          t,
+          () => reply.evaluate().isNotEmpty,
+          what: 'what can be done with it',
+        );
+        await t.ensureVisible(find.text(l.chatForward));
+        await _settleUntil(
+          t,
+          () => forward.evaluate().isNotEmpty,
+          what: 'Forward, scrolled to',
+        );
+        await t.tap(forward);
+        await _settleUntil(
+          t,
+          () => quinn.evaluate().isNotEmpty,
+          what: 'who it can go to',
+        );
+        await _fails(
+          t,
+          r,
           'a forward the storage refused',
+          'chatFailedStorage',
+          () => t.tap(quinn),
+        );
+
+        await t.longPress(find.text('Hello'));
+        await _settleUntil(
+          t,
+          () => thumbs.evaluate().isNotEmpty,
+          what: 'the reactions',
+        );
+        await _fails(
+          t,
+          r,
           'a reaction the storage refused',
+          'chatFailedStorage',
+          () => t.tap(thumbs),
+        );
+
+        // The file's sealed copy on this device is gone.
+        await t.runAsync(() => svc.vault.blobFile(fid).delete());
+        await _fails(
+          t,
+          r,
           'a file that could not be saved',
-        ])
-          '$lang, $what: its own line; exception text: none',
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+          'chatSaveFailedOther',
+          () => t.tap(find.text(l.save)),
+        );
+        await t.pumpWidget(const SizedBox());
+      }
+
+      expect(seen, [
+        for (final lang in const ['en', 'es'])
+          for (final what in const [
+            'a forward the storage refused',
+            'a reaction the storage refused',
+            'a file that could not be saved',
+          ])
+            '$lang, $what: its own line; exception text: none',
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   testWidgets(
-      '3. a group the storage refuses to keep says so on the new-group screen',
-      (t) async {
-    final seen = <String>[];
-    for (final lang in const ['en', 'es']) {
-      final locale = Locale(lang);
-      final l = lookupAppLocalizations(locale);
-      final r = _Reading(t, lang, seen);
-      final svc = await person(t, 'group$lang');
-      await t.runAsync(() async {
-        await contact(svc, 'Pat');
-        await refuse(svc, 'kv', when: "NEW.k = 's:groups'");
-      });
+    '3. a group the storage refuses to keep says so on the new-group screen',
+    (t) async {
+      final seen = <String>[];
+      for (final lang in const ['en', 'es']) {
+        final locale = Locale(lang);
+        final l = lookupAppLocalizations(locale);
+        final r = _Reading(t, lang, seen);
+        final svc = await person(t, 'group$lang');
+        await t.runAsync(() async {
+          await contact(svc, 'Pat');
+          await refuse(svc, 'kv', when: "NEW.k = 's:groups'");
+        });
 
-      await t.pumpWidget(app(svc, const CreateGroupScreen(), locale));
-      await _settleUntil(t, () => find.text('Pat').evaluate().isNotEmpty,
-          what: 'the contacts');
-      await t.enterText(find.byType(TextField), 'Book club');
-      await t.tap(find.text('Pat'));
-      await t.pump();
-      await _fails(t, r, 'a group the storage refused', 'chatFailedStorage',
-          () => t.tap(find.text(l.grpCreateWithCount(1))));
-      await t.pumpWidget(const SizedBox());
-    }
+        await t.pumpWidget(app(svc, const CreateGroupScreen(), locale));
+        await _settleUntil(
+          t,
+          () => find.text('Pat').evaluate().isNotEmpty,
+          what: 'the contacts',
+        );
+        await t.enterText(find.byType(TextField), 'Book club');
+        await t.tap(find.text('Pat'));
+        await t.pump();
+        await _fails(
+          t,
+          r,
+          'a group the storage refused',
+          'chatFailedStorage',
+          () => t.tap(find.text(l.grpCreateWithCount(1))),
+        );
+        await t.pumpWidget(const SizedBox());
+      }
 
-    expect(seen, [
-      for (final lang in const ['en', 'es'])
-        '$lang, a group the storage refused: its own line; exception text: '
-            'none',
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      expect(seen, [
+        for (final lang in const ['en', 'es'])
+          '$lang, a group the storage refused: its own line; exception text: '
+              'none',
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   test(
       '4. each action has a line for each kind of failure, and none is the '
@@ -592,14 +724,17 @@ void main() {
       'the storage': storage!,
       'the disk': disk!,
       'the camera refusing Z': PlatformException(
-          code: 'camera_access_denied',
-          message: 'The user did not allow camera access.'),
+        code: 'camera_access_denied',
+        message: 'The user did not allow camera access.',
+      ),
       'the photo library refusing Z': PlatformException(
-          code: 'photo_access_denied',
-          message: 'The user did not allow photo access.'),
+        code: 'photo_access_denied',
+        message: 'The user did not allow photo access.',
+      ),
       'no camera': PlatformException(
-          code: 'no_available_camera',
-          message: 'No cameras available for taking pictures.'),
+        code: 'no_available_camera',
+        message: 'No cameras available for taking pictures.',
+      ),
       'anything else': StateError('no such attachment'),
     };
 
@@ -624,10 +759,12 @@ void main() {
           final text = chatFailureText(l, action, error);
           final key = [
             for (final e in lines.entries)
-              if (e.value == text) e.key
+              if (e.value == text) e.key,
           ];
-          seen.add('$lang, ${action.name}, $kind: '
-              '${key.isEmpty ? 'none of its lines' : key.single}');
+          seen.add(
+            '$lang, ${action.name}, $kind: '
+            '${key.isEmpty ? 'none of its lines' : key.single}',
+          );
           final message = error is PlatformException ? error.message : null;
           if (text.contains('$error') ||
               (message != null && text.contains(message)) ||
@@ -641,38 +778,63 @@ void main() {
     // What each action says, kind by kind, in the order of [kinds].
     const said = {
       ChatAction.send: [
-        'chatFailedStorage', 'chatFailedStorage', 'chatSendFailedOther',
-        'chatSendFailedOther', 'chatSendFailedOther', 'chatSendFailedOther',
+        'chatFailedStorage',
+        'chatFailedStorage',
+        'chatSendFailedOther',
+        'chatSendFailedOther',
+        'chatSendFailedOther',
+        'chatSendFailedOther',
       ],
       ChatAction.forward: [
-        'chatFailedStorage', 'chatFailedStorage', 'chatForwardFailedOther',
-        'chatForwardFailedOther', 'chatForwardFailedOther',
+        'chatFailedStorage',
+        'chatFailedStorage',
+        'chatForwardFailedOther',
+        'chatForwardFailedOther',
+        'chatForwardFailedOther',
         'chatForwardFailedOther',
       ],
       ChatAction.react: [
-        'chatFailedStorage', 'chatFailedStorage', 'chatReactionFailedOther',
-        'chatReactionFailedOther', 'chatReactionFailedOther',
+        'chatFailedStorage',
+        'chatFailedStorage',
+        'chatReactionFailedOther',
+        'chatReactionFailedOther',
+        'chatReactionFailedOther',
         'chatReactionFailedOther',
       ],
       // A pick writes nothing: the storage is not what refused it.
       ChatAction.attach: [
-        'chatAttachFailed', 'chatAttachFailed', 'chatAttachNoAccess',
-        'chatAttachNoAccess', 'chatAttachFailed', 'chatAttachFailed',
+        'chatAttachFailed',
+        'chatAttachFailed',
+        'chatAttachNoAccess',
+        'chatAttachNoAccess',
+        'chatAttachFailed',
+        'chatAttachFailed',
       ],
       // Nor does the file browser; what can fail after it is reading the
       // copy it handed over.
       ChatAction.pickFile: [
-        'chatPickFailed', 'chatPickReadFailed', 'chatPickFailed',
-        'chatPickFailed', 'chatPickFailed', 'chatPickFailed',
+        'chatPickFailed',
+        'chatPickReadFailed',
+        'chatPickFailed',
+        'chatPickFailed',
+        'chatPickFailed',
+        'chatPickFailed',
       ],
       // Nor does a save write to the vault: what it writes is the person's.
       ChatAction.save: [
-        'chatSaveFailedOther', 'chatSaveFailedOther', 'chatSaveFailedOther',
-        'chatSaveFailedOther', 'chatSaveFailedOther', 'chatSaveFailedOther',
+        'chatSaveFailedOther',
+        'chatSaveFailedOther',
+        'chatSaveFailedOther',
+        'chatSaveFailedOther',
+        'chatSaveFailedOther',
+        'chatSaveFailedOther',
       ],
       ChatAction.createGroup: [
-        'chatFailedStorage', 'chatFailedStorage', 'grpCreateFailedOther',
-        'grpCreateFailedOther', 'grpCreateFailedOther',
+        'chatFailedStorage',
+        'chatFailedStorage',
+        'grpCreateFailedOther',
+        'grpCreateFailedOther',
+        'grpCreateFailedOther',
         'grpCreateFailedOther',
       ],
     };
@@ -696,18 +858,25 @@ void main() {
     ]) {
       final lines = File('lib/ui/$name').readAsLinesSync();
       final caught = {
-        for (final m in RegExp(r'catch \((\w+)(?:,\s*(\w+))?\)')
-            .allMatches(lines.join('\n'))) ...[
-          m[1]!,
-          if (m[2] != null) m[2]!,
-        ],
+        for (final m in RegExp(
+          r'catch \((\w+)(?:,\s*(\w+))?\)',
+        ).allMatches(lines.join('\n'))) ...[m[1]!, if (m[2] != null) m[2]!],
       }..remove('_');
       // Every one of the three catches something: none found means the
       // pattern no longer reads them, not that they are clean.
       expect(caught, isNotEmpty, reason: '$name: no catch read');
       for (final v in caught) {
-        final told = RegExp(r'\$' '$v' r'\b|\$\{' '$v' r'\b|\b' '$v'
-            r'\.toString\(\)|\b' '$v' r'\.message\b');
+        final told = RegExp(
+          r'\$'
+          '$v'
+          r'\b|\$\{'
+          '$v'
+          r'\b|\b'
+          '$v'
+          r'\.toString\(\)|\b'
+          '$v'
+          r'\.message\b',
+        );
         for (final (i, line) in lines.indexed) {
           if (line.trimLeft().startsWith('//')) continue;
           if (told.hasMatch(line)) found.add('$name:${i + 1}: ${line.trim()}');
@@ -752,8 +921,9 @@ void main() {
       final vault = [
         if (stored != null && (jsonDecode(stored) as List).isNotEmpty)
           'the group',
-        if (await count('SELECT COUNT(*) AS n FROM messages WHERE rid != ?',
-                [rid]) >
+        if (await count('SELECT COUNT(*) AS n FROM messages WHERE rid != ?', [
+              rid,
+            ]) >
             0)
           'its first line',
         if (await count('SELECT COUNT(*) AS n FROM group_fanout') > 0)
@@ -765,10 +935,12 @@ void main() {
       await stop(svc);
       String said(List<String> left) =>
           left.isEmpty ? 'nothing' : left.join(', ');
-      seen.add('$what refused: '
-          '${thrown is DatabaseException ? 'the storage refused' : 'thrown: $thrown'}; '
-          'in memory: ${said(memory)}; in the vault: ${said(vault)}; '
-          'after a restart: $restarted');
+      seen.add(
+        '$what refused: '
+        '${thrown is DatabaseException ? 'the storage refused' : 'thrown: $thrown'}; '
+        'in memory: ${said(memory)}; in the vault: ${said(vault)}; '
+        'after a restart: $restarted',
+      );
     }
 
     expect(seen, [
@@ -779,186 +951,234 @@ void main() {
   });
 
   testWidgets(
-      '7. a message\'s action sheet scrolls: at 360×640 with text at twice '
-      'its size nothing overflows, and every item can be reached', (t) async {
-    await t.binding.setSurfaceSize(const Size(360, 640));
-    addTearDown(() => t.binding.setSurfaceSize(null));
-    final seen = <String>[];
-    for (final lang in const ['en', 'es']) {
-      final locale = Locale(lang);
-      final l = lookupAppLocalizations(locale);
-      final svc = await person(t, 'sheet$lang');
-      late String rid;
-      await t.runAsync(() async {
-        rid = await contact(svc, 'Pat');
-        await svc.sendText(rid, 'Hello');
-      });
-      await openChat(t, svc, rid, locale, textScale: 2);
-      final overflowBefore = t.takeException();
-      final reply = find.text(l.chatReply).hitTestable();
-      await t.longPress(find.text('Hello'));
-      await _settleUntil(t, () => reply.evaluate().isNotEmpty,
-          what: 'the sheet');
-      // Up, and still: its rise is a few frames.
-      for (var i = 0; i < 20; i++) {
-        await t.pump(const Duration(milliseconds: 50));
-      }
-      // Every item of a message of mine: the six reactions, then the list.
-      final items = <(String, Finder)>[
-        for (final emoji in ChatService.quickReactions)
-          (emoji, find.byTooltip(l.chatReactWith(emoji))),
-        for (final label in [
-          l.chatReply,
-          l.chatCopyText,
-          l.chatForward,
-          l.chatEdit,
-          l.chatDeleteForEveryone,
-        ])
-          (label, find.text(label)),
-      ];
-      final unreached = <String>[];
-      for (final (what, item) in items) {
-        if (item.evaluate().isNotEmpty) await t.ensureVisible(item);
-        await t.pump();
-        if (item.hitTestable().evaluate().isEmpty) unreached.add(what);
-      }
-      // The one at its foot, pressed: Delete for everyone asks first.
-      final foot = find.text(l.chatDeleteForEveryone).hitTestable();
-      var pressed = 'could not be pressed';
-      if (foot.evaluate().isNotEmpty) {
-        await t.tap(foot);
+    '7. a message\'s action sheet scrolls: at 360×640 with text at twice '
+    'its size nothing overflows, and every item can be reached',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final seen = <String>[];
+      for (final lang in const ['en', 'es']) {
+        final locale = Locale(lang);
+        final l = lookupAppLocalizations(locale);
+        final svc = await person(t, 'sheet$lang');
+        late String rid;
+        await t.runAsync(() async {
+          rid = await contact(svc, 'Pat');
+          await svc.sendText(rid, 'Hello');
+        });
+        await openChat(t, svc, rid, locale, textScale: 2);
+        final overflowBefore = t.takeException();
+        final reply = find.text(l.chatReply).hitTestable();
+        await t.longPress(find.text('Hello'));
         await _settleUntil(
-            t, () => find.byType(AlertDialog).evaluate().isNotEmpty,
-            what: 'its question');
-        pressed = 'asks first';
-        await t.tap(find.descendant(
-            of: find.byType(AlertDialog), matching: find.text(l.cancel)));
-        await t.pump(const Duration(milliseconds: 400));
-      }
-      final overflow = t.takeException();
-      seen.add('$lang: overflow: '
+          t,
+          () => reply.evaluate().isNotEmpty,
+          what: 'the sheet',
+        );
+        // Up, and still: its rise is a few frames.
+        for (var i = 0; i < 20; i++) {
+          await t.pump(const Duration(milliseconds: 50));
+        }
+        // Every item of a message of mine: the six reactions, then the list.
+        final items = <(String, Finder)>[
+          for (final emoji in ChatService.quickReactions)
+            (emoji, find.byTooltip(l.chatReactWith(emoji))),
+          for (final label in [
+            l.chatReply,
+            l.chatCopyText,
+            l.chatForward,
+            l.chatEdit,
+            l.chatDeleteForEveryone,
+          ])
+            (label, find.text(label)),
+        ];
+        final unreached = <String>[];
+        for (final (what, item) in items) {
+          if (item.evaluate().isNotEmpty) await t.ensureVisible(item);
+          await t.pump();
+          if (item.hitTestable().evaluate().isEmpty) unreached.add(what);
+        }
+        // The one at its foot, pressed: Delete for everyone asks first.
+        final foot = find.text(l.chatDeleteForEveryone).hitTestable();
+        var pressed = 'could not be pressed';
+        if (foot.evaluate().isNotEmpty) {
+          await t.tap(foot);
+          await _settleUntil(
+            t,
+            () => find.byType(AlertDialog).evaluate().isNotEmpty,
+            what: 'its question',
+          );
+          pressed = 'asks first';
+          await t.tap(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text(l.cancel),
+            ),
+          );
+          await t.pump(const Duration(milliseconds: 400));
+        }
+        final overflow = t.takeException();
+        seen.add(
+          '$lang: overflow: '
           '${overflowBefore == null && overflow == null ? 'none' : 'some'}; '
           'out of reach: ${unreached.isEmpty ? 'nothing' : unreached.join(', ')}; '
-          '${l.chatDeleteForEveryone}: $pressed');
-      await t.pumpWidget(const SizedBox());
-    }
+          '${l.chatDeleteForEveryone}: $pressed',
+        );
+        await t.pumpWidget(const SizedBox());
+      }
 
-    expect(seen, [
-      for (final lang in const ['en', 'es'])
-        '$lang: overflow: none; out of reach: nothing; '
-            '${lookupAppLocalizations(Locale(lang)).chatDeleteForEveryone}: '
-            'asks first',
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 3)));
-
-  testWidgets(
-      '8. a text the vault refuses stays in the composer as typed, with the '
-      'message it answers, until it goes', (t) async {
-    final seen = <String>[];
-    for (final lang in const ['en', 'es']) {
-      final locale = Locale(lang);
-      final l = lookupAppLocalizations(locale);
-      final svc = await person(t, 'keep$lang');
-      late String rid;
-      await t.runAsync(() async {
-        rid = await contact(svc, 'Pat');
-        await svc.sendText(rid, 'Hello');
-      });
-      await t.pumpWidget(app(svc, ChatScreen(rid: rid), locale));
-      await _settleUntil(t, () => find.text('Hello').evaluate().isNotEmpty,
-          what: 'the chat');
-      // An answer to Hello, typed with a space at its end.
-      final reply = find.text(l.chatReply).hitTestable();
-      final replying = find.byTooltip(l.chatCancelReply);
-      await t.longPress(find.text('Hello'));
-      await _settleUntil(t, () => reply.evaluate().isNotEmpty,
-          what: 'what can be done with it');
-      await t.tap(reply);
-      await _settleUntil(t, () => replying.evaluate().isNotEmpty,
-          what: 'the answer begun');
-      const typed = 'See you at six ';
-      final composer = find.byType(TextField);
-      String composing() => t.widget<TextField>(composer).controller!.text;
-      String state() =>
-          'the composer: ${composing().isEmpty ? 'empty' : '"${composing()}"'}; '
-          'the reply: ${replying.evaluate().isEmpty ? 'let go' : 'kept'}';
-
-      await t.runAsync(() => refuse(svc, 'messages'));
-      await t.enterText(composer, typed);
-      await t.tap(find.byIcon(Icons.arrow_upward));
-      await _settleUntil(t, () => find.byType(SnackBar).evaluate().isNotEmpty,
-          what: 'the refusal said');
-      seen.add('$lang, refused: ${state()}');
-      t
-          .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
-          .removeCurrentSnackBar();
-      await t.runAsync(
-          () => svc.vault.db.execute('DROP TRIGGER refuse_messages'));
-      // Typed again only where it was lost, so that the rest is read on any
-      // build.
-      if (composing().isEmpty) await t.enterText(composer, typed);
-      await t.tap(find.byIcon(Icons.arrow_upward));
-      bool sent() => (svc.messagesByChat[rid] ?? const [])
-          .any((m) => m.body == typed.trim());
-      await _settleUntil(t, sent, what: 'the text sent');
-      await t.pump();
-      final messages = svc.messagesByChat[rid]!;
-      final hello = messages.singleWhere((m) => m.body == 'Hello');
-      final answer = messages.singleWhere((m) => m.body == typed.trim());
-      seen.add('$lang, sent: ${state()}; '
-          '${answer.replyTo == hello.mid ? 'as a reply to Hello' : 'as a reply to nothing'}');
-      await t.pumpWidget(const SizedBox());
-    }
-
-    expect(seen, [
-      for (final lang in const ['en', 'es']) ...[
-        '$lang, refused: the composer: "See you at six "; the reply: kept',
-        '$lang, sent: the composer: empty; the reply: let go; as a reply to '
-            'Hello',
-      ],
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      expect(seen, [
+        for (final lang in const ['en', 'es'])
+          '$lang: overflow: none; out of reach: nothing; '
+              '${lookupAppLocalizations(Locale(lang)).chatDeleteForEveryone}: '
+              'asks first',
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   testWidgets(
-      '9. a file browser that fails, and a copy it hands over that cannot be '
-      'read, are each said, and nothing is sent', (t) async {
-    final seen = <String>[];
-    for (final lang in const ['en', 'es']) {
-      final locale = Locale(lang);
-      final l = lookupAppLocalizations(locale);
-      final r = _Reading(t, lang, seen);
-      final svc = await person(t, 'pick$lang');
-      late String rid;
-      await t.runAsync(() async => rid = await contact(svc, 'Pat'));
-      final picker = _HandingPicker();
-      FilePicker.platform = picker;
-      await openChat(t, svc, rid, locale);
-      // As file_picker's Android side refuses a pick while one is open.
-      picker.fails = PlatformException(
-          code: 'already_active', message: 'File picker is already active');
-      await _fails(t, r, 'the file browser failing', 'chatPickFailed',
-          () => t.tap(find.byTooltip(l.chatAttachFile)));
-      // A copy handed over by its path, with no bytes, and nothing there.
-      picker.fails = null;
-      picker.path = '${Directory.systemTemp.path}/z_cgf_no_such_dir/clip.bin';
-      await _fails(t, r, 'a copy that cannot be read', 'chatPickReadFailed',
-          () => t.tap(find.byTooltip(l.chatAttachFile)));
-      final sent = (svc.messagesByChat[rid] ?? const [])
-          .where((m) => m.kind == 'file')
-          .length;
-      seen.add('$lang: ${sent == 0 ? 'nothing' : '$sent'} sent');
-      await t.pumpWidget(const SizedBox());
-    }
+    '8. a text the vault refuses stays in the composer as typed, with the '
+    'message it answers, until it goes',
+    (t) async {
+      final seen = <String>[];
+      for (final lang in const ['en', 'es']) {
+        final locale = Locale(lang);
+        final l = lookupAppLocalizations(locale);
+        final svc = await person(t, 'keep$lang');
+        late String rid;
+        await t.runAsync(() async {
+          rid = await contact(svc, 'Pat');
+          await svc.sendText(rid, 'Hello');
+        });
+        await t.pumpWidget(app(svc, ChatScreen(rid: rid), locale));
+        await _settleUntil(
+          t,
+          () => find.text('Hello').evaluate().isNotEmpty,
+          what: 'the chat',
+        );
+        // An answer to Hello, typed with a space at its end.
+        final reply = find.text(l.chatReply).hitTestable();
+        final replying = find.byTooltip(l.chatCancelReply);
+        await t.longPress(find.text('Hello'));
+        await _settleUntil(
+          t,
+          () => reply.evaluate().isNotEmpty,
+          what: 'what can be done with it',
+        );
+        await t.tap(reply);
+        await _settleUntil(
+          t,
+          () => replying.evaluate().isNotEmpty,
+          what: 'the answer begun',
+        );
+        const typed = 'See you at six ';
+        final composer = find.byType(TextField);
+        String composing() => t.widget<TextField>(composer).controller!.text;
+        String state() =>
+            'the composer: ${composing().isEmpty ? 'empty' : '"${composing()}"'}; '
+            'the reply: ${replying.evaluate().isEmpty ? 'let go' : 'kept'}';
 
-    expect(seen, [
-      for (final lang in const ['en', 'es']) ...[
-        '$lang, the file browser failing: its own line; exception text: none',
-        '$lang, a copy that cannot be read: its own line; exception text: '
-            'none',
-        '$lang: nothing sent',
-      ],
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+        await t.runAsync(() => refuse(svc, 'messages'));
+        await t.enterText(composer, typed);
+        await t.tap(find.byIcon(Icons.arrow_upward));
+        await _settleUntil(
+          t,
+          () => find.byType(SnackBar).evaluate().isNotEmpty,
+          what: 'the refusal said',
+        );
+        seen.add('$lang, refused: ${state()}');
+        t
+            .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+            .removeCurrentSnackBar();
+        await t.runAsync(
+          () => svc.vault.db.execute('DROP TRIGGER refuse_messages'),
+        );
+        // Typed again only where it was lost, so that the rest is read on any
+        // build.
+        if (composing().isEmpty) await t.enterText(composer, typed);
+        await t.tap(find.byIcon(Icons.arrow_upward));
+        bool sent() => (svc.messagesByChat[rid] ?? const []).any(
+              (m) => m.body == typed.trim(),
+            );
+        await _settleUntil(t, sent, what: 'the text sent');
+        await t.pump();
+        final messages = svc.messagesByChat[rid]!;
+        final hello = messages.singleWhere((m) => m.body == 'Hello');
+        final answer = messages.singleWhere((m) => m.body == typed.trim());
+        seen.add(
+          '$lang, sent: ${state()}; '
+          '${answer.replyTo == hello.mid ? 'as a reply to Hello' : 'as a reply to nothing'}',
+        );
+        await t.pumpWidget(const SizedBox());
+      }
+
+      expect(seen, [
+        for (final lang in const ['en', 'es']) ...[
+          '$lang, refused: the composer: "See you at six "; the reply: kept',
+          '$lang, sent: the composer: empty; the reply: let go; as a reply to '
+              'Hello',
+        ],
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  testWidgets(
+    '9. a file browser that fails, and a copy it hands over that cannot be '
+    'read, are each said, and nothing is sent',
+    (t) async {
+      final seen = <String>[];
+      for (final lang in const ['en', 'es']) {
+        final locale = Locale(lang);
+        final l = lookupAppLocalizations(locale);
+        final r = _Reading(t, lang, seen);
+        final svc = await person(t, 'pick$lang');
+        late String rid;
+        await t.runAsync(() async => rid = await contact(svc, 'Pat'));
+        final picker = _HandingPicker();
+        FilePicker.platform = picker;
+        await openChat(t, svc, rid, locale);
+        // As file_picker's Android side refuses a pick while one is open.
+        picker.fails = PlatformException(
+          code: 'already_active',
+          message: 'File picker is already active',
+        );
+        await _fails(
+          t,
+          r,
+          'the file browser failing',
+          'chatPickFailed',
+          () => t.tap(find.byTooltip(l.chatAttachFile)),
+        );
+        // A copy handed over by its path, with no bytes, and nothing there.
+        picker.fails = null;
+        picker.path = '${Directory.systemTemp.path}/z_cgf_no_such_dir/clip.bin';
+        await _fails(
+          t,
+          r,
+          'a copy that cannot be read',
+          'chatPickReadFailed',
+          () => t.tap(find.byTooltip(l.chatAttachFile)),
+        );
+        final sent = (svc.messagesByChat[rid] ?? const [])
+            .where((m) => m.kind == 'file')
+            .length;
+        seen.add('$lang: ${sent == 0 ? 'nothing' : '$sent'} sent');
+        await t.pumpWidget(const SizedBox());
+      }
+
+      expect(seen, [
+        for (final lang in const ['en', 'es']) ...[
+          '$lang, the file browser failing: its own line; exception text: none',
+          '$lang, a copy that cannot be read: its own line; exception text: '
+              'none',
+          '$lang: nothing sent',
+        ],
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   testWidgets(
       '10. a file still arriving says how much of it has come, in the '
@@ -972,10 +1192,11 @@ void main() {
       await t.runAsync(() async {
         rid = await contact(svc, 'Pat');
         await svc.sendFile(
-            rid,
-            'notes.bin',
-            Uint8List.fromList(List.generate(4096, (i) => i % 251)),
-            'application/octet-stream');
+          rid,
+          'notes.bin',
+          Uint8List.fromList(List.generate(4096, (i) => i % 251)),
+          'application/octet-stream',
+        );
       });
       await openChat(t, svc, rid, locale);
       // Held as a file whose parts are still arriving is: three of twelve.
@@ -988,8 +1209,10 @@ void main() {
       final own = r.line('chatFileReceiving', {'got': '3', 'total': '12'});
       final shown = own != null && find.text(own).evaluate().isNotEmpty;
       final english = find.text('receiving 3/12…').evaluate().isNotEmpty;
-      seen.add('$lang: ${shown ? 'its own line' : 'not its line'}'
-          '${english ? '; "receiving 3/12…", in English' : ''}');
+      seen.add(
+        '$lang: ${shown ? 'its own line' : 'not its line'}'
+        '${english ? '; "receiving 3/12…", in English' : ''}',
+      );
       await t.pumpWidget(const SizedBox());
     }
 
@@ -1039,12 +1262,12 @@ void main() {
       final memory = names(svc.groups.values.map((g) => g.name));
       final stored = await svc.vault.kvGet('groups');
       final vault = names([
-        for (final g in jsonDecode(stored ?? '[]') as List) (g as Map)['name']
+        for (final g in jsonDecode(stored ?? '[]') as List) (g as Map)['name'],
       ]);
       // The list the vault holds, byte for byte, beside the one memory
       // would write now.
-      final asMemory = stored ==
-          jsonEncode([for (final g in svc.groups.values) g.toJson()]);
+      final asMemory =
+          stored == jsonEncode([for (final g in svc.groups.values) g.toJson()]);
       // Nothing queued is what this is about.
       await svc.vault.db.delete('group_fanout');
       await svc.vault.db.delete('outbox');
@@ -1057,10 +1280,12 @@ void main() {
           : thrown is DatabaseException
               ? 'the storage refused'
               : 'thrown: $thrown';
-      seen.add('${refused ? 'its invite refused' : 'made'}: $how; '
-          'in memory: $memory; in the vault: $vault '
-          '(${asMemory ? 'as memory holds it' : 'not as memory holds it'}); '
-          'after a restart: $restarted');
+      seen.add(
+        '${refused ? 'its invite refused' : 'made'}: $how; '
+        'in memory: $memory; in the vault: $vault '
+        '(${asMemory ? 'as memory holds it' : 'not as memory holds it'}); '
+        'after a restart: $restarted',
+      );
     }
 
     expect(seen, [
@@ -1072,76 +1297,91 @@ void main() {
   });
 
   testWidgets(
-      '12. a failed message\'s menu scrolls: at 360×640 with text at twice '
-      'and at three times its size nothing overflows, and both its items can '
-      'be reached', (t) async {
-    await t.binding.setSurfaceSize(const Size(360, 640));
-    addTearDown(() => t.binding.setSurfaceSize(null));
-    final seen = <String>[];
-    for (final scale in const [2.0, 3.0]) {
-      for (final lang in const ['en', 'es']) {
-        final locale = Locale(lang);
-        final l = lookupAppLocalizations(locale);
-        final svc = await person(t, 'failed$lang${scale.toInt()}');
-        late String rid;
-        await t.runAsync(() async {
-          rid = await contact(svc, 'Pat');
-          await svc.sendText(rid, 'Hello');
-          // Held as a text the relay refused for good is: failed, with
-          // nothing of it left to send.
-          final m = svc.messagesByChat[rid]!
-              .singleWhere((m) => m.body == 'Hello');
-          m.status = -1;
-          await svc.vault.db.update('messages', {'status': -1},
-              where: 'mid = ?', whereArgs: [m.mid]);
-          await svc.vault.db.delete('outbox');
-        });
-        await openChat(t, svc, rid, locale, textScale: scale);
-        final overflowBefore = t.takeException();
-        final hello = find.text('Hello');
-        await t.ensureVisible(hello);
-        await t.pump();
-        final foot = find.text(l.chatDeleteForMe);
-        await t.tap(hello.hitTestable());
-        await _settleUntil(t, () => foot.evaluate().isNotEmpty,
-            what: 'its menu');
-        // Up, and still: its rise is a few frames.
-        for (var i = 0; i < 20; i++) {
-          await t.pump(const Duration(milliseconds: 50));
-        }
-        final unreached = <String>[];
-        for (final label in [l.chatRetrySend, l.chatDeleteForMe]) {
-          final item = find.text(label);
-          if (item.evaluate().isNotEmpty) await t.ensureVisible(item);
+    '12. a failed message\'s menu scrolls: at 360×640 with text at twice '
+    'and at three times its size nothing overflows, and both its items can '
+    'be reached',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final seen = <String>[];
+      for (final scale in const [2.0, 3.0]) {
+        for (final lang in const ['en', 'es']) {
+          final locale = Locale(lang);
+          final l = lookupAppLocalizations(locale);
+          final svc = await person(t, 'failed$lang${scale.toInt()}');
+          late String rid;
+          await t.runAsync(() async {
+            rid = await contact(svc, 'Pat');
+            await svc.sendText(rid, 'Hello');
+            // Held as a text the relay refused for good is: failed, with
+            // nothing of it left to send.
+            final m = svc.messagesByChat[rid]!.singleWhere(
+              (m) => m.body == 'Hello',
+            );
+            m.status = -1;
+            await svc.vault.db.update(
+              'messages',
+              {'status': -1},
+              where: 'mid = ?',
+              whereArgs: [m.mid],
+            );
+            await svc.vault.db.delete('outbox');
+          });
+          await openChat(t, svc, rid, locale, textScale: scale);
+          final overflowBefore = t.takeException();
+          final hello = find.text('Hello');
+          await t.ensureVisible(hello);
           await t.pump();
-          if (item.hitTestable().evaluate().isEmpty) unreached.add(label);
-        }
-        // The one at its foot, pressed: the message goes.
-        var pressed = 'could not be pressed';
-        if (foot.hitTestable().evaluate().isNotEmpty) {
-          await t.tap(foot.hitTestable());
+          final foot = find.text(l.chatDeleteForMe);
+          await t.tap(hello.hitTestable());
           await _settleUntil(
+            t,
+            () => foot.evaluate().isNotEmpty,
+            what: 'its menu',
+          );
+          // Up, and still: its rise is a few frames.
+          for (var i = 0; i < 20; i++) {
+            await t.pump(const Duration(milliseconds: 50));
+          }
+          final unreached = <String>[];
+          for (final label in [l.chatRetrySend, l.chatDeleteForMe]) {
+            final item = find.text(label);
+            if (item.evaluate().isNotEmpty) await t.ensureVisible(item);
+            await t.pump();
+            if (item.hitTestable().evaluate().isEmpty) unreached.add(label);
+          }
+          // The one at its foot, pressed: the message goes.
+          var pressed = 'could not be pressed';
+          if (foot.hitTestable().evaluate().isNotEmpty) {
+            await t.tap(foot.hitTestable());
+            await _settleUntil(
               t,
-              () => !(svc.messagesByChat[rid] ?? const [])
-                  .any((m) => m.body == 'Hello'),
-              what: 'the message deleted');
-          pressed = 'deletes it';
-        }
-        final overflow = t.takeException();
-        final reach = unreached.isEmpty ? 'nothing' : unreached.join(', ');
-        seen.add('text at $scale, $lang: overflow: '
+              () => !(svc.messagesByChat[rid] ?? const []).any(
+                (m) => m.body == 'Hello',
+              ),
+              what: 'the message deleted',
+            );
+            pressed = 'deletes it';
+          }
+          final overflow = t.takeException();
+          final reach = unreached.isEmpty ? 'nothing' : unreached.join(', ');
+          seen.add(
+            'text at $scale, $lang: overflow: '
             '${overflowBefore == null && overflow == null ? 'none' : 'some'}; '
-            'out of reach: $reach; ${l.chatDeleteForMe}: $pressed');
-        await t.pumpWidget(const SizedBox());
+            'out of reach: $reach; ${l.chatDeleteForMe}: $pressed',
+          );
+          await t.pumpWidget(const SizedBox());
+        }
       }
-    }
 
-    expect(seen, [
-      for (final scale in const [2.0, 3.0])
-        for (final lang in const ['en', 'es'])
-          'text at $scale, $lang: overflow: none; out of reach: nothing; '
-              '${lookupAppLocalizations(Locale(lang)).chatDeleteForMe}: '
-              'deletes it',
-    ]);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      expect(seen, [
+        for (final scale in const [2.0, 3.0])
+          for (final lang in const ['en', 'es'])
+            'text at $scale, $lang: overflow: none; out of reach: nothing; '
+                '${lookupAppLocalizations(Locale(lang)).chatDeleteForMe}: '
+                'deletes it',
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

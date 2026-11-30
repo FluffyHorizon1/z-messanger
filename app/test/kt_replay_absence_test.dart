@@ -136,22 +136,32 @@ class _OperatorLog {
   String get witnessUrl => '$url/witness/sth.json';
 
   static Future<_OperatorLog> start(String ktDir, Uint8List seed) async {
-    final p = await Process.start('node', ['test/kt_operator_log.js'],
-        workingDirectory: ktDir,
-        environment: {'KT_SEED': hexOf(seed), 'KT_PORT': '0'});
+    final p = await Process.start(
+      'node',
+      ['test/kt_operator_log.js'],
+      workingDirectory: ktDir,
+      environment: {'KT_SEED': hexOf(seed), 'KT_PORT': '0'},
+    );
     final log = _OperatorLog._(p);
     p.stderr.drain<void>();
     p.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen(log._said.add);
-    final ready =
-        await log._heard(0, (l) => l.startsWith('READY '), 'the log to serve');
+    final ready = await log._heard(
+      0,
+      (l) => l.startsWith('READY '),
+      'the log to serve',
+    );
     log.port = int.parse(ready.substring('READY '.length));
     return log;
   }
 
-  Future<String> _heard(int from, bool Function(String) match, String what) async {
+  Future<String> _heard(
+    int from,
+    bool Function(String) match,
+    String what,
+  ) async {
     final deadline = DateTime.now().add(const Duration(seconds: 20));
     while (true) {
       for (var i = from; i < _said.length; i++) {
@@ -170,9 +180,10 @@ class _OperatorLog {
     _p.stdin.writeln(line);
     await _p.stdin.flush();
     final got = await _heard(
-        from,
-        (l) => l == 'ok $line' || l.startsWith('error $line'),
-        'the log to take "$line"');
+      from,
+      (l) => l == 'ok $line' || l.startsWith('error $line'),
+      'the log to take "$line"',
+    );
     if (got != 'ok $line') fail(got);
   }
 
@@ -196,13 +207,19 @@ class _OperatorLog {
 
   /// A publish by the account [seed] holds, of [plain] sealed at version [v]
   /// under fingerprint [fp]; the entry's index.
-  Future<int> publish(Uint8List seed, Uint8List pub, int v, Uint8List fp,
-      List<int> plain) async {
+  Future<int> publish(
+    Uint8List seed,
+    Uint8List pub,
+    int v,
+    Uint8List fp,
+    List<int> plain,
+  ) async {
     final req = await ktPublishRequest(
-        accountEdSeed: seed,
-        version: v,
-        fp: fp,
-        value: await ktSealValue(pub, plain));
+      accountEdSeed: seed,
+      version: v,
+      fp: fp,
+      value: await ktSealValue(pub, plain),
+    );
     final r = await _net.post(Uri.parse('$url/kt/v1/publish'), jsonEncode(req));
     expect(r.status, 201, reason: r.body);
     return (r.json['index'] as num).toInt();
@@ -236,13 +253,14 @@ class _Witnessed implements KtFetcher {
     final h = await log.head();
     final sig = await Ed25519().sign(ktWitnessInput(h), keyPair: key);
     return KtResponse(
-        200,
-        jsonEncode({
-          'sth': h.toJson(),
-          'verifiedAt': h.ts,
-          'size': h.size,
-          'witness': {'pub': b64(pub), 'sig': b64(Uint8List.fromList(sig.bytes))},
-        }));
+      200,
+      jsonEncode({
+        'sth': h.toJson(),
+        'verifiedAt': h.ts,
+        'size': h.size,
+        'witness': {'pub': b64(pub), 'sig': b64(Uint8List.fromList(sig.bytes))},
+      }),
+    );
   }
 
   @override
@@ -283,19 +301,23 @@ Future<void> waitHealthy(int port) async {
   final deadline = DateTime.now().add(const Duration(seconds: 20));
   while (true) {
     try {
-      final res = await (await HttpClient()
-              .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+      final res = await (await HttpClient().getUrl(
+        Uri.parse('http://127.0.0.1:$port/health'),
+      ))
           .close();
       await res.drain<void>();
       if (res.statusCode == 200) return;
     } catch (_) {}
-    if (DateTime.now().isAfter(deadline)) fail('service on $port did not start');
+    if (DateTime.now().isAfter(deadline))
+      fail('service on $port did not start');
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
 }
 
 Future<Uint8List> pubOf(Uint8List seed) async => Uint8List.fromList(
-    (await (await Ed25519().newKeyPairFromSeed(seed)).extractPublicKey()).bytes);
+      (await (await Ed25519().newKeyPairFromSeed(seed)).extractPublicKey())
+          .bytes,
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -312,10 +334,12 @@ void main() {
   final logs = <_OperatorLog>[];
 
   // The log's key; a second log's (criterion 8); the witness's.
-  final seedA =
-      Uint8List.fromList(List<int>.generate(32, (i) => (i * 7 + 3) & 0xff));
-  final seedB =
-      Uint8List.fromList(List<int>.generate(32, (i) => (i * 5 + 1) & 0xff));
+  final seedA = Uint8List.fromList(
+    List<int>.generate(32, (i) => (i * 7 + 3) & 0xff),
+  );
+  final seedB = Uint8List.fromList(
+    List<int>.generate(32, (i) => (i * 5 + 1) & 0xff),
+  );
   late Uint8List pubA;
   late Uint8List pubB;
   late SimpleKeyPair witnessKey;
@@ -324,18 +348,23 @@ void main() {
   setUpAll(() async {
     HttpOverrides.global = null;
     relayPort = await freePort();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}server',
-        environment: {'PORT': '$relayPort', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}server',
+      environment: {'PORT': '$relayPort', 'LOG_LEVEL': 'silent'},
+    );
     relay.stdout.drain<void>();
     relay.stderr.drain<void>();
     await waitHealthy(relayPort);
     pubA = await pubOf(seedA);
     pubB = await pubOf(seedB);
     witnessKey = await Ed25519().newKeyPairFromSeed(
-        Uint8List.fromList(utf8.encode('the witness'.padRight(32, '.'))));
+      Uint8List.fromList(utf8.encode('the witness'.padRight(32, '.'))),
+    );
     witnessPub = Uint8List.fromList(
-        (await witnessKey.extractPublicKey()).bytes);
+      (await witnessKey.extractPublicKey()).bytes,
+    );
   });
 
   tearDownAll(() async {
@@ -368,10 +397,11 @@ void main() {
 
   KtConfig cfg(_OperatorLog log, {bool witness = false, Uint8List? pub}) =>
       KtConfig(
-          logUrl: log.url,
-          logPubB64: b64(pub ?? pubA),
-          witnessUrl: witness ? log.witnessUrl : '',
-          witnessPubB64: witness ? b64(witnessPub) : '');
+        logUrl: log.url,
+        logPubB64: b64(pub ?? pubA),
+        witnessUrl: witness ? log.witnessUrl : '',
+        witnessPubB64: witness ? b64(witnessPub) : '',
+      );
 
   Future<Vault> freshVault(String name) async {
     final dir = await Directory.systemTemp.createTemp('z_ktra_$name');
@@ -383,21 +413,29 @@ void main() {
 
   /// A transparency client of its own, on the clock [now].
   Future<KeyTransparency> client(
-      String name, KtConfig c, KtFetcher f, int Function() now,
-      {KtHost? host, Vault? vault}) async {
+    String name,
+    KtConfig c,
+    KtFetcher f,
+    int Function() now, {
+    KtHost? host,
+    Vault? vault,
+  }) async {
     final k = KeyTransparency(
-        vault: vault ?? await freshVault(name),
-        host: host ?? _NoHost(),
-        fetcher: f,
-        config: c,
-        now: now);
+      vault: vault ?? await freshVault(name),
+      host: host ?? _NoHost(),
+      fetcher: f,
+      config: c,
+      now: now,
+    );
     clients.add(k);
     return k;
   }
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {Duration timeout = const Duration(seconds: 25),
-      required String what}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    Duration timeout = const Duration(seconds: 25),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -410,8 +448,11 @@ void main() {
   /// A chat service in [dir] (a fresh one by default) — the identity it
   /// holds, or a new one — on the relay, its log [config], refreshing when
   /// the test says so.
-  Future<ChatService> start(String name, KtConfig config,
-      {Directory? dir}) async {
+  Future<ChatService> start(
+    String name,
+    KtConfig config, {
+    Directory? dir,
+  }) async {
     final home = dir ?? await Directory.systemTemp.createTemp('z_ktra_$name');
     if (dir == null) temps.add(home);
     final vault = await Vault.open(rootOverride: home);
@@ -419,15 +460,19 @@ void main() {
     final id = stored == null
         ? await ZIdentity.generate()
         : await ZIdentity.fromJson(
-            (jsonDecode(stored) as Map).cast<String, Object?>());
+            (jsonDecode(stored) as Map).cast<String, Object?>(),
+          );
     if (stored == null) await vault.kvPut('identity', jsonEncode(id.toJson()));
     final svc = await ChatService.init(
-        vault: vault,
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: Transport(
         identity: id,
-        displayName: name,
-        transport:
-            Transport(identity: id, serverUrl: 'ws://127.0.0.1:$relayPort'),
-        ktConfig: config);
+        serverUrl: 'ws://127.0.0.1:$relayPort',
+      ),
+      ktConfig: config,
+    );
     svc.kt.scheduled = false;
     services.add(svc);
     return svc;
@@ -442,8 +487,10 @@ void main() {
   }
 
   Future<void> befriend(ChatService a, ChatService b) async {
-    await waitUntil(() => a.transport.isConnected && b.transport.isConnected,
-        what: 'connected');
+    await waitUntil(
+      () => a.transport.isConnected && b.transport.isConnected,
+      what: 'connected',
+    );
     await a.addContactFromCode(await b.myContactCode());
     await b.addContactFromCode(await a.myContactCode());
     final hi = 'hi ${b.myRid.substring(0, 6)}';
@@ -451,10 +498,11 @@ void main() {
     await a.sendText(b.myRid, hi);
     await b.sendText(a.myRid, back);
     await waitUntil(
-        () =>
-            (a.messagesByChat[b.myRid] ?? const []).any((m) => m.body == back) &&
-            (b.messagesByChat[a.myRid] ?? const []).any((m) => m.body == hi),
-        what: 'a first exchange');
+      () =>
+          (a.messagesByChat[b.myRid] ?? const []).any((m) => m.body == back) &&
+          (b.messagesByChat[a.myRid] ?? const []).any((m) => m.body == hi),
+      what: 'a first exchange',
+    );
   }
 
   Future<Uint8List> labelOf(ChatService svc) async =>
@@ -472,14 +520,20 @@ void main() {
   }
 
   Future<void> heldVersion(ChatService svc, String rid, int v) => waitUntil(
-      () async => await svc.heldContactListVersion(rid) >= v,
-      what: 'the held list reaching v$v');
+        () async => await svc.heldContactListVersion(rid) >= v,
+        what: 'the held list reaching v$v',
+      );
 
   Future<void> linkLaptop(ChatService svc) async {
     final acct = await svc.accountIdentity();
     final laptop = await ZIdentity.generate();
-    await svc.addMyDevice(await acct.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'laptop'));
+    await svc.addMyDevice(
+      await acct.signDeviceCert(
+        deviceEdPub: laptop.edPub,
+        deviceXPub: laptop.xPub,
+        deviceId: 'laptop',
+      ),
+    );
   }
 
   /// [ben]'s account in conflict at [alice], as key_transparency_test.dart 4
@@ -487,7 +541,10 @@ void main() {
   /// his own v2 reaches Alice in-band (its publish refused, the log holding
   /// v2). The status, and where Ben's v1 sits in the log.
   Future<(KtContactStatus, int)> conflict(
-      ChatService alice, ChatService ben, _OperatorLog log) async {
+    ChatService alice,
+    ChatService ben,
+    _OperatorLog log,
+  ) async {
     final (v1At, _) = await inLog(log, ben, 1);
     await alice.kt.check();
     expect(alice.kt.statusOf(ben.myRid)?.state, KtContactState.confirmed);
@@ -496,10 +553,18 @@ void main() {
     final rogueList = await acct.signDeviceList([
       acct.deviceCert,
       await acct.signDeviceCert(
-          deviceEdPub: rogue.edPub, deviceXPub: rogue.xPub, deviceId: 'rogue'),
+        deviceEdPub: rogue.edPub,
+        deviceXPub: rogue.xPub,
+        deviceId: 'rogue',
+      ),
     ], 2);
-    await log.publish(acct.accountEdSeed!, acct.accountEdPub, 2,
-        await rogueList.fingerprint(), utf8.encode(jsonEncode(rogueList.toJson())));
+    await log.publish(
+      acct.accountEdSeed!,
+      acct.accountEdPub,
+      2,
+      await rogueList.fingerprint(),
+      utf8.encode(jsonEncode(rogueList.toJson())),
+    );
     await linkLaptop(ben);
     await heldVersion(alice, ben.myRid, 2);
     await alice.kt.check();
@@ -510,7 +575,8 @@ void main() {
     return (s, v1At);
   }
 
-  test('1. a head served again three days later fails as stale, as a first '
+  test(
+      '1. a head served again three days later fails as stale, as a first '
       'sight of it does', () async {
     final log = await operatorLog();
     final t0 = DateTime.now().millisecondsSinceEpoch;
@@ -532,25 +598,37 @@ void main() {
     clock = t0 + 3 * day;
     await kt.check();
     expect((await log.head()).ts, t0, reason: 'the same head, served again');
-    expect(kt.lastOkMs, t0 + minute,
-        reason: 'until 4.7.2 a head served again was taken as current, and '
-            'this was now');
+    expect(
+      kt.lastOkMs,
+      t0 + minute,
+      reason: 'until 4.7.2 a head served again was taken as current, and '
+          'this was now',
+    );
     expect(kt.lastFailMs, clock, reason: 'the check failed');
     expect(kt.health, isNot(KtHealth.ok));
-    expect(kt.health, KtHealth.unreachable,
-        reason: 'a frozen head is a log that cannot be reached (ADR 0006)');
+    expect(
+      kt.health,
+      KtHealth.unreachable,
+      reason: 'a frozen head is a log that cannot be reached (ADR 0006)',
+    );
     expect(kt.fault, isNull, reason: 'and not a fault');
     expect(kt.head!.ts, t0, reason: 'the head held is the one adopted');
 
     // As a first sight of the same head, at the same moment, fails.
-    final first = await client('stale1b', cfg(log), HttpKtFetcher(), () => clock);
+    final first = await client(
+      'stale1b',
+      cfg(log),
+      HttpKtFetcher(),
+      () => clock,
+    );
     await first.check();
     expect(first.head, isNull);
     expect(first.lastFailMs, clock);
     expect(first.health, KtHealth.unreachable);
   });
 
-  test('2. a head served again is put to the witness as a first sight of it '
+  test(
+      '2. a head served again is put to the witness as a first sight of it '
       'is', () async {
     final log = await operatorLog();
     final t0 = DateTime.now().millisecondsSinceEpoch;
@@ -559,24 +637,39 @@ void main() {
     await log.grow();
     var clock = t0 + minute;
     final f = _Witnessed(log, witnessKey, witnessPub);
-    final kt = await client('witness2', cfg(log, witness: true), f, () => clock);
+    final kt = await client(
+      'witness2',
+      cfg(log, witness: true),
+      f,
+      () => clock,
+    );
     await kt.check();
     expect(kt.health, KtHealth.ok);
-    expect(f.asked, 1,
-        reason: 'a first sight: asked once, for every answer of the refresh');
+    expect(
+      f.asked,
+      1,
+      reason: 'a first sight: asked once, for every answer of the refresh',
+    );
     expect(kt.witnessOkMs, clock);
 
     // An hour on, the same head served again.
     clock = t0 + hour;
     await kt.check();
-    expect(f.asked, 2,
-        reason: 'asked about the head served again — until 4.7.2, never, for '
-            'as long as it was served');
+    expect(
+      f.asked,
+      2,
+      reason: 'asked about the head served again — until 4.7.2, never, for '
+          'as long as it was served',
+    );
     expect(kt.witnessOkMs, clock, reason: 'and it agreed again');
     expect(kt.health, KtHealth.ok);
     final g = _Witnessed(log, witnessKey, witnessPub);
-    final first =
-        await client('witness2b', cfg(log, witness: true), g, () => clock);
+    final first = await client(
+      'witness2b',
+      cfg(log, witness: true),
+      g,
+      () => clock,
+    );
     await first.check();
     expect(g.asked, 1, reason: 'as a first sight of the same head is');
 
@@ -586,14 +679,19 @@ void main() {
     expect(f.asked, 2);
     expect(kt.health, isNot(KtHealth.ok));
     final h = _Witnessed(log, witnessKey, witnessPub);
-    final third =
-        await client('witness2c', cfg(log, witness: true), h, () => clock);
+    final third = await client(
+      'witness2c',
+      cfg(log, witness: true),
+      h,
+      () => clock,
+    );
     await third.check();
     expect(h.asked, 0, reason: 'a first sight of a stale head asks nothing');
     expect(third.health, KtHealth.unreachable);
   });
 
-  test('3. an honest log with no publishes stays ok for days, its witness '
+  test(
+      '3. an honest log with no publishes stays ok for days, its witness '
       'asked once a check', () async {
     final log = await operatorLog();
     final t0 = DateTime.now().millisecondsSinceEpoch;
@@ -627,16 +725,24 @@ void main() {
       expect(kt.lastOkMs, at, reason: 'check $k');
       expect(kt.health, KtHealth.ok, reason: 'check $k');
       expect(kt.head!.size, size, reason: 'no publishes');
-      expect(kt.head!.ts, at, reason: 're-signed at the check, as it is for anyone');
-      expect(f.asked - before, 1,
-          reason: 'check $k: one question to the witness for the whole refresh '
-              '— its head, its buckets and its entries answered under one head');
+      expect(
+        kt.head!.ts,
+        at,
+        reason: 're-signed at the check, as it is for anyone',
+      );
+      expect(
+        f.asked - before,
+        1,
+        reason: 'check $k: one question to the witness for the whole refresh '
+            '— its head, its buckets and its entries answered under one head',
+      );
       expect(kt.witnessOkMs, at);
     }
     expect(resigned, 12 * 35, reason: 'the log re-signed every ten minutes');
   });
 
-  test('4. a contact in conflict whose label the log takes out of its map is '
+  test(
+      '4. a contact in conflict whose label the log takes out of its map is '
       'a log fault: sends stay held, and the evidence stays', () async {
     final log = await operatorLog();
     final alice = await start('alice4', cfg(log));
@@ -666,18 +772,32 @@ void main() {
     await log.grow();
     final before = alice.kt.head!;
     await alice.kt.check();
-    expect(alice.kt.health, KtHealth.fault,
-        reason: 'until 4.7.2: unlogged — sends released, the evidence gone, '
-            'health ok');
+    expect(
+      alice.kt.health,
+      KtHealth.fault,
+      reason: 'until 4.7.2: unlogged — sends released, the evidence gone, '
+          'health ok',
+    );
     final reason = alice.kt.fault!.reason;
-    expect(reason, contains("a contact's label ${hexOf(label).substring(0, 16)}"));
-    expect(reason, contains('(v2, entry ${s.logIndex}) is missing from the map'));
+    expect(
+      reason,
+      contains("a contact's label ${hexOf(label).substring(0, 16)}"),
+    );
+    expect(
+      reason,
+      contains('(v2, entry ${s.logIndex}) is missing from the map'),
+    );
     expect(alice.kt.fault!.kind, KtFaultKind.label);
     expect(alice.kt.sendsHeld(ben.myRid), isTrue);
-    await expectLater(alice.sendText(ben.myRid, 'held?'),
-        throwsA(isA<KtSendHeldException>()));
-    expect(jsonEncode(alice.kt.statusOf(ben.myRid)!.toJson()), evidence,
-        reason: 'nothing it showed is reset');
+    await expectLater(
+      alice.sendText(ben.myRid, 'held?'),
+      throwsA(isA<KtSendHeldException>()),
+    );
+    expect(
+      jsonEncode(alice.kt.statusOf(ben.myRid)!.toJson()),
+      evidence,
+      reason: 'nothing it showed is reset',
+    );
     expect(alice.kt.lastOkMs, okAt, reason: 'nothing of that refresh counts');
     // Cleo's newer list came in the same refresh's answers, and was not
     // taken: nothing new is confirmed under a log caught contradicting itself.
@@ -687,57 +807,87 @@ void main() {
     // refresh is held, and the fault names the two.
     final dropped = await log.head();
     expect(dropped.size, greaterThan(before.size));
-    expect(jsonEncode(alice.kt.head!.toJson()), jsonEncode(before.toJson()),
-        reason: 'until 4.7.2 the head held was the one that dropped it');
-    expect(jsonEncode(alice.kt.fault!.held!.toJson()),
-        jsonEncode(before.toJson()));
+    expect(
+      jsonEncode(alice.kt.head!.toJson()),
+      jsonEncode(before.toJson()),
+      reason: 'until 4.7.2 the head held was the one that dropped it',
+    );
+    expect(
+      jsonEncode(alice.kt.fault!.held!.toJson()),
+      jsonEncode(before.toJson()),
+    );
     expect(alice.kt.fault!.served!.size, dropped.size);
     expect(alice.kt.fault!.served!.sameRootsAs(dropped), isTrue);
 
     // On disk as in memory.
-    final again = await client('again4', cfg(log), _Fails(),
-        () => DateTime.now().millisecondsSinceEpoch,
-        vault: alice.vault);
+    final again = await client(
+      'again4',
+      cfg(log),
+      _Fails(),
+      () => DateTime.now().millisecondsSinceEpoch,
+      vault: alice.vault,
+    );
     await again.load();
     expect(again.health, KtHealth.fault);
     expect(again.fault!.reason, reason);
     expect(jsonEncode(again.statusOf(ben.myRid)!.toJson()), evidence);
     expect(jsonEncode(again.head!.toJson()), jsonEncode(before.toJson()));
-    expect(jsonEncode(again.fault!.held!.toJson()), jsonEncode(before.toJson()));
+    expect(
+      jsonEncode(again.fault!.held!.toJson()),
+      jsonEncode(before.toJson()),
+    );
     expect(again.fault!.served!.sameRootsAs(dropped), isTrue);
   });
 
-  test('5. a contact in conflict whose label the log moves back to its previous '
-      'entry is a log fault too, not an unconfirmed list', () async {
-    final log = await operatorLog();
-    final alice = await start('alice5', cfg(log));
-    final ben = await start('ben5', cfg(log));
-    await befriend(alice, ben);
-    await inLog(log, alice, 1);
-    final (s, v1At) = await conflict(alice, ben, log);
-    final evidence = jsonEncode(s.toJson());
+  test(
+    '5. a contact in conflict whose label the log moves back to its previous '
+    'entry is a log fault too, not an unconfirmed list',
+    () async {
+      final log = await operatorLog();
+      final alice = await start('alice5', cfg(log));
+      final ben = await start('ben5', cfg(log));
+      await befriend(alice, ben);
+      await inLog(log, alice, 1);
+      final (s, v1At) = await conflict(alice, ben, log);
+      final evidence = jsonEncode(s.toJson());
 
-    final label = await labelOf(ben);
-    await log.tell('back ${hexOf(label)}');
-    await log.grow();
-    expect(await log.latest(label), (v1At, 1),
-        reason: 'the map names his v1 entry again');
-    await alice.kt.check();
-    expect(alice.kt.health, KtHealth.fault,
+      final label = await labelOf(ben);
+      await log.tell('back ${hexOf(label)}');
+      await log.grow();
+      expect(
+          await log.latest(label),
+          (
+            v1At,
+            1,
+          ),
+          reason: 'the map names his v1 entry again');
+      await alice.kt.check();
+      expect(
+        alice.kt.health,
+        KtHealth.fault,
         reason: 'until 4.7.2: held v2, log has v1 — unconfirmed, and sends '
-            'released');
-    expect(alice.kt.fault!.reason,
-        contains("a contact's label ${hexOf(label).substring(0, 16)}"));
-    expect(alice.kt.fault!.reason,
-        contains('(v2, entry ${s.logIndex}) is v1, entry $v1At, in the map'));
-    expect(alice.kt.fault!.kind, KtFaultKind.label);
-    expect(alice.kt.sendsHeld(ben.myRid), isTrue);
-    await expectLater(alice.sendText(ben.myRid, 'held?'),
-        throwsA(isA<KtSendHeldException>()));
-    expect(jsonEncode(alice.kt.statusOf(ben.myRid)!.toJson()), evidence);
-  });
+            'released',
+      );
+      expect(
+        alice.kt.fault!.reason,
+        contains("a contact's label ${hexOf(label).substring(0, 16)}"),
+      );
+      expect(
+        alice.kt.fault!.reason,
+        contains('(v2, entry ${s.logIndex}) is v1, entry $v1At, in the map'),
+      );
+      expect(alice.kt.fault!.kind, KtFaultKind.label);
+      expect(alice.kt.sendsHeld(ben.myRid), isTrue);
+      await expectLater(
+        alice.sendText(ben.myRid, 'held?'),
+        throwsA(isA<KtSendHeldException>()),
+      );
+      expect(jsonEncode(alice.kt.statusOf(ben.myRid)!.toJson()), evidence);
+    },
+  );
 
-  test('6. this account\'s own label, taken out of the map or moved back after '
+  test(
+      '6. this account\'s own label, taken out of the map or moved back after '
       'this device read it there, is a log fault', () async {
     final log = await operatorLog();
     final ben = await start('ben6', cfg(log));
@@ -750,20 +900,31 @@ void main() {
     await log.grow();
     final before = ben.kt.head!;
     await ben.kt.check();
-    expect(ben.kt.health, KtHealth.fault,
-        reason: 'until 4.7.2 nothing at all: no publish, since the log had '
-            'acknowledged the list, and no alarm, with no entry to judge');
+    expect(
+      ben.kt.health,
+      KtHealth.fault,
+      reason: 'until 4.7.2 nothing at all: no publish, since the log had '
+          'acknowledged the list, and no alarm, with no entry to judge',
+    );
     final dropped = await log.head();
-    expect(ben.kt.fault!.reason,
-        "this account's label ${hexOf(label).substring(0, 16)} (v1, entry $at) "
-        'is missing from the map at size ${dropped.size}');
+    expect(
+      ben.kt.fault!.reason,
+      "this account's label ${hexOf(label).substring(0, 16)} (v1, entry $at) "
+      'is missing from the map at size ${dropped.size}',
+    );
     expect(ben.kt.fault!.kind, KtFaultKind.label);
     // The head that left it out is not kept; the one held before is.
     expect(dropped.size, greaterThan(before.size));
     expect(jsonEncode(ben.kt.head!.toJson()), jsonEncode(before.toJson()));
-    expect(await ben.vault.kvGet('kt_head'), jsonEncode(before.toJson()),
-        reason: 'and on disk');
-    expect(jsonEncode(ben.kt.fault!.held!.toJson()), jsonEncode(before.toJson()));
+    expect(
+      await ben.vault.kvGet('kt_head'),
+      jsonEncode(before.toJson()),
+      reason: 'and on disk',
+    );
+    expect(
+      jsonEncode(ben.kt.fault!.held!.toJson()),
+      jsonEncode(before.toJson()),
+    );
     expect(ben.kt.fault!.served!.sameRootsAs(dropped), isTrue);
 
     // Moved back, for another account: Cleo's v2 read in the map, then the
@@ -781,18 +942,26 @@ void main() {
     final held = cleo.kt.head!;
     await cleo.kt.check();
     expect(cleo.kt.health, KtHealth.fault);
-    expect(cleo.kt.fault!.reason,
-        contains("this account's label ${hexOf(cleoLabel).substring(0, 16)} "
-            '(v2, entry $c2) is v1, entry $c1, in the map'));
+    expect(
+      cleo.kt.fault!.reason,
+      contains(
+        "this account's label ${hexOf(cleoLabel).substring(0, 16)} "
+        '(v2, entry $c2) is v1, entry $c1, in the map',
+      ),
+    );
     expect(cleo.kt.fault!.kind, KtFaultKind.label);
     final moved = await log.head();
     expect(jsonEncode(cleo.kt.head!.toJson()), jsonEncode(held.toJson()));
-    expect(jsonEncode(cleo.kt.fault!.held!.toJson()), jsonEncode(held.toJson()));
+    expect(
+      jsonEncode(cleo.kt.fault!.held!.toJson()),
+      jsonEncode(held.toJson()),
+    );
     expect(cleo.kt.fault!.served!.sameRootsAs(moved), isTrue);
     expect(moved.sameRootsAs(held), isFalse);
   });
 
-  test('7. a contact who has never published is unlogged at every refresh, '
+  test(
+      '7. a contact who has never published is unlogged at every refresh, '
       'and confirmed once they publish', () async {
     final log = await operatorLog();
     final alice = await start('alice7', cfg(log));
@@ -801,12 +970,18 @@ void main() {
     for (var i = 0; i < 3; i++) {
       await alice.kt.check();
       final s = alice.kt.statusOf(ben.myRid);
-      expect(s?.state, KtContactState.unlogged,
-          reason: 'refresh $i: his bucket asked, and he is not in it');
+      expect(
+        s?.state,
+        KtContactState.unlogged,
+        reason: 'refresh $i: his bucket asked, and he is not in it',
+      );
       expect(alice.kt.fault, isNull);
       expect(alice.kt.health, KtHealth.ok);
-      expect(s!.toJson().containsKey('lk'), isFalse,
-          reason: 'nothing read of him, so nothing recorded');
+      expect(
+        s!.toJson().containsKey('lk'),
+        isFalse,
+        reason: 'nothing read of him, so nothing recorded',
+      );
     }
     expect(alice.kt.sendsHeld(ben.myRid), isFalse);
 
@@ -841,8 +1016,11 @@ void main() {
     await alice.kt.setConfig(cfg(logB, pub: pubB));
     await alice.kt.check();
     expect(alice.kt.health, KtHealth.fault);
-    expect(alice.kt.fault!.reason, isNot(contains('label')),
-        reason: 'the head, not a contact: ${alice.kt.fault!.reason}');
+    expect(
+      alice.kt.fault!.reason,
+      isNot(contains('label')),
+      reason: 'the head, not a contact: ${alice.kt.fault!.reason}',
+    );
     expect(alice.kt.fault!.kind, KtFaultKind.head);
     // And the history reset, as Settings asks: Ben is not in the new log,
     // and nothing read of him in the old one is held against it.
@@ -861,17 +1039,25 @@ void main() {
     final fp = randomBytes(16);
     await logA.publish(dan.edSeed, dan.edPub, 1, fp, utf8.encode('{}'));
     final rid = await dan.routingId();
-    host.contacts.add(KtContactInput(
+    host.contacts.add(
+      KtContactInput(
         rid: rid,
         accountEdPub: dan.edPub,
         held: null,
         heldAtMs: null,
         heldVersion: 1,
         heldFpB64: b64(fp),
-        primaryDeviceEdPub: dan.edPub));
-    final ka = await client('lost8a', cfg(logA), HttpKtFetcher(),
-        () => DateTime.now().millisecondsSinceEpoch,
-        host: host, vault: v);
+        primaryDeviceEdPub: dan.edPub,
+      ),
+    );
+    final ka = await client(
+      'lost8a',
+      cfg(logA),
+      HttpKtFetcher(),
+      () => DateTime.now().millisecondsSinceEpoch,
+      host: host,
+      vault: v,
+    );
     await ka.check();
     final read = ka.statusOf(rid)!;
     expect(read.state, KtContactState.confirmed);
@@ -879,19 +1065,28 @@ void main() {
       await logB.grow();
     }
     await v.kvDelete('kt_head');
-    final kb = await client('lost8b', cfg(logB, pub: pubB), HttpKtFetcher(),
-        () => DateTime.now().millisecondsSinceEpoch,
-        host: host, vault: v);
+    final kb = await client(
+      'lost8b',
+      cfg(logB, pub: pubB),
+      HttpKtFetcher(),
+      () => DateTime.now().millisecondsSinceEpoch,
+      host: host,
+      vault: v,
+    );
     await kb.load();
     expect(kb.head, isNull);
     expect(kb.statusOf(rid)?.state, KtContactState.confirmed);
     await kb.check();
-    expect(kb.fault, isNull,
-        reason: 'what log A showed is not evidence against log B');
+    expect(
+      kb.fault,
+      isNull,
+      reason: 'what log A showed is not evidence against log B',
+    );
     expect(kb.statusOf(rid)?.state, KtContactState.unlogged);
   });
 
-  test('9. a contact deleted and added back starts from nothing, as does one '
+  test(
+      '9. a contact deleted and added back starts from nothing, as does one '
       'whose account was reset', () async {
     final log = await operatorLog();
     final alice = await start('alice9', cfg(log));
@@ -909,8 +1104,11 @@ void main() {
     await log.grow();
     await alice.addContactFromCode(await ben.myContactCode());
     await alice.kt.check();
-    expect(alice.kt.fault, isNull,
-        reason: 'nothing read of him survived his deletion');
+    expect(
+      alice.kt.fault,
+      isNull,
+      reason: 'nothing read of him survived his deletion',
+    );
     expect(alice.kt.statusOf(ben.myRid)?.state, KtContactState.unlogged);
 
     // Ben resets his account: a new identity, so a new label and a new
@@ -922,7 +1120,8 @@ void main() {
     expect(alice.kt.statusOf(reset.myRid)?.state, KtContactState.unlogged);
   });
 
-  test('10. a contact whose record moves to another account is another '
+  test(
+      '10. a contact whose record moves to another account is another '
       'label, and what was read of the old one is not compared', () async {
     final log = await operatorLog();
     // A contact made from a device whose key stood for the account (§3.5),
@@ -934,17 +1133,22 @@ void main() {
     final rid = await device.routingId();
     final host = _Host();
     KtContactInput input(Uint8List acct) => KtContactInput(
-        rid: rid,
-        accountEdPub: acct,
-        held: null,
-        heldAtMs: null,
-        heldVersion: 1,
-        heldFpB64: b64(fp),
-        primaryDeviceEdPub: device.edPub);
+          rid: rid,
+          accountEdPub: acct,
+          held: null,
+          heldAtMs: null,
+          heldVersion: 1,
+          heldFpB64: b64(fp),
+          primaryDeviceEdPub: device.edPub,
+        );
     host.contacts.add(input(device.edPub));
-    final kt = await client('anchor10', cfg(log), HttpKtFetcher(),
-        () => DateTime.now().millisecondsSinceEpoch,
-        host: host);
+    final kt = await client(
+      'anchor10',
+      cfg(log),
+      HttpKtFetcher(),
+      () => DateTime.now().millisecondsSinceEpoch,
+      host: host,
+    );
     await kt.check();
     expect(kt.statusOf(rid)?.state, KtContactState.confirmed);
     // The record moves to the account the device belongs to, as
@@ -953,12 +1157,16 @@ void main() {
     host.contacts[0] = input(account.edPub);
     await log.grow();
     await kt.check();
-    expect(kt.fault, isNull,
-        reason: "what was read of the device's label is not the account's");
+    expect(
+      kt.fault,
+      isNull,
+      reason: "what was read of the device's label is not the account's",
+    );
     expect(kt.statusOf(rid)?.state, KtContactState.unlogged);
   });
 
-  test('11. a restore brings back evidence that raises nothing against an '
+  test(
+      '11. a restore brings back evidence that raises nothing against an '
       'honest log, and holds the log to it', () async {
     final log = await operatorLog();
     final home = await Directory.systemTemp.createTemp('z_ktra_alice11');
@@ -986,15 +1194,19 @@ void main() {
     temps.add(dir2);
     final restored = await Vault.open(rootOverride: dir2);
     await Restore.run(
-        vault: restored,
-        file: file,
-        secret: await code.format(),
-        kind: (await Restore.identify(file)).kind,
-        serverUrl: 'ws://127.0.0.1:$relayPort');
+      vault: restored,
+      file: file,
+      secret: await code.format(),
+      kind: (await Restore.identify(file)).kind,
+      serverUrl: 'ws://127.0.0.1:$relayPort',
+    );
     await restored.db.close();
     final alice2 = await start('alice11', cfg(log), dir: dir2);
-    expect(alice2.kt.statusOf(ben.myRid)?.state, KtContactState.confirmed,
-        reason: 'the status came with the backup');
+    expect(
+      alice2.kt.statusOf(ben.myRid)?.state,
+      KtContactState.confirmed,
+      reason: 'the status came with the backup',
+    );
     await alice2.kt.check();
     expect(alice2.kt.fault, isNull);
     expect(alice2.kt.health, KtHealth.ok);
@@ -1006,12 +1218,15 @@ void main() {
     await log.grow();
     await alice2.kt.check();
     expect(alice2.kt.health, KtHealth.fault);
-    expect(alice2.kt.fault!.reason,
-        contains("a contact's label ${hexOf(label).substring(0, 16)}"));
+    expect(
+      alice2.kt.fault!.reason,
+      contains("a contact's label ${hexOf(label).substring(0, 16)}"),
+    );
     expect(alice2.kt.fault!.kind, KtFaultKind.label);
   });
 
-  test('12. this account\'s own lookup answered under a head that does not '
+  test(
+      '12. this account\'s own lookup answered under a head that does not '
       'extend the one held is a log fault', () async {
     // The log, and another history under its key, of the same size: this
     // account's list in the one, not in the other.
@@ -1036,25 +1251,39 @@ void main() {
     // the account's own lookup, which comes from the other.
     final host = _Host()
       ..own = KtOwnInput(
-          accountEdPub: me.edPub,
-          version: 1,
-          fpB64: b64(fp),
-          listJson: null,
-          accountEdSeed: null);
+        accountEdPub: me.edPub,
+        version: 1,
+        fpB64: b64(fp),
+        listJson: null,
+        accountEdSeed: null,
+      );
     final f = _Split(log, other);
-    final kt = await client('own12', cfg(log), f,
-        () => DateTime.now().millisecondsSinceEpoch,
-        host: host);
+    final kt = await client(
+      'own12',
+      cfg(log),
+      f,
+      () => DateTime.now().millisecondsSinceEpoch,
+      host: host,
+    );
     await kt.check();
     expect(f.lookups, 1, reason: 'the own lookup, answered by the other');
-    expect(kt.health, KtHealth.fault,
-        reason: 'until 4.7.2 that answer was read as if its head were the '
-            'one held: this account not in the log, and nothing said');
-    expect(kt.fault!.reason, 'same size ${held.size}, different roots — a fork');
+    expect(
+      kt.health,
+      KtHealth.fault,
+      reason: 'until 4.7.2 that answer was read as if its head were the '
+          'one held: this account not in the log, and nothing said',
+    );
+    expect(
+      kt.fault!.reason,
+      'same size ${held.size}, different roots — a fork',
+    );
     expect(kt.fault!.kind, KtFaultKind.head);
     expect(kt.fault!.held!.sameRootsAs(held), isTrue);
     expect(kt.fault!.served!.sameRootsAs(forked), isTrue);
-    expect(kt.head!.sameRootsAs(held), isTrue,
-        reason: 'the head held is the log\'s, not the other history\'s');
+    expect(
+      kt.head!.sameRootsAs(held),
+      isTrue,
+      reason: 'the head held is the log\'s, not the other history\'s',
+    );
   });
 }

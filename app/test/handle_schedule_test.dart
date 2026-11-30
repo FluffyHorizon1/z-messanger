@@ -55,75 +55,111 @@ import 'package:z_protocol/z_protocol.dart';
 import 'package:zapp/core/handles.dart';
 
 HandleRequestMeta meta(int seq, {bool seen = false}) => HandleRequestMeta(
-    handle: 'alice.42',
-    introRid: 'rid',
-    creqId: Uint8List(32),
-    at: seq,
-    seq: seq,
-    seen: seen);
+      handle: 'alice.42',
+      introRid: 'rid',
+      creqId: Uint8List(32),
+      at: seq,
+      seq: seq,
+      seen: seen,
+    );
 
 void main() {
-  test('1. a claim is published uniformly 10 to 60 minutes after it is confirmed',
-      () {
-    final r = Random(38);
-    final draws = [
-      for (var i = 0; i < 4000; i++)
-        handleUniform(r, handleClaimDelayMin, handleClaimDelayMax)
-    ];
-    expect(handleClaimDelayMin, const Duration(minutes: 10));
-    expect(handleClaimDelayMax, const Duration(minutes: 60));
-    for (final d in draws) {
-      expect(d, greaterThanOrEqualTo(handleClaimDelayMin));
-      expect(d, lessThanOrEqualTo(handleClaimDelayMax));
-    }
-    final ms = draws.map((d) => d.inMilliseconds).toList()..sort();
-    // Uniform: the extremes are near the ends and the median near the middle.
-    expect(ms.first, lessThan(const Duration(minutes: 11).inMilliseconds));
-    expect(ms.last, greaterThan(const Duration(minutes: 59).inMilliseconds));
-    expect(ms[ms.length ~/ 2],
-        inInclusiveRange(const Duration(minutes: 32).inMilliseconds,
-            const Duration(minutes: 38).inMilliseconds));
-  });
+  test(
+    '1. a claim is published uniformly 10 to 60 minutes after it is confirmed',
+    () {
+      final r = Random(38);
+      final draws = [
+        for (var i = 0; i < 4000; i++)
+          handleUniform(r, handleClaimDelayMin, handleClaimDelayMax),
+      ];
+      expect(handleClaimDelayMin, const Duration(minutes: 10));
+      expect(handleClaimDelayMax, const Duration(minutes: 60));
+      for (final d in draws) {
+        expect(d, greaterThanOrEqualTo(handleClaimDelayMin));
+        expect(d, lessThanOrEqualTo(handleClaimDelayMax));
+      }
+      final ms = draws.map((d) => d.inMilliseconds).toList()..sort();
+      // Uniform: the extremes are near the ends and the median near the middle.
+      expect(ms.first, lessThan(const Duration(minutes: 11).inMilliseconds));
+      expect(ms.last, greaterThan(const Duration(minutes: 59).inMilliseconds));
+      expect(
+        ms[ms.length ~/ 2],
+        inInclusiveRange(
+          const Duration(minutes: 32).inMilliseconds,
+          const Duration(minutes: 38).inMilliseconds,
+        ),
+      );
+    },
+  );
 
-  test('2. a moment that passed while closed is drawn again after the start',
-      () {
-    final r = Random(7);
-    const now = 1791500000000;
-    for (var i = 0; i < 1000; i++) {
-      final passed = handlePublishAtAfterStart(now - 1, now, r);
-      expect(passed - now,
-          inInclusiveRange(handleStartDelayMin.inMilliseconds,
-              handleStartDelayMax.inMilliseconds));
-      final never = handlePublishAtAfterStart(null, now, r);
-      expect(never - now,
-          inInclusiveRange(handleStartDelayMin.inMilliseconds,
-              handleStartDelayMax.inMilliseconds));
-    }
-    expect(handlePublishAtAfterStart(now + 5000, now, r), now + 5000,
-        reason: 'a moment still ahead is kept');
-    expect(handleStartDelayMin, const Duration(minutes: 3));
-    expect(handleStartDelayMax, const Duration(minutes: 20));
-  });
+  test(
+    '2. a moment that passed while closed is drawn again after the start',
+    () {
+      final r = Random(7);
+      const now = 1791500000000;
+      for (var i = 0; i < 1000; i++) {
+        final passed = handlePublishAtAfterStart(now - 1, now, r);
+        expect(
+          passed - now,
+          inInclusiveRange(
+            handleStartDelayMin.inMilliseconds,
+            handleStartDelayMax.inMilliseconds,
+          ),
+        );
+        final never = handlePublishAtAfterStart(null, now, r);
+        expect(
+          never - now,
+          inInclusiveRange(
+            handleStartDelayMin.inMilliseconds,
+            handleStartDelayMax.inMilliseconds,
+          ),
+        );
+      }
+      expect(
+        handlePublishAtAfterStart(now + 5000, now, r),
+        now + 5000,
+        reason: 'a moment still ahead is kept',
+      );
+      expect(handleStartDelayMin, const Duration(minutes: 3));
+      expect(handleStartDelayMax, const Duration(minutes: 20));
+    },
+  );
 
-  test('3. drains: every 15 minutes give or take a third; 3 to 30 s after the foreground',
-      () {
-    final r = Random(15);
-    expect(handleDrainEvery, const Duration(minutes: 15));
-    var lo = 1 << 62, hi = 0;
-    for (var i = 0; i < 4000; i++) {
-      final d = handleJittered(r, handleDrainEvery).inMilliseconds;
-      expect(d, inInclusiveRange(const Duration(minutes: 10).inMilliseconds,
-          const Duration(minutes: 20).inMilliseconds));
-      lo = min(lo, d);
-      hi = max(hi, d);
-      final f =
-          handleUniform(r, handleForegroundDelayMin, handleForegroundDelayMax);
-      expect(f, greaterThanOrEqualTo(const Duration(seconds: 3)));
-      expect(f, lessThanOrEqualTo(const Duration(seconds: 30)));
-    }
-    expect(lo, lessThan(const Duration(minutes: 10, seconds: 30).inMilliseconds));
-    expect(hi, greaterThan(const Duration(minutes: 19, seconds: 30).inMilliseconds));
-  });
+  test(
+    '3. drains: every 15 minutes give or take a third; 3 to 30 s after the foreground',
+    () {
+      final r = Random(15);
+      expect(handleDrainEvery, const Duration(minutes: 15));
+      var lo = 1 << 62, hi = 0;
+      for (var i = 0; i < 4000; i++) {
+        final d = handleJittered(r, handleDrainEvery).inMilliseconds;
+        expect(
+          d,
+          inInclusiveRange(
+            const Duration(minutes: 10).inMilliseconds,
+            const Duration(minutes: 20).inMilliseconds,
+          ),
+        );
+        lo = min(lo, d);
+        hi = max(hi, d);
+        final f = handleUniform(
+          r,
+          handleForegroundDelayMin,
+          handleForegroundDelayMax,
+        );
+        expect(f, greaterThanOrEqualTo(const Duration(seconds: 3)));
+        expect(f, lessThanOrEqualTo(const Duration(seconds: 30)));
+      }
+      expect(
+        lo,
+        lessThan(const Duration(minutes: 10, seconds: 30).inMilliseconds),
+      );
+      expect(
+        hi,
+        greaterThan(const Duration(minutes: 19, seconds: 30).inMilliseconds),
+      );
+    },
+  );
 
   test('4. the cap keeps 100, dropping the oldest unseen first', () {
     expect(handleInboundCap, 100);
@@ -177,7 +213,13 @@ void main() {
           'reqs': {
             'restored': kept.toJson(),
             'not-restored': meta(2).toJson(),
-            'broken': {'h': 'not a handle!', 'intro': 'x', 'id': 'AA', 'at': 1, 'seq': 3},
+            'broken': {
+              'h': 'not a handle!',
+              'intro': 'x',
+              'id': 'AA',
+              'at': 1,
+              'seq': 3,
+            },
           },
           'seeds': {'old': b64(Uint8List(32)), 'short': b64(Uint8List(5))},
         },
@@ -192,14 +234,21 @@ void main() {
           },
           {'h': 'bob.07', 'owner': 'nope'},
         ],
-        'handle_config': {'url': 'https://handles.example', 'pub': b64(Uint8List(32))},
+        'handle_config': {
+          'url': 'https://handles.example',
+          'pub': b64(Uint8List(32)),
+        },
       },
     };
     final out = HandleBackup.restore(record, {'restored'});
     final back = OwnHandle.fromJson(
-        (jsonDecode(out['handle']!) as Map).cast<String, Object?>());
-    expect(back.phase, HandlePhase.held,
-        reason: 'a claim waiting to be published waits for the person');
+      (jsonDecode(out['handle']!) as Map).cast<String, Object?>(),
+    );
+    expect(
+      back.phase,
+      HandlePhase.held,
+      reason: 'a claim waiting to be published waits for the person',
+    );
     expect(back.publishAt, isNull);
     expect(back.handle.canonical, 'alice.42');
     expect(back.ownerSeed, own.ownerSeed);
@@ -207,8 +256,10 @@ void main() {
     expect((inbound['reqs'] as Map).keys, ['restored']);
     expect((inbound['seeds'] as Map).keys, ['old']);
     expect((jsonDecode(out['handle_out']!) as List), hasLength(1));
-    expect(jsonDecode(out['handle_config']!),
-        {'url': 'https://handles.example', 'pub': b64(Uint8List(32))});
+    expect(jsonDecode(out['handle_config']!), {
+      'url': 'https://handles.example',
+      'pub': b64(Uint8List(32)),
+    });
 
     // A published handle comes back exactly as it was.
     own
@@ -219,7 +270,7 @@ void main() {
       't': 'handle',
       'keep': 1,
       'v': 1,
-      'kv': {'handle': own.toJson()}
+      'kv': {'handle': own.toJson()},
     }, const {});
     expect(jsonDecode(live['handle']!), own.toJson());
 
@@ -231,7 +282,7 @@ void main() {
       'kv': {
         'handle': {...own.toJson(), 'owner': b64(Uint8List(31))},
         'handle_out': 'not a list',
-      }
+      },
     }, const {});
     expect(bad.containsKey('handle'), isFalse);
     expect(bad.containsKey('handle_out'), isFalse);
@@ -244,48 +295,70 @@ void main() {
     const ts = 1791600000000; // the relay's clock when it took the envelope
     final day = introPowDay(ts);
     final nonce = createIntroPowStamp(
-        introRid: rid, day: day, envelope: utf8.encode(payload), bits: 12);
+      introRid: rid,
+      day: day,
+      envelope: utf8.encode(payload),
+      bits: 12,
+    );
     final pow = b64url(nonce);
 
     // The bits, computed from the protocol library's own input.
-    final want = introPowZeroBits(await sha256Bytes(introPowInput(
-        ridBytes: unb64url(rid),
-        day: day,
-        envelopeHash: await sha256Bytes(utf8.encode(payload)),
-        nonce: nonce)));
+    final want = introPowZeroBits(
+      await sha256Bytes(
+        introPowInput(
+          ridBytes: unb64url(rid),
+          day: day,
+          envelopeHash: await sha256Bytes(utf8.encode(payload)),
+          nonce: nonce,
+        ),
+      ),
+    );
     final got = (await handleStampOf(
-        introRid: rid, payload: payload, pow: pow, powDay: day, serverTs: ts))!;
+      introRid: rid,
+      payload: payload,
+      pow: pow,
+      powDay: day,
+      serverTs: ts,
+    ))!;
     expect(got.bits, want);
     expect(got.bits, greaterThanOrEqualTo(12));
     expect(got.day, day);
     expect(got.envelopeHash, await sha256Bytes(utf8.encode(payload)));
     // Yesterday's stamp, taken just after the relay's midnight, counts too.
     final y = createIntroPowStamp(
-        introRid: rid, day: day - 1, envelope: utf8.encode(payload), bits: 12);
+      introRid: rid,
+      day: day - 1,
+      envelope: utf8.encode(payload),
+      bits: 12,
+    );
     expect(
-        (await handleStampOf(
-                introRid: rid,
-                payload: payload,
-                pow: b64url(y),
-                powDay: day - 1,
-                serverTs: ts))!
-            .bits,
-        greaterThanOrEqualTo(12));
+      (await handleStampOf(
+        introRid: rid,
+        payload: payload,
+        pow: b64url(y),
+        powDay: day - 1,
+        serverTs: ts,
+      ))!
+          .bits,
+      greaterThanOrEqualTo(12),
+    );
     // Another envelope under this stamp: almost no bits.
     final other = (await handleStampOf(
-        introRid: rid,
-        payload: '${payload}x',
-        pow: pow,
-        powDay: day,
-        serverTs: ts))!;
+      introRid: rid,
+      payload: '${payload}x',
+      pow: pow,
+      powDay: day,
+      serverTs: ts,
+    ))!;
     expect(other.bits, lessThan(12));
 
     Future<HandleStamp?> of({String? p = '', int? d = -9}) => handleStampOf(
-        introRid: rid,
-        payload: payload,
-        pow: p == '' ? pow : p,
-        powDay: d == -9 ? day : d,
-        serverTs: ts);
+          introRid: rid,
+          payload: payload,
+          pow: p == '' ? pow : p,
+          powDay: d == -9 ? day : d,
+          serverTs: ts,
+        );
     expect(await of(p: null), isNull, reason: 'no pow');
     expect(await of(d: null), isNull, reason: 'no powDay');
     expect(await of(p: '$pow='), isNull, reason: 'padded: not canonical');
@@ -301,23 +374,38 @@ void main() {
     expect(handlePowGrace, const Duration(days: 2));
     expect(handleStampFloor(20, nowMs: t), 20);
     // Raised from 16 to 22 at t.
-    expect(handleStampFloor(22, prevPow: 16, prevPowUntil: t + grace, nowMs: t),
-        16);
     expect(
-        handleStampFloor(22,
-            prevPow: 16, prevPowUntil: t + grace, nowMs: t + grace - 1),
-        16);
+      handleStampFloor(22, prevPow: 16, prevPowUntil: t + grace, nowMs: t),
+      16,
+    );
     expect(
-        handleStampFloor(22,
-            prevPow: 16, prevPowUntil: t + grace, nowMs: t + grace),
+      handleStampFloor(
         22,
-        reason: 'not a moment longer');
+        prevPow: 16,
+        prevPowUntil: t + grace,
+        nowMs: t + grace - 1,
+      ),
+      16,
+    );
+    expect(
+      handleStampFloor(
+        22,
+        prevPow: 16,
+        prevPowUntil: t + grace,
+        nowMs: t + grace,
+      ),
+      22,
+      reason: 'not a moment longer',
+    );
     // Lowered from 24 to 18: the lower one at once.
-    expect(handleStampFloor(18, prevPow: 24, prevPowUntil: t + grace, nowMs: t),
-        18);
+    expect(
+      handleStampFloor(18, prevPow: 24, prevPowUntil: t + grace, nowMs: t),
+      18,
+    );
   });
 
-  test('8. the ledger: once per request, for five days, in rows; at the cap '
+  test(
+      '8. the ledger: once per request, for five days, in rows; at the cap '
       'nothing more', () async {
     const dayMs = 86400000;
     const d = 20737;
@@ -330,16 +418,22 @@ void main() {
     final g1 = await l.digestOf(e1);
     expect(g1, inInclusiveRange(0, (1 << 48) - 1));
     expect(await l.digestOf(e1), g1);
-    expect(await HandleStampLedger().digestOf(e1), isNot(g1),
-        reason: 'another salt, another digest');
+    expect(
+      await HandleStampLedger().digestOf(e1),
+      isNot(g1),
+      reason: 'another salt, another digest',
+    );
     expect(l.refuses(g1), isFalse);
     final row = l.add(d, g1);
     expect(row, isNotNull);
     expect((row!.day, row.seq), (d, 0));
     expect(row.key, 'handle_stamps_${d}_0');
     expect(row.digests, [g1]);
-    expect(l.refuses(g1), isTrue,
-        reason: 'decided already, under whatever stamp it comes again');
+    expect(
+      l.refuses(g1),
+      isTrue,
+      reason: 'decided already, under whatever stamp it comes again',
+    );
     expect(l.add(d, g1), isNull, reason: 'held already: no row');
     expect(l.refuses(await l.digestOf(h())), isFalse);
     expect(l.add(d - 1, g1), isNotNull);
@@ -368,8 +462,11 @@ void main() {
       expect(r.seq, i ~/ 4);
       expect(r.digests, kept.sublist(4 * (i ~/ 4)));
     }
-    expect(written.keys, ['handle_stamps_${d}_0', 'handle_stamps_${d}_1',
-      'handle_stamps_${d}_2']);
+    expect(written.keys, [
+      'handle_stamps_${d}_0',
+      'handle_stamps_${d}_1',
+      'handle_stamps_${d}_2',
+    ]);
     expect(written['handle_stamps_${d}_2']!.digests, hasLength(1));
     for (final g in kept) {
       expect(rows.refuses(g), isTrue);
@@ -377,7 +474,11 @@ void main() {
     expect(rows.bytesInMemory, 8 * 9);
 
     final back = HandleStampLedger(
-        salt: rows.salt, chunk: 4, perDay: 10, chunks: written.values);
+      salt: rows.salt,
+      chunk: 4,
+      perDay: 10,
+      chunks: written.values,
+    );
     expect(back.length, 9);
     for (final g in kept) {
       expect(back.refuses(g), isTrue, reason: 'read back whole');
@@ -388,17 +489,27 @@ void main() {
     expect(r10.seq, 2, reason: 'the row being filled goes on');
     expect(r10.digests, [kept.last, tenth]);
     expect(back.isFull(d), isTrue);
-    expect(back.add(d, await back.digestOf(h())), isNull,
-        reason: 'at the cap a day remembers nothing more');
+    expect(
+      back.add(d, await back.digestOf(h())),
+      isNull,
+      reason: 'at the cap a day remembers nothing more',
+    );
     expect(back.isFull(d + 1), isFalse);
     expect(back.add(d + 1, await back.digestOf(h())), isNotNull);
-    expect(back.prune((d + 5) * dayMs), {d: 3},
+    expect(
+        back.prune((d + 5) * dayMs),
+        {
+          d: 3,
+        },
         reason: 'the rows a day had, so they can go too');
 
     // Rows read back with a row size other than theirs are still whole:
     // only the last row of a day can be the one being filled.
     final other = HandleStampLedger(
-        salt: rows.salt, chunk: 512, chunks: written.values);
+      salt: rows.salt,
+      chunk: 512,
+      chunks: written.values,
+    );
     expect(other.length, 9);
     for (final g in kept) {
       expect(other.refuses(g), isTrue);
@@ -409,7 +520,9 @@ void main() {
     rows.tally(d).unstamped += 3;
     rows.tally(d).copies += 2;
     rows.tally(d + 1).unremembered += 1;
-    final rec = HandleStampLedger.readJson(jsonDecode(jsonEncode(rows.toJson())));
+    final rec = HandleStampLedger.readJson(
+      jsonDecode(jsonEncode(rows.toJson())),
+    );
     expect(rec, isNotNull);
     expect(rec!.salt, rows.salt);
     expect(rec.tallies[d]!.toJson(), [3, 2, 0]);
@@ -417,7 +530,14 @@ void main() {
     final again = HandleStampLedger(salt: rec.salt, tallies: rec.tallies);
     expect(again.tallied.toJson(), [3, 2, 1]);
     expect(again.prune((d + 5) * dayMs), isEmpty);
-    expect(again.tallied.toJson(), [0, 0, 1], reason: 'a day\'s tally goes with it');
+    expect(
+        again.tallied.toJson(),
+        [
+          0,
+          0,
+          1,
+        ],
+        reason: 'a day\'s tally goes with it');
 
     // Not the record: nothing.
     for (final junk in <Object?>[
@@ -433,9 +553,18 @@ void main() {
     final odd = HandleStampLedger.readJson({
       'v': 2,
       'salt': b64url(rows.salt),
-      'tally': {'x': [1, 1, 1], '$d': [1, 2], '${d + 1}': [1, 1, 1]},
+      'tally': {
+        'x': [1, 1, 1],
+        '$d': [1, 2],
+        '${d + 1}': [1, 1, 1],
+      },
     })!;
-    expect(odd.tallies.keys, [d + 1], reason: 'a tally that is not one is skipped');
+    expect(
+        odd.tallies.keys,
+        [
+          d + 1,
+        ],
+        reason: 'a tally that is not one is skipped');
   });
 
   test('9. the previous difficulty survives the handle\'s record', () {
@@ -452,11 +581,15 @@ void main() {
       prevPowUntil: 1791600000000,
     );
     final back = OwnHandle.fromJson(
-        (jsonDecode(jsonEncode(o.toJson())) as Map).cast<String, Object?>());
+      (jsonDecode(jsonEncode(o.toJson())) as Map).cast<String, Object?>(),
+    );
     expect(back.prevPow, 16);
     expect(back.prevPowUntil, 1791600000000);
     final none = OwnHandle.fromJson(
-        {...o.toJson()}..remove('prevPow')..remove('prevUntil'));
+      {...o.toJson()}
+        ..remove('prevPow')
+        ..remove('prevUntil'),
+    );
     expect(none.prevPow, isNull);
     expect(none.prevPowUntil, isNull);
     final odd = OwnHandle.fromJson({...o.toJson(), 'prevPow': 3});
@@ -464,7 +597,8 @@ void main() {
     expect(odd.prevPowUntil, isNull);
   });
 
-  test('10. a day flooded with 500 000: every one refused again, none never '
+  test(
+      '10. a day flooded with 500 000: every one refused again, none never '
       'seen, within 4 MiB; at the cap, filed unremembered', () async {
     const d = 20737;
     final rnd = Random(10);
@@ -487,10 +621,15 @@ void main() {
     expect(l.length, held.length);
     expect(rows, held.length ~/ l.chunk, reason: 'a row of ${l.chunk} each');
     expect(l.bytesInMemory, lessThanOrEqualTo(4 << 20));
-    expect(held.where(l.refuses), hasLength(held.length),
-        reason: 'no request it decided is ever filed again');
+    expect(
+      held.where(l.refuses),
+      hasLength(held.length),
+      reason: 'no request it decided is ever filed again',
+    );
     const trials = 20000;
-    final wrong = [for (var i = 0; i < trials; i++) g()].where(l.refuses).length;
+    final wrong = [
+      for (var i = 0; i < trials; i++) g(),
+    ].where(l.refuses).length;
     // 500 000 / 2⁴⁸ a trial: none expected in twenty thousand.
     expect(wrong, 0, reason: '$wrong of $trials never seen were refused');
 
@@ -502,9 +641,14 @@ void main() {
     expect(capped.isFull(d), isTrue);
     final more = g();
     expect(capped.add(d, more), isNull);
-    expect(capped.refuses(more), isFalse,
-        reason: 'unremembered: it could be filed again, and is not refused');
-    expect([for (var i = 0; i < trials; i++) g()].where(capped.refuses),
-        isEmpty);
+    expect(
+      capped.refuses(more),
+      isFalse,
+      reason: 'unremembered: it could be filed again, and is not refused',
+    );
+    expect(
+      [for (var i = 0; i < trials; i++) g()].where(capped.refuses),
+      isEmpty,
+    );
   });
 }

@@ -82,10 +82,17 @@ void main() {
     // in that class, the way the live app does — not sealed under s:, which
     // kvGet would still read but no other write produces (the 2026-09-14
     // review's finding 35 side effect). Look at the raw rows.
-    final urlRows = await target.db.query('kv',
-        columns: ['k'], where: 'k IN (?, ?)',
-        whereArgs: ['p:server_url', 's:server_url']);
-    expect(urlRows.map((r) => r['k']), ['p:server_url'],
+    final urlRows = await target.db.query(
+      'kv',
+      columns: ['k'],
+      where: 'k IN (?, ?)',
+      whereArgs: ['p:server_url', 's:server_url'],
+    );
+    expect(
+        urlRows.map((r) => r['k']),
+        [
+          'p:server_url',
+        ],
         reason: 'stored plain, and only plain');
     await target.db.close();
   });
@@ -104,7 +111,7 @@ void main() {
           'name': 'Friend',
           'ttl': 0,
           'verified': true,
-        }
+        },
       ],
       passphrase: 'correct horse battery staple',
     );
@@ -113,8 +120,11 @@ void main() {
 
     final preview = await Restore.identify(file);
     expect(preview.kind, BackupKind.legacyIdentity);
-    expect(preview.carriesHistory, isFalse,
-        reason: 'the UI must be able to warn that messages are not in there');
+    expect(
+      preview.carriesHistory,
+      isFalse,
+      reason: 'the UI must be able to warn that messages are not in there',
+    );
 
     final vault = await emptyVault('zid_in');
     final summary = await Restore.run(
@@ -131,34 +141,46 @@ void main() {
     await vault.db.close();
   });
 
-  test('a file that is not a backup is named as such, not mis-decrypted',
-      () async {
-    final dir = await tempDir('junk');
-    for (final (name, bytes) in [
-      ('photo.jpg', Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])),
-      ('empty.zbk', Uint8List(0)),
-      ('text.zbk', Uint8List.fromList(utf8.encode('not json at all'))),
-      ('other.json', Uint8List.fromList(utf8.encode('{"z":"something-else"}'))),
-    ]) {
-      final f = File('${dir.path}/$name')..writeAsBytesSync(bytes);
-      expect((await Restore.identify(f)).kind, BackupKind.unknown,
-          reason: name);
-    }
-    final vault = await emptyVault('junk_in');
-    await expectLater(
+  test(
+    'a file that is not a backup is named as such, not mis-decrypted',
+    () async {
+      final dir = await tempDir('junk');
+      for (final (name, bytes) in [
+        ('photo.jpg', Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])),
+        ('empty.zbk', Uint8List(0)),
+        ('text.zbk', Uint8List.fromList(utf8.encode('not json at all'))),
+        (
+          'other.json',
+          Uint8List.fromList(utf8.encode('{"z":"something-else"}')),
+        ),
+      ]) {
+        final f = File('${dir.path}/$name')..writeAsBytesSync(bytes);
+        expect(
+          (await Restore.identify(f)).kind,
+          BackupKind.unknown,
+          reason: name,
+        );
+      }
+      final vault = await emptyVault('junk_in');
+      await expectLater(
         Restore.run(
-            vault: vault,
-            file: File('${dir.path}/photo.jpg'),
-            secret: 'anything',
-            kind: BackupKind.unknown),
-        throwsA(isA<FormatException>()));
-    await vault.db.close();
-  });
+          vault: vault,
+          file: File('${dir.path}/photo.jpg'),
+          secret: 'anything',
+          kind: BackupKind.unknown,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      await vault.db.close();
+    },
+  );
 
   test('a mistyped recovery code is caught before the KDF runs', () async {
     final source = await emptyVault('typo_src');
     await source.kvPut(
-        'identity', jsonEncode((await ZIdentity.generate()).toJson()));
+      'identity',
+      jsonEncode((await ZIdentity.generate()).toJson()),
+    );
     final store = await BackupStore.open(source);
     final code = await RecoveryCode.generate();
     final backup = await store.write(code: code);
@@ -185,14 +207,19 @@ void main() {
     final vault = await emptyVault('typo_in');
     final began = DateTime.now();
     await expectLater(
-        Restore.run(
-            vault: vault,
-            file: backup.file,
-            secret: wrong!,
-            kind: BackupKind.archive),
-        throwsA(isA<FormatException>()));
-    expect(DateTime.now().difference(began).inMilliseconds, lessThan(400),
-        reason: 'Argon2id never ran');
+      Restore.run(
+        vault: vault,
+        file: backup.file,
+        secret: wrong!,
+        kind: BackupKind.archive,
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(
+      DateTime.now().difference(began).inMilliseconds,
+      lessThan(400),
+      reason: 'Argon2id never ran',
+    );
     // Nothing was written on the way to failing.
     expect(await vault.db.query('messages'), isEmpty);
     await vault.db.close();

@@ -104,8 +104,10 @@ class Inbox {
 
   Future<void> _one(RelayInbound m) async {
     await svc.debugInbound(m);
-    final rows = await svc.vault.db
-        .query('messages', columns: ['mid', 'outgoing', 'status']);
+    final rows = await svc.vault.db.query(
+      'messages',
+      columns: ['mid', 'outgoing', 'status'],
+    );
     for (final r in rows) {
       final mid = r['mid'] as String;
       if (r['outgoing'] != 1) {
@@ -137,23 +139,29 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
-    relay = await Process.start('node', ['test/support/observed_relay.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
-    relay.stdout
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen((line) {
-      if (line.startsWith('OBS ')) {
-        events.add(RelayEvent(
-            (jsonDecode(line.substring(4)) as Map).cast<String, Object?>()));
-      }
-    });
+    relay = await Process.start(
+      'node',
+      ['test/support/observed_relay.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
+    relay.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen(
+      (line) {
+        if (line.startsWith('OBS ')) {
+          events.add(
+            RelayEvent(
+              (jsonDecode(line.substring(4)) as Map).cast<String, Object?>(),
+            ),
+          );
+        }
+      },
+    );
     relay.stderr.drain<void>();
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -174,9 +182,11 @@ void main() {
     }
   });
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {Duration timeout = const Duration(seconds: 30),
-      required String what}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    Duration timeout = const Duration(seconds: 30),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -187,35 +197,48 @@ void main() {
   }
 
   /// A short timing for criteria that are not about the delay itself.
-  const quick =
-      ReceiptTiming(floor: Duration(seconds: 2), ceiling: Duration(seconds: 6));
+  const quick = ReceiptTiming(
+    floor: Duration(seconds: 2),
+    ceiling: Duration(seconds: 6),
+  );
 
-  Future<ChatService> start(Directory dir, String name,
-      {ReceiptTiming timing = ReceiptTiming.standard}) async {
+  Future<ChatService> start(
+    Directory dir,
+    String name, {
+    ReceiptTiming timing = ReceiptTiming.standard,
+  }) async {
     final vault = await Vault.open(rootOverride: dir);
     final stored = await vault.kvGet('identity');
     final me = stored == null
         ? await ZIdentity.generate()
         : await ZIdentity.fromJson(
-            (jsonDecode(stored) as Map).cast<String, Object?>());
+            (jsonDecode(stored) as Map).cast<String, Object?>(),
+          );
     if (stored == null) await vault.kvPut('identity', jsonEncode(me.toJson()));
-    final transport =
-        Transport(identity: me, serverUrl: 'ws://127.0.0.1:$port');
+    final transport = Transport(
+      identity: me,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault,
-        identity: me,
-        displayName: name,
-        transport: transport,
-        receiptTiming: timing);
+      vault: vault,
+      identity: me,
+      displayName: name,
+      transport: transport,
+      receiptTiming: timing,
+    );
     live.add(svc);
     inboxes[svc] = Inbox(svc);
-    await waitUntil(() => transport.isConnected && transport.isSenderConnected,
-        what: '$name connected');
+    await waitUntil(
+      () => transport.isConnected && transport.isSenderConnected,
+      what: '$name connected',
+    );
     return svc;
   }
 
-  Future<ChatService> person(String name,
-      {ReceiptTiming timing = ReceiptTiming.standard}) async {
+  Future<ChatService> person(
+    String name, {
+    ReceiptTiming timing = ReceiptTiming.standard,
+  }) async {
     final dir = await Directory.systemTemp.createTemp('z_rt_');
     temps.add(dir);
     return start(dir, name, timing: timing);
@@ -256,12 +279,16 @@ void main() {
     for (final s in all) {
       await s.flushDeliveryReceipts();
     }
-    await waitUntil(() async {
-      for (final s in all) {
-        await inboxes[s]!._chain;
-      }
-      return await settled() && all.every((s) => s.pendingReceipts == 0);
-    }, timeout: const Duration(seconds: 60), what: '$what, receipts sent');
+    await waitUntil(
+      () async {
+        for (final s in all) {
+          await inboxes[s]!._chain;
+        }
+        return await settled() && all.every((s) => s.pendingReceipts == 0);
+      },
+      timeout: const Duration(seconds: 60),
+      what: '$what, receipts sent',
+    );
   }
 
   /// [a] and [b] add each other and say hello both ways — and (44.3) talk on
@@ -274,28 +301,34 @@ void main() {
     await a.sendText(b.myRid, 'hello from ${a.displayName}');
     await b.sendText(a.myRid, 'hello from ${b.displayName}');
     await waitUntil(
-        () =>
-            (a.messagesByChat[b.myRid] ?? []).any((m) => !m.outgoing) &&
-            (b.messagesByChat[a.myRid] ?? []).any((m) => !m.outgoing),
-        what: '${a.displayName} and ${b.displayName} have spoken');
+      () =>
+          (a.messagesByChat[b.myRid] ?? []).any((m) => !m.outgoing) &&
+          (b.messagesByChat[a.myRid] ?? []).any((m) => !m.outgoing),
+      what: '${a.displayName} and ${b.displayName} have spoken',
+    );
     bool got(ChatService s, ChatService from, String body) =>
-        (s.messagesByChat[from.myRid] ?? [])
-            .any((m) => !m.outgoing && m.body == body);
+        (s.messagesByChat[from.myRid] ?? []).any(
+          (m) => !m.outgoing && m.body == body,
+        );
     var n = 0;
-    await waitUntil(() async {
-      if (sealed(a, b)) return true;
-      final i = n++;
-      for (final (x, y) in [(a, b), (b, a)]) {
-        final body = 'keys $i from ${x.displayName}';
-        await x.sendText(y.myRid, body);
-        await waitUntil(() => got(y, x, body),
-            what: '${y.displayName} holds "$body"');
-      }
-      return sealed(a, b);
-    },
-        timeout: const Duration(seconds: 90),
-        what: '${a.displayName} and ${b.displayName} hold each other\'s '
-            'sealing keys, and have heard so');
+    await waitUntil(
+      () async {
+        if (sealed(a, b)) return true;
+        final i = n++;
+        for (final (x, y) in [(a, b), (b, a)]) {
+          final body = 'keys $i from ${x.displayName}';
+          await x.sendText(y.myRid, body);
+          await waitUntil(
+            () => got(y, x, body),
+            what: '${y.displayName} holds "$body"',
+          );
+        }
+        return sealed(a, b);
+      },
+      timeout: const Duration(seconds: 90),
+      what: '${a.displayName} and ${b.displayName} hold each other\'s '
+          'sealing keys, and have heard so',
+    );
   }
 
   /// [from] sends [body] to [to]'s thread; its mid.
@@ -307,23 +340,34 @@ void main() {
   }
 
   Future<void> holds(ChatService s, String thread, String body) => waitUntil(
-      () => (s.messagesByChat[thread] ?? [])
-          .any((m) => !m.outgoing && m.body == body),
-      what: '${s.displayName} holds "$body"');
+        () => (s.messagesByChat[thread] ?? []).any(
+          (m) => !m.outgoing && m.body == body,
+        ),
+        what: '${s.displayName} holds "$body"',
+      );
 
   Future<int?> statusOf(ChatService s, String thread, String mid) async {
-    final rows = await s.vault.db.query('messages',
-        columns: ['status'],
-        where: 'mid = ? AND rid = ? AND outgoing = 1',
-        whereArgs: [mid, thread]);
+    final rows = await s.vault.db.query(
+      'messages',
+      columns: ['status'],
+      where: 'mid = ? AND rid = ? AND outgoing = 1',
+      whereArgs: [mid, thread],
+    );
     return rows.isEmpty ? null : rows.single['status'] as int;
   }
 
-  Future<void> reaches(ChatService s, String thread, String mid, int status,
-          {Duration timeout = const Duration(seconds: 30)}) =>
-      waitUntil(() async => (await statusOf(s, thread, mid) ?? 0) >= status,
-          timeout: timeout,
-          what: '${s.displayName} shows $mid at status $status');
+  Future<void> reaches(
+    ChatService s,
+    String thread,
+    String mid,
+    int status, {
+    Duration timeout = const Duration(seconds: 30),
+  }) =>
+      waitUntil(
+        () async => (await statusOf(s, thread, mid) ?? 0) >= status,
+        timeout: timeout,
+        what: '${s.displayName} shows $mid at status $status',
+      );
 
   /// When the relay first wrote envelope [id] to its recipient's socket.
   RelayEvent delivery(String id) =>
@@ -335,15 +379,22 @@ void main() {
 
   /// How long after the relay delivered [mid] to [receiver] it took the
   /// envelope that turned [mid] delivered (or [read]) at [sender].
-  int gap(ChatService sender, ChatService receiver, String mid,
-      {bool read = false}) {
+  int gap(
+    ChatService sender,
+    ChatService receiver,
+    String mid, {
+    bool read = false,
+  }) {
     final carried = inboxes[receiver]!.arrivedIn[mid]!;
     final receipt = read
         ? inboxes[sender]!.readIn[mid]!
         : inboxes[sender]!.deliveredIn[mid]!;
     final r = acceptance(receipt);
-    expect(r.anon, isTrue,
-        reason: 'a receipt is sealed and sent on the anonymous link');
+    expect(
+      r.anon,
+      isTrue,
+      reason: 'a receipt is sealed and sent on the anonymous link',
+    );
     return r.at - delivery(carried).at;
   }
 
@@ -371,64 +422,93 @@ void main() {
         await holds(bob, s.myRid, body);
       }
       for (final s in senders) {
-        await reaches(s, bob.myRid, mids[s]!, MsgStatus.delivered,
-            timeout: const Duration(seconds: 90));
+        await reaches(
+          s,
+          bob.myRid,
+          mids[s]!,
+          MsgStatus.delivered,
+          timeout: const Duration(seconds: 90),
+        );
         await inboxes[s]!._chain;
         gaps.add(gap(s, bob, mids[s]!));
-        expect(smallest(acceptance(inboxes[s]!.deliveredIn[mids[s]]!)), isTrue,
-            reason: 'a receipt for one message is the smallest envelope');
+        expect(
+          smallest(acceptance(inboxes[s]!.deliveredIn[mids[s]]!)),
+          isTrue,
+          reason: 'a receipt for one message is the smallest envelope',
+        );
       }
     }
 
     final sorted = [...gaps]..sort();
     // ignore: avoid_print
-    print('receipt after delivery, ms, M=${gaps.length}: $sorted '
-        '(min ${sorted.first}, median ${sorted[sorted.length ~/ 2]}, '
-        'max ${sorted.last})');
+    print(
+      'receipt after delivery, ms, M=${gaps.length}: $sorted '
+      '(min ${sorted.first}, median ${sorted[sorted.length ~/ 2]}, '
+      'max ${sorted.last})',
+    );
     expect(gaps.length, 12);
-    expect(sorted.first, greaterThanOrEqualTo(n),
-        reason: 'a receipt reached the relay ${sorted.first} ms after the '
-            'delivery it acknowledges: $sorted');
-    expect(sorted.last, lessThan(ceiling + 10000),
-        reason: 'a receipt waited past its ceiling: $sorted');
+    expect(
+      sorted.first,
+      greaterThanOrEqualTo(n),
+      reason: 'a receipt reached the relay ${sorted.first} ms after the '
+          'delivery it acknowledges: $sorted',
+    );
+    expect(
+      sorted.last,
+      lessThan(ceiling + 10000),
+      reason: 'a receipt waited past its ceiling: $sorted',
+    );
   }, timeout: const Timeout(Duration(minutes: 8)));
 
-  test('2. receipts are batched per person, each past its floor', () async {
-    final alice = await person('Alice2', timing: quick);
-    final bob = await person('Bob2', timing: quick);
-    await introduce(alice, bob);
-    await quiet([alice, bob], what: 'introduced');
+  test(
+    '2. receipts are batched per person, each past its floor',
+    () async {
+      final alice = await person('Alice2', timing: quick);
+      final bob = await person('Bob2', timing: quick);
+      await introduce(alice, bob);
+      await quiet([alice, bob], what: 'introduced');
 
-    final mark = events.length;
-    final mids = [
-      for (var i = 0; i < 6; i++) await say(alice, bob.myRid, 'burst $i')
-    ];
-    for (final mid in mids) {
-      await reaches(alice, bob.myRid, mid, MsgStatus.delivered);
-    }
-    await inboxes[alice]!._chain;
-    final receipts = {
-      for (final mid in mids) inboxes[alice]!.deliveredIn[mid]!
-    };
-    // ignore: avoid_print
-    print('six messages, ${receipts.length} receipt envelope(s) of '
-        '${[for (final r in receipts) acceptance(r).bytes]} characters');
-    expect(receipts.length, lessThan(mids.length),
-        reason: 'receipts went one per message');
-    for (final mid in mids) {
-      expect(gap(alice, bob, mid), greaterThanOrEqualTo(2000),
-          reason: 'a batch left inside the floor of a message it carried');
-    }
-    // Nothing else went to Alice: the relay took exactly those envelopes for
-    // her mailbox.
-    expect(
+      final mark = events.length;
+      final mids = [
+        for (var i = 0; i < 6; i++) await say(alice, bob.myRid, 'burst $i'),
+      ];
+      for (final mid in mids) {
+        await reaches(alice, bob.myRid, mid, MsgStatus.delivered);
+      }
+      await inboxes[alice]!._chain;
+      final receipts = {
+        for (final mid in mids) inboxes[alice]!.deliveredIn[mid]!,
+      };
+      // ignore: avoid_print
+      print(
+        'six messages, ${receipts.length} receipt envelope(s) of '
+        '${[for (final r in receipts) acceptance(r).bytes]} characters',
+      );
+      expect(
+        receipts.length,
+        lessThan(mids.length),
+        reason: 'receipts went one per message',
+      );
+      for (final mid in mids) {
+        expect(
+          gap(alice, bob, mid),
+          greaterThanOrEqualTo(2000),
+          reason: 'a batch left inside the floor of a message it carried',
+        );
+      }
+      // Nothing else went to Alice: the relay took exactly those envelopes for
+      // her mailbox.
+      expect(
         events
             .skip(mark)
             .where((e) => e.ev == 'accept' && e.to == alice.myRid)
             .map((e) => e.id)
             .toSet(),
-        receipts);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+        receipts,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   test(
       '3. a receipt past its floor rides with the next message to that '
@@ -441,22 +521,33 @@ void main() {
 
     final m1 = await say(alice, bob.myRid, 'first');
     await holds(bob, alice.myRid, 'first');
-    await waitUntil(() => bob.eligibleReceipts(alice.myRid) == 1,
-        timeout: const Duration(seconds: 20),
-        what: "Bob's receipt for 'first' is past its floor");
-    expect(await statusOf(alice, bob.myRid, m1), MsgStatus.sent,
-        reason: 'held, so not yet delivered on Alice\'s screen');
+    await waitUntil(
+      () => bob.eligibleReceipts(alice.myRid) == 1,
+      timeout: const Duration(seconds: 20),
+      what: "Bob's receipt for 'first' is past its floor",
+    );
+    expect(
+      await statusOf(alice, bob.myRid, m1),
+      MsgStatus.sent,
+      reason: 'held, so not yet delivered on Alice\'s screen',
+    );
 
     final reply = await say(bob, alice.myRid, 'a reply');
-    expect(bob.pendingDeliveryReceipts, 0,
-        reason: 'the receipt went with the reply');
+    expect(
+      bob.pendingDeliveryReceipts,
+      0,
+      reason: 'the receipt went with the reply',
+    );
     await reaches(alice, bob.myRid, m1, MsgStatus.delivered);
     await inboxes[alice]!._chain;
     final carried = acceptance(inboxes[alice]!.arrivedIn[reply]!);
     final receipt = acceptance(inboxes[alice]!.deliveredIn[m1]!);
     expect(receipt.id, isNot(carried.id));
-    expect(receipt.at - carried.at, inInclusiveRange(0, 3000),
-        reason: 'the receipt left in the flush that carried the reply');
+    expect(
+      receipt.at - carried.at,
+      inInclusiveRange(0, 3000),
+      reason: 'the receipt left in the flush that carried the reply',
+    );
 
     // A message just arrived: its receipt is inside its floor, so a reply
     // sent at once leaves without it.
@@ -465,114 +556,144 @@ void main() {
     await holds(bob, alice.myRid, 'second');
     await say(bob, alice.myRid, 'straight back');
     await holds(alice, bob.myRid, 'straight back');
-    expect(bob.pendingDeliveryReceipts, 1,
-        reason: "the second message's receipt is still held");
     expect(
-        events
-            .skip(mark)
-            .where((e) => e.ev == 'accept' && e.to == alice.myRid)
-            .length,
-        1,
-        reason: 'only the reply went to Alice');
+      bob.pendingDeliveryReceipts,
+      1,
+      reason: "the second message's receipt is still held",
+    );
+    expect(
+      events
+          .skip(mark)
+          .where((e) => e.ev == 'accept' && e.to == alice.myRid)
+          .length,
+      1,
+      reason: 'only the reply went to Alice',
+    );
     expect(await statusOf(alice, bob.myRid, m2), MsgStatus.sent);
     await bob.flushDeliveryReceipts();
     await reaches(alice, bob.myRid, m2, MsgStatus.delivered);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('4. read receipts are held, and leave no sooner than the floor',
-      () async {
-    final alice = await person('Alice4', timing: quick);
-    final bob = await person('Bob4', timing: quick);
-    await introduce(alice, bob);
-    // Bob reads Alice's hello, so the reading measured below is of one
-    // message.
-    await bob.markChatOpened(alice.myRid);
-    bob.markChatClosed(alice.myRid);
-    await quiet([alice, bob], what: 'introduced, and the hello read');
+  test(
+    '4. read receipts are held, and leave no sooner than the floor',
+    () async {
+      final alice = await person('Alice4', timing: quick);
+      final bob = await person('Bob4', timing: quick);
+      await introduce(alice, bob);
+      // Bob reads Alice's hello, so the reading measured below is of one
+      // message.
+      await bob.markChatOpened(alice.myRid);
+      bob.markChatClosed(alice.myRid);
+      await quiet([alice, bob], what: 'introduced, and the hello read');
 
-    final m = await say(alice, bob.myRid, 'read me');
-    await holds(bob, alice.myRid, 'read me');
-    await bob.flushDeliveryReceipts();
-    await reaches(alice, bob.myRid, m, MsgStatus.delivered);
+      final m = await say(alice, bob.myRid, 'read me');
+      await holds(bob, alice.myRid, 'read me');
+      await bob.flushDeliveryReceipts();
+      await reaches(alice, bob.myRid, m, MsgStatus.delivered);
 
-    final mark = events.length;
-    final openedAt = DateTime.now().millisecondsSinceEpoch;
-    await bob.markChatOpened(alice.myRid);
-    bob.markChatClosed(alice.myRid);
-    expect(bob.pendingReceipts, 1, reason: 'the read receipt is held');
-    expect(
+      final mark = events.length;
+      final openedAt = DateTime.now().millisecondsSinceEpoch;
+      await bob.markChatOpened(alice.myRid);
+      bob.markChatClosed(alice.myRid);
+      expect(bob.pendingReceipts, 1, reason: 'the read receipt is held');
+      expect(
         events.skip(mark).where((e) => e.ev == 'accept' && e.to == alice.myRid),
         isEmpty,
-        reason: 'nothing left for Alice at the moment of reading');
-    await reaches(alice, bob.myRid, m, MsgStatus.read);
-    await inboxes[alice]!._chain;
-    final read = acceptance(inboxes[alice]!.readIn[m]!);
-    expect(read.at - openedAt, greaterThanOrEqualTo(2000),
-        reason: 'the read receipt left inside its floor');
+        reason: 'nothing left for Alice at the moment of reading',
+      );
+      await reaches(alice, bob.myRid, m, MsgStatus.read);
+      await inboxes[alice]!._chain;
+      final read = acceptance(inboxes[alice]!.readIn[m]!);
+      expect(
+        read.at - openedAt,
+        greaterThanOrEqualTo(2000),
+        reason: 'the read receipt left inside its floor',
+      );
 
-    // Read as it arrives: the chat is open on Bob's screen.
-    await bob.markChatOpened(alice.myRid);
-    final m2 = await say(alice, bob.myRid, 'while you look');
-    await holds(bob, alice.myRid, 'while you look');
-    await reaches(alice, bob.myRid, m2, MsgStatus.read);
-    bob.markChatClosed(alice.myRid);
-    await inboxes[alice]!._chain;
-    expect(gap(alice, bob, m2), greaterThanOrEqualTo(2000),
-        reason: 'the delivery receipt left inside its floor');
-    expect(gap(alice, bob, m2, read: true), greaterThanOrEqualTo(2000),
-        reason: 'the read receipt left inside the floor of the delivery');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      // Read as it arrives: the chat is open on Bob's screen.
+      await bob.markChatOpened(alice.myRid);
+      final m2 = await say(alice, bob.myRid, 'while you look');
+      await holds(bob, alice.myRid, 'while you look');
+      await reaches(alice, bob.myRid, m2, MsgStatus.read);
+      bob.markChatClosed(alice.myRid);
+      await inboxes[alice]!._chain;
+      expect(
+        gap(alice, bob, m2),
+        greaterThanOrEqualTo(2000),
+        reason: 'the delivery receipt left inside its floor',
+      );
+      expect(
+        gap(alice, bob, m2, read: true),
+        greaterThanOrEqualTo(2000),
+        reason: 'the read receipt left inside the floor of the delivery',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  test('5. receipts off: nothing held, nothing sent, one tick', () async {
-    final alice = await person('Alice5');
-    final bob = await person('Bob5');
-    await introduce(alice, bob);
-    await quiet([alice, bob], what: 'introduced');
-    bob.debugHoldReceipts = true;
+  test(
+    '5. receipts off: nothing held, nothing sent, one tick',
+    () async {
+      final alice = await person('Alice5');
+      final bob = await person('Bob5');
+      await introduce(alice, bob);
+      await quiet([alice, bob], what: 'introduced');
+      bob.debugHoldReceipts = true;
 
-    final m1 = await say(alice, bob.myRid, 'before off');
-    await holds(bob, alice.myRid, 'before off');
-    expect(bob.pendingDeliveryReceipts, 1);
-    await waitUntil(
+      final m1 = await say(alice, bob.myRid, 'before off');
+      await holds(bob, alice.myRid, 'before off');
+      expect(bob.pendingDeliveryReceipts, 1);
+      await waitUntil(
         () async => await bob.vault.kvGet('rcpt_${alice.myRid}') != null,
-        what: 'the held receipt is in the vault');
+        what: 'the held receipt is in the vault',
+      );
 
-    await bob.setSendsReceipts(false);
-    expect(bob.sendsReceipts, isFalse);
-    expect(bob.pendingReceipts, 0, reason: 'what was held is dropped');
-    await waitUntil(
+      await bob.setSendsReceipts(false);
+      expect(bob.sendsReceipts, isFalse);
+      expect(bob.pendingReceipts, 0, reason: 'what was held is dropped');
+      await waitUntil(
         () async => await bob.vault.kvGet('rcpt_${alice.myRid}') == null,
-        what: 'and gone from the vault');
+        what: 'and gone from the vault',
+      );
 
-    final mark = events.length;
-    final m2 = await say(alice, bob.myRid, 'while off');
-    await holds(bob, alice.myRid, 'while off');
-    await bob.markChatOpened(alice.myRid);
-    bob.markChatClosed(alice.myRid);
-    expect(bob.pendingReceipts, 0, reason: 'nothing is held while off');
-    await say(bob, alice.myRid, 'a reply, alone');
-    await bob.flushDeliveryReceipts();
-    await holds(alice, bob.myRid, 'a reply, alone');
-    final toAlice =
-        events.skip(mark).where((e) => e.ev == 'accept' && e.to == alice.myRid);
-    expect(toAlice.length, 1, reason: 'only the reply went to Alice');
-    expect(await statusOf(alice, bob.myRid, m1), MsgStatus.sent,
-        reason: 'one tick: nothing claims it arrived');
-    expect(await statusOf(alice, bob.myRid, m2), MsgStatus.sent);
+      final mark = events.length;
+      final m2 = await say(alice, bob.myRid, 'while off');
+      await holds(bob, alice.myRid, 'while off');
+      await bob.markChatOpened(alice.myRid);
+      bob.markChatClosed(alice.myRid);
+      expect(bob.pendingReceipts, 0, reason: 'nothing is held while off');
+      await say(bob, alice.myRid, 'a reply, alone');
+      await bob.flushDeliveryReceipts();
+      await holds(alice, bob.myRid, 'a reply, alone');
+      final toAlice = events
+          .skip(mark)
+          .where((e) => e.ev == 'accept' && e.to == alice.myRid);
+      expect(toAlice.length, 1, reason: 'only the reply went to Alice');
+      expect(
+        await statusOf(alice, bob.myRid, m1),
+        MsgStatus.sent,
+        reason: 'one tick: nothing claims it arrived',
+      );
+      expect(await statusOf(alice, bob.myRid, m2), MsgStatus.sent);
 
-    // A preference the device keeps, and a backup carries.
-    expect(await bob.vault.kvGet('receipts_enabled'), '0');
-    expect(BackupArchive.stateKeys, contains('receipts_enabled'));
+      // A preference the device keeps, and a backup carries.
+      expect(await bob.vault.kvGet('receipts_enabled'), '0');
+      expect(BackupArchive.stateKeys, contains('receipts_enabled'));
 
-    // On again: from here on, as before.
-    await bob.setSendsReceipts(true);
-    final m3 = await say(alice, bob.myRid, 'on again');
-    await holds(bob, alice.myRid, 'on again');
-    await bob.flushDeliveryReceipts();
-    await reaches(alice, bob.myRid, m3, MsgStatus.delivered);
-    expect(await statusOf(alice, bob.myRid, m2), MsgStatus.sent,
-        reason: 'what arrived while off is never acknowledged after');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      // On again: from here on, as before.
+      await bob.setSendsReceipts(true);
+      final m3 = await say(alice, bob.myRid, 'on again');
+      await holds(bob, alice.myRid, 'on again');
+      await bob.flushDeliveryReceipts();
+      await reaches(alice, bob.myRid, m3, MsgStatus.delivered);
+      expect(
+        await statusOf(alice, bob.myRid, m2),
+        MsgStatus.sent,
+        reason: 'what arrived while off is never acknowledged after',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   test(
       '6. a receipt held at shutdown goes after the next start, past the '
@@ -588,8 +709,9 @@ void main() {
     final m = await say(alice, bob.myRid, 'before the restart');
     await holds(bob, alice.myRid, 'before the restart');
     await waitUntil(
-        () async => await bob.vault.kvGet('rcpt_${alice.myRid}') != null,
-        what: 'the held receipt is in the vault');
+      () async => await bob.vault.kvGet('rcpt_${alice.myRid}') != null,
+      what: 'the held receipt is in the vault',
+    );
 
     // The app is killed: nothing more from this process. The database is
     // left open — anything the stopped service had started may still be
@@ -608,47 +730,64 @@ void main() {
     await reaches(alice, bob.myRid, m, MsgStatus.delivered);
     await inboxes[alice]!._chain;
     final receipt = acceptance(inboxes[alice]!.deliveredIn[m]!);
-    expect(receipt.at - back.at, greaterThanOrEqualTo(2000),
-        reason: 'the receipt left inside the floor after the device came '
-            'back');
+    expect(
+      receipt.at - back.at,
+      greaterThanOrEqualTo(2000),
+      reason: 'the receipt left inside the floor after the device came '
+          'back',
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('7. a group message is delivered only once every member has said so',
-      () async {
-    final alice = await person('Alice7', timing: quick);
-    final bob = await person('Bob7', timing: quick);
-    final carol = await person('Carol7', timing: quick);
-    await introduce(alice, bob);
-    await introduce(alice, carol);
-    await introduce(bob, carol);
-    await quiet([alice, bob, carol], what: 'introduced');
-    final gid = await alice.createGroup('Seven', [bob.myRid, carol.myRid]);
-    await waitUntil(
+  test(
+    '7. a group message is delivered only once every member has said so',
+    () async {
+      final alice = await person('Alice7', timing: quick);
+      final bob = await person('Bob7', timing: quick);
+      final carol = await person('Carol7', timing: quick);
+      await introduce(alice, bob);
+      await introduce(alice, carol);
+      await introduce(bob, carol);
+      await quiet([alice, bob, carol], what: 'introduced');
+      final gid = await alice.createGroup('Seven', [bob.myRid, carol.myRid]);
+      await waitUntil(
         () => bob.groups.containsKey(gid) && carol.groups.containsKey(gid),
-        what: 'the group reached both');
-    await quiet([alice, bob, carol], what: 'the group settled');
+        what: 'the group reached both',
+      );
+      await quiet([alice, bob, carol], what: 'the group settled');
 
-    bob.debugHoldReceipts = true;
-    carol.debugHoldReceipts = true;
-    await alice.sendGroupText(gid, 'to both of you');
-    final gm = alice.messagesByChat[gid]!
-        .lastWhere((m) => m.outgoing && m.body == 'to both of you')
-        .mid;
-    await holds(bob, gid, 'to both of you');
-    await holds(carol, gid, 'to both of you');
-    expect((await statusOf(alice, gid, gm))!, lessThan(MsgStatus.delivered),
-        reason: 'both receipts held: nobody has said it arrived');
+      bob.debugHoldReceipts = true;
+      carol.debugHoldReceipts = true;
+      await alice.sendGroupText(gid, 'to both of you');
+      final gm = alice.messagesByChat[gid]!
+          .lastWhere((m) => m.outgoing && m.body == 'to both of you')
+          .mid;
+      await holds(bob, gid, 'to both of you');
+      await holds(carol, gid, 'to both of you');
+      expect(
+        (await statusOf(alice, gid, gm))!,
+        lessThan(MsgStatus.delivered),
+        reason: 'both receipts held: nobody has said it arrived',
+      );
 
-    bob.debugHoldReceipts = false; // Bob's goes at its own moment
-    await waitUntil(
-        () async => (await alice.vault.db.query('delivery',
-                where: 'mid = ? AND from_rid = ?', whereArgs: [gm, bob.myRid]))
+      bob.debugHoldReceipts = false; // Bob's goes at its own moment
+      await waitUntil(
+        () async => (await alice.vault.db.query(
+          'delivery',
+          where: 'mid = ? AND from_rid = ?',
+          whereArgs: [gm, bob.myRid],
+        ))
             .isNotEmpty,
-        what: "Bob's receipt reached Alice");
-    expect((await statusOf(alice, gid, gm))!, lessThan(MsgStatus.delivered),
-        reason: 'one member of two has said so');
+        what: "Bob's receipt reached Alice",
+      );
+      expect(
+        (await statusOf(alice, gid, gm))!,
+        lessThan(MsgStatus.delivered),
+        reason: 'one member of two has said so',
+      );
 
-    carol.debugHoldReceipts = false;
-    await reaches(alice, gid, gm, MsgStatus.delivered);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      carol.debugHoldReceipts = false;
+      await reaches(alice, gid, gm, MsgStatus.delivered);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

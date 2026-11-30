@@ -61,13 +61,17 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -99,17 +103,25 @@ void main() {
     final vault = await Vault.open(rootOverride: dir);
     final id = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(id.toJson()));
-    final transport =
-        Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port');
+    final transport = Transport(
+      identity: id,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault, identity: id, displayName: name, transport: transport);
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: transport,
+    );
     live.add(svc);
     return svc;
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 25),
-      String what = ''}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 25),
+    String what = '',
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -123,34 +135,46 @@ void main() {
   Future<(ChatService, ChatService)> pair(String tag) async {
     final a = await start(await tempDir('${tag}a'), 'Alice');
     final b = await start(await tempDir('${tag}b'), 'Bob');
-    await waitUntil(() => a.transport.isConnected && b.transport.isConnected,
-        what: 'both connected');
+    await waitUntil(
+      () => a.transport.isConnected && b.transport.isConnected,
+      what: 'both connected',
+    );
     await a.addContactFromCode(await b.myContactCode());
     await b.addContactFromCode(await a.myContactCode());
     await Future<void>.delayed(const Duration(milliseconds: 400));
     return (a, b);
   }
 
-  test('a deleted attachment leaves no blob, no key and no filename',
-      () async {
+  test('a deleted attachment leaves no blob, no key and no filename', () async {
     final (alice, bob) = await pair('one');
-    await alice.sendFile(bob.myRid, 'clinic-roster.csv',
-        Uint8List.fromList(List<int>.generate(6000, (i) => i % 251)), 'text/csv');
+    await alice.sendFile(
+      bob.myRid,
+      'clinic-roster.csv',
+      Uint8List.fromList(List<int>.generate(6000, (i) => i % 251)),
+      'text/csv',
+    );
     await waitUntil(
-        () => (alice.messagesByChat[bob.myRid] ?? [])
-            .any((m) => m.kind == 'file'),
-        what: 'alice has the outgoing file row');
-    final mid =
-        alice.messagesByChat[bob.myRid]!.firstWhere((m) => m.kind == 'file').mid;
+      () =>
+          (alice.messagesByChat[bob.myRid] ?? []).any((m) => m.kind == 'file'),
+      what: 'alice has the outgoing file row',
+    );
+    final mid = alice.messagesByChat[bob.myRid]!
+        .firstWhere((m) => m.kind == 'file')
+        .mid;
 
     // What is on disk before the delete, so the assertions after it are about
     // something that was really there.
-    final before =
-        await alice.vault.db.query('files', where: 'mid = ?', whereArgs: [mid]);
+    final before = await alice.vault.db.query(
+      'files',
+      where: 'mid = ?',
+      whereArgs: [mid],
+    );
     expect(before, hasLength(1), reason: 'the attachment row exists');
     final fid = before.first['fid'] as String;
-    final meta = (jsonDecode(await alice.vault.unseal(
-        before.first['enc_meta'] as String)) as Map).cast<String, Object?>();
+    final meta = (jsonDecode(
+      await alice.vault.unseal(before.first['enc_meta'] as String),
+    ) as Map)
+        .cast<String, Object?>();
     expect(meta['name'], 'clinic-roster.csv');
     final blob = File('${alice.vault.filesDir.path}/$fid.bin');
     expect(blob.existsSync(), isTrue, reason: 'the sealed blob exists');
@@ -158,116 +182,170 @@ void main() {
     await alice.deleteMessage(bob.myRid, mid);
 
     expect(
-        await alice.vault.db.query('files', where: 'fid = ?', whereArgs: [fid]),
-        isEmpty,
-        reason: 'the row holding the name and the blob key is gone');
+      await alice.vault.db.query('files', where: 'fid = ?', whereArgs: [fid]),
+      isEmpty,
+      reason: 'the row holding the name and the blob key is gone',
+    );
     expect(
-        await alice.vault.db
-            .query('chunks', where: 'fid = ?', whereArgs: [fid]),
-        isEmpty);
+      await alice.vault.db.query('chunks', where: 'fid = ?', whereArgs: [fid]),
+      isEmpty,
+    );
     expect(blob.existsSync(), isFalse, reason: 'the blob is gone');
     expect(
-        await alice.vault.db
-            .query('messages', where: 'rid = ? AND mid = ?',
-                whereArgs: [bob.myRid, mid]),
-        isEmpty);
+      await alice.vault.db.query(
+        'messages',
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [bob.myRid, mid],
+      ),
+      isEmpty,
+    );
   });
 
-  test('a backup taken after a delete does not carry what was deleted',
-      () async {
-    final (alice, bob) = await pair('two');
-    await alice.sendFile(bob.myRid, 'kept.csv',
-        Uint8List.fromList(List<int>.filled(2048, 7)), 'text/csv');
-    await alice.sendFile(bob.myRid, 'deleted-payslip.pdf',
-        Uint8List.fromList(List<int>.filled(4096, 42)), 'application/pdf');
-    await waitUntil(
+  test(
+    'a backup taken after a delete does not carry what was deleted',
+    () async {
+      final (alice, bob) = await pair('two');
+      await alice.sendFile(
+        bob.myRid,
+        'kept.csv',
+        Uint8List.fromList(List<int>.filled(2048, 7)),
+        'text/csv',
+      );
+      await alice.sendFile(
+        bob.myRid,
+        'deleted-payslip.pdf',
+        Uint8List.fromList(List<int>.filled(4096, 42)),
+        'application/pdf',
+      );
+      await waitUntil(
         () =>
             (alice.messagesByChat[bob.myRid] ?? [])
                 .where((m) => m.kind == 'file')
                 .length ==
             2,
-        what: 'both attachments are in the thread');
-    final files =
-        alice.messagesByChat[bob.myRid]!.where((m) => m.kind == 'file').toList();
-    // Which is which: the row's sealed metadata carries the name.
-    String? doomed;
-    for (final m in files) {
-      final r = await alice.vault.db
-          .query('files', where: 'mid = ?', whereArgs: [m.mid], limit: 1);
-      final name = (jsonDecode(await alice.vault.unseal(
-          r.first['enc_meta'] as String)) as Map)['name'];
-      if (name == 'deleted-payslip.pdf') doomed = m.mid;
-    }
-    expect(doomed, isNotNull);
+        what: 'both attachments are in the thread',
+      );
+      final files = alice.messagesByChat[bob.myRid]!
+          .where((m) => m.kind == 'file')
+          .toList();
+      // Which is which: the row's sealed metadata carries the name.
+      String? doomed;
+      for (final m in files) {
+        final r = await alice.vault.db.query(
+          'files',
+          where: 'mid = ?',
+          whereArgs: [m.mid],
+          limit: 1,
+        );
+        final name =
+            (jsonDecode(await alice.vault.unseal(r.first['enc_meta'] as String))
+                as Map)['name'];
+        if (name == 'deleted-payslip.pdf') doomed = m.mid;
+      }
+      expect(doomed, isNotNull);
 
-    await alice.deleteMessage(bob.myRid, doomed!);
+      await alice.deleteMessage(bob.myRid, doomed!);
 
-    final code = await RecoveryCode.generate();
-    final archive = File('${(await tempDir('arc')).path}/after-delete.zbk');
-    final sink = archive.openWrite();
-    await BackupArchive.export(vault: alice.vault, code: code, out: sink);
-    await sink.close();
+      final code = await RecoveryCode.generate();
+      final archive = File('${(await tempDir('arc')).path}/after-delete.zbk');
+      final sink = archive.openWrite();
+      await BackupArchive.export(vault: alice.vault, code: code, out: sink);
+      await sink.close();
 
-    // Restore it and look at what came back, rather than at the file: the
-    // question is what a person holding this archive can recover.
-    final freshDir = await tempDir('fresh');
-    final fresh = await Vault.open(rootOverride: freshDir);
-    final summary =
-        await BackupArchive.import(vault: fresh, file: archive, code: code);
-    expect(summary.attachments, 1,
-        reason: 'only the attachment that was not deleted');
-    final names = <Object?>[];
-    for (final r in await fresh.db.query('files')) {
-      names.add((jsonDecode(await fresh.unseal(r['enc_meta'] as String))
-          as Map)['name']);
-    }
-    expect(names, ['kept.csv']);
-    expect(freshDir.listSync(recursive: true).whereType<File>().length,
-        greaterThan(0));
-    await fresh.db.close();
-  });
+      // Restore it and look at what came back, rather than at the file: the
+      // question is what a person holding this archive can recover.
+      final freshDir = await tempDir('fresh');
+      final fresh = await Vault.open(rootOverride: freshDir);
+      final summary = await BackupArchive.import(
+        vault: fresh,
+        file: archive,
+        code: code,
+      );
+      expect(
+        summary.attachments,
+        1,
+        reason: 'only the attachment that was not deleted',
+      );
+      final names = <Object?>[];
+      for (final r in await fresh.db.query('files')) {
+        names.add(
+          (jsonDecode(await fresh.unseal(r['enc_meta'] as String))
+              as Map)['name'],
+        );
+      }
+      expect(names, ['kept.csv']);
+      expect(
+        freshDir.listSync(recursive: true).whereType<File>().length,
+        greaterThan(0),
+      );
+      await fresh.db.close();
+    },
+  );
 
   test('reactions and delivery receipts go when the message goes', () async {
     final (alice, bob) = await pair('three');
     await alice.sendText(bob.myRid, 'the invoice is attached');
-    await waitUntil(() => (bob.messagesByChat[alice.myRid] ?? []).isNotEmpty,
-        what: 'bob has it');
+    await waitUntil(
+      () => (bob.messagesByChat[alice.myRid] ?? []).isNotEmpty,
+      what: 'bob has it',
+    );
     final mid = bob.messagesByChat[alice.myRid]!.first.mid;
     await bob.toggleReaction(alice.myRid, mid, '👍');
     await bob.flushDeliveryReceipts();
     await waitUntil(
-        () => alice.messagesByChat[bob.myRid]!
-            .any((m) => m.mid == mid && m.reactions.isNotEmpty),
-        what: 'alice sees the reaction');
+      () => alice.messagesByChat[bob.myRid]!.any(
+        (m) => m.mid == mid && m.reactions.isNotEmpty,
+      ),
+      what: 'alice sees the reaction',
+    );
     await waitUntil(
-        () => alice.messagesByChat[bob.myRid]!
-            .any((m) => m.mid == mid && m.status >= MsgStatus.delivered),
-        what: 'alice sees the tick');
+      () => alice.messagesByChat[bob.myRid]!.any(
+        (m) => m.mid == mid && m.status >= MsgStatus.delivered,
+      ),
+      what: 'alice sees the tick',
+    );
     expect(
-        await alice.vault.db.query('reactions',
-            where: 'rid = ? AND mid = ?', whereArgs: [bob.myRid, mid]),
-        isNotEmpty,
-        reason: 'the reaction is stored');
+      await alice.vault.db.query(
+        'reactions',
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [bob.myRid, mid],
+      ),
+      isNotEmpty,
+      reason: 'the reaction is stored',
+    );
     expect(
-        await alice.vault.db.query('delivery',
-            where: 'thread_rid = ? AND mid = ?', whereArgs: [bob.myRid, mid]),
-        isNotEmpty,
-        reason: 'the receipt is stored');
+      await alice.vault.db.query(
+        'delivery',
+        where: 'thread_rid = ? AND mid = ?',
+        whereArgs: [bob.myRid, mid],
+      ),
+      isNotEmpty,
+      reason: 'the receipt is stored',
+    );
 
     await alice.deleteMessage(bob.myRid, mid);
 
     expect(
-        await alice.vault.db.query('reactions',
-            where: 'rid = ? AND mid = ?', whereArgs: [bob.myRid, mid]),
-        isEmpty,
-        reason: 'who reacted, and with what, is not a thing to keep');
+      await alice.vault.db.query(
+        'reactions',
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [bob.myRid, mid],
+      ),
+      isEmpty,
+      reason: 'who reacted, and with what, is not a thing to keep',
+    );
     expect(
-        await alice.vault.db.query('delivery',
-            where: 'thread_rid = ? AND mid = ?', whereArgs: [bob.myRid, mid]),
-        isEmpty);
+      await alice.vault.db.query(
+        'delivery',
+        where: 'thread_rid = ? AND mid = ?',
+        whereArgs: [bob.myRid, mid],
+      ),
+      isEmpty,
+    );
   });
 
-  test('an opened vault sweeps what an older build orphaned, and a deleted '
+  test(
+      'an opened vault sweeps what an older build orphaned, and a deleted '
       'id is not left readable in the file', () async {
     final dir = await tempDir('sweep');
     final vault = await Vault.open(rootOverride: dir);
@@ -282,19 +360,29 @@ void main() {
     const rid = 'orphan-rid';
     final strayFid = b64url(randomBytes(12));
     final keyInfo = await vault.writeBlob(
-        fid, Uint8List.fromList(List<int>.filled(1024, 9)));
+      fid,
+      Uint8List.fromList(List<int>.filled(1024, 9)),
+    );
     await vault.db.insert('files', {
       'fid': fid,
       'rid': rid,
       'mid': mid,
-      'enc_meta': await vault.seal(jsonEncode(
-          {'name': 'orphan-payslip.pdf', 'size': 1024, 'local': keyInfo})),
+      'enc_meta': await vault.seal(
+        jsonEncode({
+          'name': 'orphan-payslip.pdf',
+          'size': 1024,
+          'local': keyInfo,
+        }),
+      ),
       'complete': 1,
       'got_chunks': 1,
       'total_chunks': 1,
     });
-    await vault.db.insert(
-        'chunks', {'fid': fid, 'idx': 0, 'payload': 'leftover'});
+    await vault.db.insert('chunks', {
+      'fid': fid,
+      'idx': 0,
+      'payload': 'leftover',
+    });
     await vault.db.insert('reactions', {
       'rid': rid,
       'mid': mid,
@@ -302,24 +390,36 @@ void main() {
       'enc_emoji': await vault.seal('👍'),
       'ts_ms': 1,
     });
-    await vault.db.insert(
-        'delivery', {'mid': mid, 'thread_rid': rid, 'from_rid': 'x', 'at_ms': 1});
+    await vault.db.insert('delivery', {
+      'mid': mid,
+      'thread_rid': rid,
+      'from_rid': 'x',
+      'at_ms': 1,
+    });
     // A blob nothing ever named at all — the crash window between writeBlob
     // and the transaction that records it.
     await vault.writeBlob(strayFid, Uint8List.fromList([1, 2, 3]));
     await vault.db.close();
 
     final reopened = await Vault.open(rootOverride: dir);
-    expect(await reopened.db.query('files'), isEmpty,
-        reason: 'the orphaned attachment row is swept');
+    expect(
+      await reopened.db.query('files'),
+      isEmpty,
+      reason: 'the orphaned attachment row is swept',
+    );
     expect(await reopened.db.query('chunks'), isEmpty);
     expect(await reopened.db.query('reactions'), isEmpty);
     expect(await reopened.db.query('delivery'), isEmpty);
-    expect(File('${reopened.filesDir.path}/$fid.bin').existsSync(), isFalse,
-        reason: 'and so is its blob');
     expect(
-        File('${reopened.filesDir.path}/$strayFid.bin').existsSync(), isFalse,
-        reason: 'and a blob no row ever named');
+      File('${reopened.filesDir.path}/$fid.bin').existsSync(),
+      isFalse,
+      reason: 'and so is its blob',
+    );
+    expect(
+      File('${reopened.filesDir.path}/$strayFid.bin').existsSync(),
+      isFalse,
+      reason: 'and a blob no row ever named',
+    );
 
     // The other half: a deleted row does not leave its plaintext columns on a
     // free page. `mid` is stored in the clear, so it is exactly what a
@@ -341,14 +441,21 @@ void main() {
       'status': 0,
     });
     final dbFile = File('${dir.path}/z.db');
-    expect(utf8.decode(dbFile.readAsBytesSync(), allowMalformed: true),
-        contains(doomedMid),
-        reason: 'it really is in the file while the row is there');
-    await reopened.db
-        .delete('messages', where: 'mid = ?', whereArgs: [doomedMid]);
+    expect(
+      utf8.decode(dbFile.readAsBytesSync(), allowMalformed: true),
+      contains(doomedMid),
+      reason: 'it really is in the file while the row is there',
+    );
+    await reopened.db.delete(
+      'messages',
+      where: 'mid = ?',
+      whereArgs: [doomedMid],
+    );
     await reopened.db.close();
-    expect(utf8.decode(dbFile.readAsBytesSync(), allowMalformed: true),
-        isNot(contains(doomedMid)),
-        reason: 'a freed page keeps nothing');
+    expect(
+      utf8.decode(dbFile.readAsBytesSync(), allowMalformed: true),
+      isNot(contains(doomedMid)),
+      reason: 'a freed page keeps nothing',
+    );
   });
 }

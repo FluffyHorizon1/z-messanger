@@ -289,7 +289,7 @@ class DeviceLinkVerdict {
       if (s is! String || sk is! String) return null;
       final finding = [
         for (final e in _codes.entries)
-          if (e.value == s) e.key
+          if (e.value == s) e.key,
       ];
       final hash = unb64(sk);
       if (finding.length != 1 || hash.length != 32) return null;
@@ -478,8 +478,11 @@ class GroupMessagePq {
   /// This account's own other devices, and how many of those are.
   final int mine, minePq;
 
-  const GroupMessagePq(
-      {required this.notYet, required this.mine, required this.minePq});
+  const GroupMessagePq({
+    required this.notYet,
+    required this.mine,
+    required this.minePq,
+  });
 
   bool get all => notYet.isEmpty && minePq == mine;
 }
@@ -902,7 +905,8 @@ class Group {
   /// so two clients that do not read the timer, or the positions, rank
   /// every pair they can tell apart exactly as before.
   static String stateDigestOf(Map<String, Object?> data) => b64url(
-      const DartSha256().hashSync(utf8.encode(stateCanonical(data))).bytes);
+        const DartSha256().hashSync(utf8.encode(stateCanonical(data))).bytes,
+      );
 
   /// The bytes [stateDigestOf] hashes: the compact JSON of `[tmr, positions]`
   /// — `tmr` as the list has it (`null` where absent), and `positions` the
@@ -931,7 +935,8 @@ class Group {
   /// that receives the same list computes the same value: the unpadded
   /// base64url of SHA-256 over [listCanonical]'s UTF-8.
   static String listDigest(Map<String, Object?> data) => b64url(
-      const DartSha256().hashSync(utf8.encode(listCanonical(data))).bytes);
+        const DartSha256().hashSync(utf8.encode(listCanonical(data))).bytes,
+      );
 
   /// The bytes [listDigest] hashes, as PROTOCOL §11.1 pins them: the compact
   /// JSON of `[gid, name, ver, rv, owner, admins, members]` — each as the
@@ -948,11 +953,15 @@ class Group {
       if (ms is List)
         for (final m in ms)
           if (m is Map && m['b'] is Map && (m['b'] as Map)['ed'] is String)
-            (m['b'] as Map)['ed'] as String
+            (m['b'] as Map)['ed'] as String,
     ]..sort();
     final as = data['admins'];
-    final admins =
-        as is List ? ([for (final a in as) if (a is String) a]..sort()) : null;
+    final admins = as is List
+        ? ([
+            for (final a in as)
+              if (a is String) a,
+          ]..sort())
+        : null;
     return jsonEncode([
       data['gid'],
       data['name'],
@@ -995,7 +1004,7 @@ class Group {
         if (v is Map)
           for (final e in v.entries)
             if (e.key is String && posFrom(e.value) != null)
-              e.key as String: posFrom(e.value)!
+              e.key as String: posFrom(e.value)!,
       };
 
   /// This record as it stands, to [restore] it from: its [toJson], encoded,
@@ -1008,7 +1017,8 @@ class Group {
   /// made to a group and then not issued (ADR 0036).
   void restore(String snapshot) {
     final o = Group.fromJson(
-        (jsonDecode(snapshot) as Map).cast<String, Object?>());
+      (jsonDecode(snapshot) as Map).cast<String, Object?>(),
+    );
     name = o.name;
     ownerRid = o.ownerRid;
     adminRids
@@ -1068,8 +1078,7 @@ class Group {
       adminRids: ((j['admins'] as List?) ?? const []).cast<String>().toSet(),
       by: j['by'] as String? ?? owner,
       rolesVer: (j['rv'] as num?)?.toInt() ?? 0,
-      memberRids:
-          ((j['members'] as List?) ?? const []).cast<String>().toSet(),
+      memberRids: ((j['members'] as List?) ?? const []).cast<String>().toSet(),
       ver: (j['ver'] as num?)?.toInt() ?? 1,
       left: j['left'] == true,
       digest: j['digest'] as String? ?? '',
@@ -1078,13 +1087,13 @@ class Group {
       held: [
         if (held is List)
           for (final h in held)
-            if (h is Map) HeldList.fromJson(h.cast<String, Object?>())
+            if (h is Map) HeldList.fromJson(h.cast<String, Object?>()),
       ],
       orphans: {
         if (orphans is Map)
           for (final e in orphans.entries)
             if (e.key is String && e.value is Map)
-              e.key as String: (e.value as Map).cast<String, Object?>()
+              e.key as String: (e.value as Map).cast<String, Object?>(),
       },
       trimmed: j['trimmed'] == true,
       tmr: (j['tmr'] as num?)?.toInt(),
@@ -1106,13 +1115,17 @@ class HeldList {
   /// The sender as the decision names it: `''` for my own account.
   String get sender => mirrored ? '' : from;
 
-  Map<String, Object?> toJson() =>
-      {'f': from, 'd': data, if (mirrored) 'm': true};
+  Map<String, Object?> toJson() => {
+        'f': from,
+        'd': data,
+        if (mirrored) 'm': true,
+      };
 
   static HeldList fromJson(Map<String, Object?> j) => HeldList(
-      j['f'] as String? ?? '',
-      (j['d'] as Map? ?? const {}).cast<String, Object?>(),
-      j['m'] == true);
+        j['f'] as String? ?? '',
+        (j['d'] as Map? ?? const {}).cast<String, Object?>(),
+        j['m'] == true,
+      );
 }
 
 class ChatSummary {

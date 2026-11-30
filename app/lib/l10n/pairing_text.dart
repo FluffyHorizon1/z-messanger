@@ -64,8 +64,7 @@ bool _unreachable(Object error) =>
 
 /// The existing device's screen (`HostLinkScreen`): the new device spoke an
 /// older ceremony, so it is the new device that needs updating.
-String hostLinkFailureText(AppLocalizations l, Object error) =>
-    switch (error) {
+String hostLinkFailureText(AppLocalizations l, Object error) => switch (error) {
       PairingPeerOutdated(:final version) => l.linkNewDeviceOlder(version),
       PairingPeerUnconfirmed() => l.linkPeerUnconfirmed,
       PairingPeerGaveUp() => l.linkPeerGaveUp,

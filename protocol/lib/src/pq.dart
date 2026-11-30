@@ -74,10 +74,13 @@ final _kem = pqc.PqcKem.kyber768;
 (Uint8List ct, Uint8List k) pqEncapsulate(Uint8List ek, {Uint8List? m}) {
   if (ek.length != pqEkLength) {
     throw ArgumentError(
-        'ML-KEM-768 encapsulation key must be $pqEkLength bytes');
+      'ML-KEM-768 encapsulation key must be $pqEkLength bytes',
+    );
   }
-  final (ct, k) =
-      _kem.encapsulate(Uint8List.fromList(ek), m ?? randomBytes(32));
+  final (ct, k) = _kem.encapsulate(
+    Uint8List.fromList(ek),
+    m ?? randomBytes(32),
+  );
   return (Uint8List.fromList(ct), Uint8List.fromList(k));
 }
 

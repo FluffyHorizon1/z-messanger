@@ -72,43 +72,59 @@ void main() {
     ];
     for (final k in kinds) {
       final out = systemText(
-          l,
-          systemBody(k, {
-            'name': 'Alice',
-            'by': 'Bob',
-            'sec': 300,
-            'names': ['Carol', 'Dave'],
-            'max': 128,
-          }));
-      expect(out, isNot(startsWith('{')),
-          reason: '$k rendered as raw JSON: no arm in systemText for it');
+        l,
+        systemBody(k, {
+          'name': 'Alice',
+          'by': 'Bob',
+          'sec': 300,
+          'names': ['Carol', 'Dave'],
+          'max': 128,
+        }),
+      );
+      expect(
+        out,
+        isNot(startsWith('{')),
+        reason: '$k rendered as raw JSON: no arm in systemText for it',
+      );
       expect(out.trim(), isNotEmpty, reason: '$k rendered empty');
     }
   });
 
   test('the duration is rendered in words from the stored seconds', () {
-    expect(systemText(l, systemBody(SystemKind.ttlSetYou, {'sec': 300})),
-        'You set disappearing messages to 5 minutes.');
     expect(
-        systemText(l,
-            systemBody(SystemKind.ttlSetThem, {'name': 'Alice', 'sec': 3600})),
-        'Alice set disappearing messages to 1 hour.');
+      systemText(l, systemBody(SystemKind.ttlSetYou, {'sec': 300})),
+      'You set disappearing messages to 5 minutes.',
+    );
+    expect(
+      systemText(
+        l,
+        systemBody(SystemKind.ttlSetThem, {'name': 'Alice', 'sec': 3600}),
+      ),
+      'Alice set disappearing messages to 1 hour.',
+    );
   });
 
   test('a missing name is worded, not printed as null', () {
-    expect(systemText(l, systemBody(SystemKind.memberLeft, {'name': null})),
-        'A member left the group.');
     expect(
-        systemText(
-            l,
-            systemBody(SystemKind.addedYou, {
-              'names': ['Carol', null]
-            })),
-        'You added Carol, a member.');
+      systemText(l, systemBody(SystemKind.memberLeft, {'name': null})),
+      'A member left the group.',
+    );
     expect(
-        systemText(l,
-            systemBody(SystemKind.addedToBy, {'by': null, 'name': 'Hikers'})),
-        'Someone added you to "Hikers".');
+      systemText(
+        l,
+        systemBody(SystemKind.addedYou, {
+          'names': ['Carol', null],
+        }),
+      ),
+      'You added Carol, a member.',
+    );
+    expect(
+      systemText(
+        l,
+        systemBody(SystemKind.addedToBy, {'by': null, 'name': 'Hikers'}),
+      ),
+      'Someone added you to "Hikers".',
+    );
   });
 
   test('a row from before the change reads exactly as it was stored', () {

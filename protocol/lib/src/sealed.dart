@@ -60,8 +60,10 @@ const List<int> sealedBuckets = [
 
 Uint8List _pad(Uint8List plain) {
   final needed = plain.length + 4;
-  final bucket = sealedBuckets.firstWhere((b) => b >= needed,
-      orElse: () => needed); // oversize: no padding beyond exact fit
+  final bucket = sealedBuckets.firstWhere(
+    (b) => b >= needed,
+    orElse: () => needed,
+  ); // oversize: no padding beyond exact fit
   final out = Uint8List(bucket);
   ByteData.view(out.buffer).setUint32(0, plain.length);
   out.setRange(4, 4 + plain.length, plain);
@@ -76,7 +78,10 @@ Uint8List? _unpad(Uint8List padded) {
 }
 
 Future<SecretKey> _deriveKey(
-    Uint8List shared, Uint8List ephPub, Uint8List toXPub) async {
+  Uint8List shared,
+  Uint8List ephPub,
+  Uint8List toXPub,
+) async {
   final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
   final okm = await hkdf.deriveKey(
     secretKey: SecretKey(shared),
@@ -118,7 +123,8 @@ Future<Uint8List> _agreeOrRefuse(SimpleKeyPair ephKp, Uint8List toXPub) async {
 
 /// What both prefixes seal: `{f, p}` as JSON, padded to its bucket.
 Uint8List _paddedInner(String fromRid, String payload) => _pad(
-    Uint8List.fromList(utf8.encode(jsonEncode({'f': fromRid, 'p': payload}))));
+      Uint8List.fromList(utf8.encode(jsonEncode({'f': fromRid, 'p': payload}))),
+    );
 
 /// What both prefixes open to, from the decrypted, padded body; null when it
 /// is not `{f, p}` with two strings. Throws on what is not JSON at all, and
@@ -151,18 +157,27 @@ class SealedEnvelope {
   }) async {
     final ephSeed = randomBytes(32);
     final ephKp = await _x.newKeyPairFromSeed(ephSeed);
-    final ephPub =
-        Uint8List.fromList((await ephKp.extractPublicKey()).bytes);
+    final ephPub = Uint8List.fromList((await ephKp.extractPublicKey()).bytes);
     final agreed = await _agreeOrRefuse(ephKp, toXPub);
     final key = await _deriveKey(agreed, ephPub, toXPub);
 
     final plain = _paddedInner(fromRid, payload);
     final nonce = randomBytes(12);
-    final box = await _aead.encrypt(plain,
-        secretKey: key, nonce: nonce, aad: utf8.encode(_context));
+    final box = await _aead.encrypt(
+      plain,
+      secretKey: key,
+      nonce: nonce,
+      aad: utf8.encode(_context),
+    );
     return _prefix +
-        b64url(concatBytes(
-            [ephPub, nonce, Uint8List.fromList(box.cipherText), Uint8List.fromList(box.mac.bytes)]));
+        b64url(
+          concatBytes([
+            ephPub,
+            nonce,
+            Uint8List.fromList(box.cipherText),
+            Uint8List.fromList(box.mac.bytes),
+          ]),
+        );
   }
 
   /// Open a sealed envelope with my private X25519 seed. Returns the sender's
@@ -187,12 +202,17 @@ class SealedEnvelope {
         remotePublicKey: SimplePublicKey(ephPub, type: KeyPairType.x25519),
       );
       final key = await _deriveKey(
-          Uint8List.fromList(await shared.extractBytes()), ephPub, myXPub);
-      final plain = Uint8List.fromList(await _aead.decrypt(
-        SecretBox(cipherText, nonce: nonce, mac: Mac(mac)),
-        secretKey: key,
-        aad: utf8.encode(_context),
-      ));
+        Uint8List.fromList(await shared.extractBytes()),
+        ephPub,
+        myXPub,
+      );
+      final plain = Uint8List.fromList(
+        await _aead.decrypt(
+          SecretBox(cipherText, nonce: nonce, mac: Mac(mac)),
+          secretKey: key,
+          aad: utf8.encode(_context),
+        ),
+      );
       return _openedInner(plain);
     } catch (_) {
       return null; // wrong recipient, tampered, or not a sealed envelope
@@ -280,8 +300,11 @@ class SealedEnvelopeV2 {
     required String payload,
   }) async {
     if (!mlKemEncapsulationKeyValid(toSealEk)) {
-      throw ArgumentError.value(toSealEk.length, 'toSealEk',
-          'not an ML-KEM-768 encapsulation key FIPS 203 §7.2 accepts');
+      throw ArgumentError.value(
+        toSealEk.length,
+        'toSealEk',
+        'not an ML-KEM-768 encapsulation key FIPS 203 §7.2 accepts',
+      );
     }
     final ephSeed = randomBytes(32);
     final ephKp = await _x.newKeyPairFromSeed(ephSeed);
@@ -292,16 +315,22 @@ class SealedEnvelopeV2 {
 
     final plain = _paddedInner(fromRid, payload);
     final nonce = randomBytes(12);
-    final box = await _aead.encrypt(plain,
-        secretKey: key, nonce: nonce, aad: utf8.encode(context));
+    final box = await _aead.encrypt(
+      plain,
+      secretKey: key,
+      nonce: nonce,
+      aad: utf8.encode(context),
+    );
     return prefix +
-        b64url(concatBytes([
-          ephPub,
-          ct,
-          nonce,
-          Uint8List.fromList(box.cipherText),
-          Uint8List.fromList(box.mac.bytes),
-        ]));
+        b64url(
+          concatBytes([
+            ephPub,
+            ct,
+            nonce,
+            Uint8List.fromList(box.cipherText),
+            Uint8List.fromList(box.mac.bytes),
+          ]),
+        );
   }
 
   /// Opens a `zs2.` envelope with this device's X25519 seed and key and its
@@ -336,8 +365,11 @@ class SealedEnvelopeV2 {
       final ephPub = Uint8List.sublistView(raw, 0, 32);
       final ct = Uint8List.sublistView(raw, 32, 32 + pqCtLength);
       final nonce = Uint8List.sublistView(raw, 32 + pqCtLength, _headBytes);
-      final cipherText =
-          Uint8List.sublistView(raw, _headBytes, raw.length - 16);
+      final cipherText = Uint8List.sublistView(
+        raw,
+        _headBytes,
+        raw.length - 16,
+      );
       final mac = Uint8List.sublistView(raw, raw.length - 16);
 
       final kp = await _x.newKeyPairFromSeed(myXSeed);
@@ -347,16 +379,19 @@ class SealedEnvelopeV2 {
       );
       final k = mySealKey.decapsulate(ct);
       final key = await _deriveKeyV2(
-          Uint8List.fromList(await shared.extractBytes()),
-          k,
-          ephPub,
-          myXPub,
-          ct);
-      final plain = Uint8List.fromList(await _aead.decrypt(
-        SecretBox(cipherText, nonce: nonce, mac: Mac(mac)),
-        secretKey: key,
-        aad: utf8.encode(context),
-      ));
+        Uint8List.fromList(await shared.extractBytes()),
+        k,
+        ephPub,
+        myXPub,
+        ct,
+      );
+      final plain = Uint8List.fromList(
+        await _aead.decrypt(
+          SecretBox(cipherText, nonce: nonce, mac: Mac(mac)),
+          secretKey: key,
+          aad: utf8.encode(context),
+        ),
+      );
       return _openedInner(plain);
     } catch (_) {
       return null; // wrong recipient, tampered, stripped, or not zs2.
@@ -368,8 +403,13 @@ class SealedEnvelopeV2 {
 /// KEM secret, its info the context, both public keys and SHA-256 of the
 /// KEM ciphertext — so the key, and with it the AEAD, covers every byte of
 /// the envelope before the box.
-Future<SecretKey> _deriveKeyV2(Uint8List shared, Uint8List k, Uint8List ephPub,
-    Uint8List toXPub, Uint8List ct) async {
+Future<SecretKey> _deriveKeyV2(
+  Uint8List shared,
+  Uint8List k,
+  Uint8List ephPub,
+  Uint8List toXPub,
+  Uint8List ct,
+) async {
   final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
   return hkdf.deriveKey(
     secretKey: SecretKey(concatBytes([shared, k])),

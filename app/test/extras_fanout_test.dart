@@ -94,8 +94,11 @@ class StalledTransport extends Transport {
   @override
   bool get isConnected => true;
   @override
-  Future<void> send(
-      {required String to, required String id, required String payload}) {
+  Future<void> send({
+    required String to,
+    required String id,
+    required String payload,
+  }) {
     final c = Completer<void>();
     hung.add(c);
     return c.future;
@@ -118,8 +121,11 @@ void main() {
     }
   });
 
-  Future<ChatService> makeClient(String name,
-      {Transport? transport, ZIdentity? identity}) async {
+  Future<ChatService> makeClient(
+    String name, {
+    Transport? transport,
+    ZIdentity? identity,
+  }) async {
     final dir = await Directory.systemTemp.createTemp('z_extras_$name');
     temps.add(dir);
     final vault = await Vault.open(rootOverride: dir);
@@ -140,16 +146,26 @@ void main() {
       a.vault.db.query('outbox', orderBy: 'seq');
 
   Future<void> carry(ChatService from, ChatService to) async {
-    final rows = await from.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [to.myRid], orderBy: 'seq');
-    await from.vault.db
-        .delete('outbox', where: 'rid = ?', whereArgs: [to.myRid]);
+    final rows = await from.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+      orderBy: 'seq',
+    );
+    await from.vault.db.delete(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+    );
     for (final r in rows) {
-      await to.debugInbound(RelayInbound(
+      await to.debugInbound(
+        RelayInbound(
           id: r['id'] as String,
           from: '',
           payload: r['payload'] as String,
-          serverTs: DateTime.now().millisecondsSinceEpoch));
+          serverTs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
     }
   }
 
@@ -157,10 +173,11 @@ void main() {
   /// routing id, its keys and its certificate, for the tests that go on to
   /// run the laptop. The link is whatever [transport] says it is.
   Future<(ChatService, ChatService, String, ZIdentity, DeviceCertificate)>
-      twoDeviceContactFull(
-          {Transport? transport,
-          ZIdentity? aIdentity,
-          ZIdentity? laptopId}) async {
+      twoDeviceContactFull({
+    Transport? transport,
+    ZIdentity? aIdentity,
+    ZIdentity? laptopId,
+  }) async {
     final a = await makeClient('a', transport: transport, identity: aIdentity);
     final b = await makeClient('b');
     await a.addContactFromCode(await b.myContactCode());
@@ -178,7 +195,10 @@ void main() {
     final laptop = laptopId ?? await ZIdentity.generate();
     final account = await b.accountIdentity();
     final cert = await account.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'lt');
+      deviceEdPub: laptop.edPub,
+      deviceXPub: laptop.xPub,
+      deviceId: 'lt',
+    );
     await b.addMyDevice(cert);
     await carry(b, a);
     // a re-offers its post-quantum key to the account now that it has a new
@@ -192,15 +212,19 @@ void main() {
     return (a, b, await laptop.routingId(), laptop, cert);
   }
 
-  Future<(ChatService a, ChatService b, String laptopRid)> twoDeviceContact(
-      {Transport? transport}) async {
+  Future<(ChatService a, ChatService b, String laptopRid)> twoDeviceContact({
+    Transport? transport,
+  }) async {
     final r = await twoDeviceContactFull(transport: transport);
     return (r.$1, r.$2, r.$3);
   }
 
   /// The laptop as a running client of b's account, offline, knowing a.
   Future<ChatService> runLaptop(
-      ChatService b, ZIdentity laptop, DeviceCertificate cert) async {
+    ChatService b,
+    ZIdentity laptop,
+    DeviceCertificate cert,
+  ) async {
     final dir = await Directory.systemTemp.createTemp('z_extras_lt');
     temps.add(dir);
     final vault = await Vault.open(rootOverride: dir);
@@ -215,8 +239,11 @@ void main() {
       deviceCert: cert,
     );
     await vault.kvPut('account', jsonEncode(enrolled.toJson()));
-    await vault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([account.deviceCert.toJson()]),
+      sensitive: false,
+    );
     final svc = await ChatService.init(
       vault: vault,
       identity: laptop,
@@ -227,19 +254,24 @@ void main() {
     return svc;
   }
 
-  test('a text to a two-device contact is two outbox rows, link or no link',
-      () async {
-    final (a, b, laptopRid) = await twoDeviceContact();
-    expect(a.transport.isConnected, isFalse, reason: 'the link is down');
+  test(
+    'a text to a two-device contact is two outbox rows, link or no link',
+    () async {
+      final (a, b, laptopRid) = await twoDeviceContact();
+      expect(a.transport.isConnected, isFalse, reason: 'the link is down');
 
-    await a.sendText(b.myRid, 'for both of your devices');
-    // The laptop copy is queued a moment after the phone's.
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+      await a.sendText(b.myRid, 'for both of your devices');
+      // The laptop copy is queued a moment after the phone's.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
 
-    final rows = await outbox(a);
-    expect(rows.map((r) => r['rid']).toSet(), {b.myRid, laptopRid},
-        reason: 'one envelope per device, both still here: ${rows.length}');
-  });
+      final rows = await outbox(a);
+      expect(
+        rows.map((r) => r['rid']).toSet(),
+        {b.myRid, laptopRid},
+        reason: 'one envelope per device, both still here: ${rows.length}',
+      );
+    },
+  );
 
   test('a stalled link does not stall the conversation', () async {
     final stalled = StalledTransport(identity: await ZIdentity.generate());
@@ -254,11 +286,16 @@ void main() {
     // The lock this used to hold across the hung send is not held now.
     final started = DateTime.now();
     await a.sendText(b.myRid, 'two').timeout(const Duration(seconds: 5));
-    expect(DateTime.now().difference(started).inMilliseconds, lessThan(2000),
-        reason: 'the second message waited on nothing but its own writes');
-    expect((await outbox(a)).where((r) => r['rid'] == b.myRid).length,
-        greaterThanOrEqualTo(2),
-        reason: 'both are queued for the phone');
+    expect(
+      DateTime.now().difference(started).inMilliseconds,
+      lessThan(2000),
+      reason: 'the second message waited on nothing but its own writes',
+    );
+    expect(
+      (await outbox(a)).where((r) => r['rid'] == b.myRid).length,
+      greaterThanOrEqualTo(2),
+      reason: 'both are queued for the phone',
+    );
     for (final c in stalled.hung) {
       c.complete(); // let the pending flush unwind before teardown
     }
@@ -273,54 +310,75 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 300));
 
     final rows = await outbox(a);
-    expect(rows.where((r) => r['rid'] == laptopRid).length, 1,
-        reason: 'the notice waits for the link instead of vanishing — rows: '
-            '${rows.map((r) => r['rid'] == laptopRid ? 'laptop' : r['rid'] == b.myRid ? 'phone' : r['rid']).toList()}');
+    expect(
+      rows.where((r) => r['rid'] == laptopRid).length,
+      1,
+      reason: 'the notice waits for the link instead of vanishing — rows: '
+          '${rows.map((r) => r['rid'] == laptopRid ? 'laptop' : r['rid'] == b.myRid ? 'phone' : r['rid']).toList()}',
+    );
   });
 
-  test("the post-quantum offer to a contact's extra device is an outbox row",
-      () async {
-    // The side that OFFERS the ML-KEM key is the one that did not open the
-    // session (§17), and that is decided by routing-id order: pick a laptop
-    // identity that sorts below a's, so a is the offerer.
-    final aId = await ZIdentity.generate();
-    final aRid = await aId.routingId();
-    var laptop = await ZIdentity.generate();
-    while ((await laptop.routingId()).compareTo(aRid) > 0) {
-      laptop = await ZIdentity.generate();
-    }
-    final (a, b, laptopRid, laptopId, cert) =
-        await twoDeviceContactFull(aIdentity: aId, laptopId: laptop);
+  test(
+    "the post-quantum offer to a contact's extra device is an outbox row",
+    () async {
+      // The side that OFFERS the ML-KEM key is the one that did not open the
+      // session (§17), and that is decided by routing-id order: pick a laptop
+      // identity that sorts below a's, so a is the offerer.
+      final aId = await ZIdentity.generate();
+      final aRid = await aId.routingId();
+      var laptop = await ZIdentity.generate();
+      while ((await laptop.routingId()).compareTo(aRid) > 0) {
+        laptop = await ZIdentity.generate();
+      }
+      final (a, b, laptopRid, laptopId, cert) = await twoDeviceContactFull(
+        aIdentity: aId,
+        laptopId: laptop,
+      );
 
-    final lt = await runLaptop(b, laptopId, cert);
-    await lt.addContactFromCode(await a.myContactCode());
-    await lt.sendText(a.myRid, 'from the laptop');
-    await carry(lt, a);
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+      final lt = await runLaptop(b, laptopId, cert);
+      await lt.addContactFromCode(await a.myContactCode());
+      await lt.sendText(a.myRid, 'from the laptop');
+      await carry(lt, a);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
 
-    expect(a.messagesByChat[b.myRid]!.last.body, 'from the laptop',
-        reason: "the laptop's message was read on the extra-device session");
-    final rows = await outbox(a);
-    expect(rows.where((r) => r['rid'] == laptopRid).length, 1,
+      expect(
+        a.messagesByChat[b.myRid]!.last.body,
+        'from the laptop',
+        reason: "the laptop's message was read on the extra-device session",
+      );
+      final rows = await outbox(a);
+      expect(
+        rows.where((r) => r['rid'] == laptopRid).length,
+        1,
         reason: 'a offers its ML-KEM key to the laptop through the outbox — '
-            'rows: ${rows.map((r) => r['rid'] == laptopRid ? 'laptop' : r['rid'] == b.myRid ? 'phone' : r['rid']).toList()}');
-  });
+            'rows: ${rows.map((r) => r['rid'] == laptopRid ? 'laptop' : r['rid'] == b.myRid ? 'phone' : r['rid']).toList()}',
+      );
+    },
+  );
 
   /// Like `carry`, but hands back what it delivered, so a test can deliver
   /// the same envelope twice — which is what the relay does when it never
   /// saw an acknowledgement.
   Future<List<RelayInbound>> carryKeep(ChatService from, ChatService to) async {
-    final rows = await from.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [to.myRid], orderBy: 'seq');
-    await from.vault.db
-        .delete('outbox', where: 'rid = ?', whereArgs: [to.myRid]);
+    final rows = await from.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+      orderBy: 'seq',
+    );
+    await from.vault.db.delete(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+    );
     final envelopes = [
       for (final r in rows)
         RelayInbound(
-            id: r['id'] as String,
-            from: '',
-            payload: r['payload'] as String,
-            serverTs: DateTime.now().millisecondsSinceEpoch)
+          id: r['id'] as String,
+          from: '',
+          payload: r['payload'] as String,
+          serverTs: DateTime.now().millisecondsSinceEpoch,
+        ),
     ];
     for (final e in envelopes) {
       await to.debugInbound(e);
@@ -348,109 +406,146 @@ void main() {
     return next;
   }
 
-  test("a contact's laptop whose chain has desynced is reported, and repaired",
-      () async {
-    final aId = await ZIdentity.generate();
-    var (a, b, _, laptopId, cert) = await twoDeviceContactFull(aIdentity: aId);
-    final lt = await runLaptop(b, laptopId, cert);
-    await lt.addContactFromCode(await a.myContactCode());
-    await lt.sendText(a.myRid, 'from the laptop');
-    await carry(lt, a);
-    await a.loadMessages(b.myRid);
-    expect(a.messagesByChat[b.myRid]!.last.body, 'from the laptop');
+  test(
+    "a contact's laptop whose chain has desynced is reported, and repaired",
+    () async {
+      final aId = await ZIdentity.generate();
+      var (a, b, _, laptopId, cert) = await twoDeviceContactFull(
+        aIdentity: aId,
+      );
+      final lt = await runLaptop(b, laptopId, cert);
+      await lt.addContactFromCode(await a.myContactCode());
+      await lt.sendText(a.myRid, 'from the laptop');
+      await carry(lt, a);
+      await a.loadMessages(b.myRid);
+      expect(a.messagesByChat[b.myRid]!.last.body, 'from the laptop');
 
-    // Desync a's session with the laptop: the chain exists and no longer
-    // derives the same keys. The account session holds one conversation per
-    // extra device, and it is read at init — so this is written to the vault
-    // and a is restarted, which is also how a stale stored session reaches a
-    // running client in the field.
-    final stored = jsonDecode(await a.vault.kvGet('cextra_${b.myRid}') ?? '{}')
-        as Map<String, Object?>;
-    var changed = 0;
-    for (final conv in ((stored['convs'] as Map?) ?? {}).values) {
-      for (final session in ((conv as Map)['sessions'] as Map).values) {
-        final ratchet = (session as Map)['ratchet'] as Map;
-        if (ratchet['ckr'] != null) {
-          ratchet['ckr'] = base64.encode(List<int>.filled(32, 7));
-          changed++;
+      // Desync a's session with the laptop: the chain exists and no longer
+      // derives the same keys. The account session holds one conversation per
+      // extra device, and it is read at init — so this is written to the vault
+      // and a is restarted, which is also how a stale stored session reaches a
+      // running client in the field.
+      final stored =
+          jsonDecode(await a.vault.kvGet('cextra_${b.myRid}') ?? '{}')
+              as Map<String, Object?>;
+      var changed = 0;
+      for (final conv in ((stored['convs'] as Map?) ?? {}).values) {
+        for (final session in ((conv as Map)['sessions'] as Map).values) {
+          final ratchet = (session as Map)['ratchet'] as Map;
+          if (ratchet['ckr'] != null) {
+            ratchet['ckr'] = base64.encode(List<int>.filled(32, 7));
+            changed++;
+          }
         }
       }
-    }
-    expect(changed, greaterThan(0), reason: 'there was a chain to desync');
-    await a.vault.kvPut('cextra_${b.myRid}', jsonEncode(stored));
+      expect(changed, greaterThan(0), reason: 'there was a chain to desync');
+      await a.vault.kvPut('cextra_${b.myRid}', jsonEncode(stored));
 
-    a = await reopen(a, aId, 'a');
-    await a.loadMessages(b.myRid);
-    final rows = a.messagesByChat[b.myRid]!.length;
-    final hellosBefore = a.debugHellos;
+      a = await reopen(a, aId, 'a');
+      await a.loadMessages(b.myRid);
+      final rows = a.messagesByChat[b.myRid]!.length;
+      final hellosBefore = a.debugHellos;
 
-    await lt.sendText(a.myRid, 'and this one cannot be read');
-    await carry(lt, a);
+      await lt.sendText(a.myRid, 'and this one cannot be read');
+      await carry(lt, a);
 
-    expect(a.messagesByChat[b.myRid]!.length, rows + 1,
-        reason: 'the notice, where there used to be nothing at all');
-    expect(a.messagesByChat[b.myRid]!.last.body, contains('decrypt_failed'));
-    expect(a.debugHellos, hellosBefore + 1,
-        reason: 'the hello goes to the account and reaches every device on it');
-  });
+      expect(
+        a.messagesByChat[b.myRid]!.length,
+        rows + 1,
+        reason: 'the notice, where there used to be nothing at all',
+      );
+      expect(a.messagesByChat[b.myRid]!.last.body, contains('decrypt_failed'));
+      expect(
+        a.debugHellos,
+        hellosBefore + 1,
+        reason: 'the hello goes to the account and reaches every device on it',
+      );
+    },
+  );
 
-  test('a session store that fails leaves the envelope with the relay',
-      () async {
-    final spy = AckSpy(identity: await ZIdentity.generate());
-    final (a, b, _, laptopId, cert) =
-        await twoDeviceContactFull(transport: spy);
-    final lt = await runLaptop(b, laptopId, cert);
-    await lt.addContactFromCode(await a.myContactCode());
-    await lt.sendText(a.myRid, 'first, so the session is settled');
-    await carry(lt, a);
-    await a.loadMessages(b.myRid);
-    final rows = a.messagesByChat[b.myRid]!.length;
+  test(
+    'a session store that fails leaves the envelope with the relay',
+    () async {
+      final spy = AckSpy(identity: await ZIdentity.generate());
+      final (a, b, _, laptopId, cert) = await twoDeviceContactFull(
+        transport: spy,
+      );
+      final lt = await runLaptop(b, laptopId, cert);
+      await lt.addContactFromCode(await a.myContactCode());
+      await lt.sendText(a.myRid, 'first, so the session is settled');
+      await carry(lt, a);
+      await a.loadMessages(b.myRid);
+      final rows = a.messagesByChat[b.myRid]!.length;
 
-    // The disk refuses while the next one is processed.
-    a.debugFailExtraStore = true;
-    await lt.sendText(a.myRid, 'written down or not at all');
-    final envelopes = await carryKeep(lt, a);
-    expect(envelopes, isNotEmpty);
-    expect(a.messagesByChat[b.myRid]!.length, rows,
-        reason: 'nothing was stored, which is the point');
-    expect(a.debugHellos, 0,
-        reason: 'a disk that refused is not a chain that disagreed');
-    expect(spy.acked, isNot(contains(envelopes.single.id)),
+      // The disk refuses while the next one is processed.
+      a.debugFailExtraStore = true;
+      await lt.sendText(a.myRid, 'written down or not at all');
+      final envelopes = await carryKeep(lt, a);
+      expect(envelopes, isNotEmpty);
+      expect(
+        a.messagesByChat[b.myRid]!.length,
+        rows,
+        reason: 'nothing was stored, which is the point',
+      );
+      expect(
+        a.debugHellos,
+        0,
+        reason: 'a disk that refused is not a chain that disagreed',
+      );
+      expect(
+        spy.acked,
+        isNot(contains(envelopes.single.id)),
         reason: 'and the relay still holds it: an acknowledged envelope that '
-            'was never stored is a message gone for good');
+            'was never stored is a message gone for good',
+      );
 
-    // The relay saw no acknowledgement, so it delivers again — onto the
-    // session that was put back. Without the rollback the advanced ratchet
-    // cannot read it and the message is gone for good.
-    a.debugFailExtraStore = false;
-    for (final e in envelopes) {
-      await a.debugInbound(e);
-    }
-    expect(a.messagesByChat[b.myRid]!.last.body, 'written down or not at all');
-    expect(spy.acked, contains(envelopes.single.id),
-        reason: 'and now it may be forgotten');
-  });
+      // The relay saw no acknowledgement, so it delivers again — onto the
+      // session that was put back. Without the rollback the advanced ratchet
+      // cannot read it and the message is gone for good.
+      a.debugFailExtraStore = false;
+      for (final e in envelopes) {
+        await a.debugInbound(e);
+      }
+      expect(
+        a.messagesByChat[b.myRid]!.last.body,
+        'written down or not at all',
+      );
+      expect(
+        spy.acked,
+        contains(envelopes.single.id),
+        reason: 'and now it may be forgotten',
+      );
+    },
+  );
 
   test('a dropped device does not get what was queued for it', () async {
     final (a, b, laptopRid, _, cert) = await twoDeviceContactFull();
     await a.sendText(b.myRid, 'queued while the link was down');
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    expect((await outbox(a)).where((r) => r['rid'] == laptopRid), hasLength(1),
-        reason: "the laptop's copy is waiting for the link");
+    expect(
+      (await outbox(a)).where((r) => r['rid'] == laptopRid),
+      hasLength(1),
+      reason: "the laptop's copy is waiting for the link",
+    );
 
     // b drops the laptop; a's queue for it is emptied and the notice queued.
     await b.removeMyDevice(cert);
     await carry(b, a);
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    final toLaptop =
-        (await outbox(a)).where((r) => r['rid'] == laptopRid).toList();
+    final toLaptop = (await outbox(
+      a,
+    ))
+        .where((r) => r['rid'] == laptopRid)
+        .toList();
     expect(toLaptop, hasLength(1), reason: 'the notice, and only the notice');
     // It is the notice, not the message: opened by the laptop it would say
     // so, but the cheaper check is that the message row is gone — the notice
     // was queued AFTER the delete, so it is the newer row.
-    final msgRow = (await outbox(a)).where((r) =>
-        r['rid'] == laptopRid &&
-        (r['created_ms'] as int) < (toLaptop.single['created_ms'] as int));
+    final msgRow = (await outbox(a)).where(
+      (r) =>
+          r['rid'] == laptopRid &&
+          (r['created_ms'] as int) < (toLaptop.single['created_ms'] as int),
+    );
     expect(msgRow, isEmpty);
   });
 
@@ -462,12 +557,18 @@ void main() {
     await b.addContactFromCode(await a2.myContactCode());
     await b.sendText(a2.myRid, 'mirrored to my laptop');
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    expect((await outbox(b)).where((r) => r['rid'] == laptopRid), isNotEmpty,
-        reason: 'the mirror waits for the link');
+    expect(
+      (await outbox(b)).where((r) => r['rid'] == laptopRid),
+      isNotEmpty,
+      reason: 'the mirror waits for the link',
+    );
 
     await b.removeMyDevice(cert);
-    expect((await outbox(b)).where((r) => r['rid'] == laptopRid), isEmpty,
-        reason: 'a device I removed gets nothing I had queued for it');
+    expect(
+      (await outbox(b)).where((r) => r['rid'] == laptopRid),
+      isEmpty,
+      reason: 'a device I removed gets nothing I had queued for it',
+    );
   });
 
   /// b, with the laptop of [twoDeviceContactFull], links a tablet too, and a
@@ -475,8 +576,13 @@ void main() {
   Future<String> addTablet(ChatService a, ChatService b) async {
     final tablet = await ZIdentity.generate();
     final account = await b.accountIdentity();
-    await b.addMyDevice(await account.signDeviceCert(
-        deviceEdPub: tablet.edPub, deviceXPub: tablet.xPub, deviceId: 'tb'));
+    await b.addMyDevice(
+      await account.signDeviceCert(
+        deviceEdPub: tablet.edPub,
+        deviceXPub: tablet.xPub,
+        deviceId: 'tb',
+      ),
+    );
     await carry(b, a);
     while (a.pqSendPending) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -490,7 +596,8 @@ void main() {
   // u = 0, a point of small order (PROTOCOL §8, §21.4).
   final smallOrder = Uint8List(32);
 
-  test("a contact's device whose key is of small order gets nothing; "
+  test(
+      "a contact's device whose key is of small order gets nothing; "
       'their other devices still do', () async {
     final (a, b, laptopRid, _, _) = await twoDeviceContactFull();
     final tabletRid = await addTablet(a, b);
@@ -499,12 +606,16 @@ void main() {
     await a.sendText(b.myRid, 'for every device that can be written to');
     await Future<void>.delayed(const Duration(milliseconds: 300));
     final rids = (await outbox(a)).map((r) => r['rid']).toList();
-    expect(rids.toSet(), {b.myRid, tabletRid},
-        reason: 'the phone and the tablet, and nothing for the laptop: '
-            '${rids.map((r) => r == laptopRid ? 'laptop' : r == tabletRid ? 'tablet' : r == b.myRid ? 'phone' : r).toList()}');
+    expect(
+      rids.toSet(),
+      {b.myRid, tabletRid},
+      reason: 'the phone and the tablet, and nothing for the laptop: '
+          '${rids.map((r) => r == laptopRid ? 'laptop' : r == tabletRid ? 'tablet' : r == b.myRid ? 'phone' : r).toList()}',
+    );
   });
 
-  test('my own device whose key is of small order is not mirrored to; '
+  test(
+      'my own device whose key is of small order is not mirrored to; '
       'the message and the rest of the mirror go', () async {
     final (a, b, laptopRid, _, _) = await twoDeviceContactFull();
     final tabletRid = await addTablet(a, b);
@@ -517,9 +628,15 @@ void main() {
     await b.sendText(a2.myRid, 'mirrored where it can be');
     await Future<void>.delayed(const Duration(milliseconds: 300));
     final rids = (await outbox(b)).map((r) => r['rid']).toSet();
-    expect(rids, containsAll([a2.myRid, tabletRid]),
-        reason: 'the message, and its mirror to the tablet');
-    expect(rids, isNot(contains(laptopRid)),
-        reason: 'nothing for the laptop, sealed or not');
+    expect(
+      rids,
+      containsAll([a2.myRid, tabletRid]),
+      reason: 'the message, and its mirror to the tablet',
+    );
+    expect(
+      rids,
+      isNot(contains(laptopRid)),
+      reason: 'nothing for the laptop, sealed or not',
+    );
   });
 }
