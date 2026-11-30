@@ -155,8 +155,10 @@ int now() => DateTime.now().millisecondsSinceEpoch;
 // cannot pair it with the message it answers (receipt_timing_test.dart). This
 // suite is about which device answers for whom, not about when a tick turns, so its devices answer
 // within 300 ms, as every device did before phase 41.
-const promptReceipts =
-    ReceiptTiming(floor: Duration.zero, ceiling: Duration(milliseconds: 300));
+const promptReceipts = ReceiptTiming(
+  floor: Duration.zero,
+  ceiling: Duration(milliseconds: 300),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -175,17 +177,21 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {
-          'PORT': '$port',
-          'LOG_LEVEL': 'silent',
-          'METRICS_TOKEN': 'z-apptest-metrics',
-        });
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {
+        'PORT': '$port',
+        'LOG_LEVEL': 'silent',
+        'METRICS_TOKEN': 'z-apptest-metrics',
+      },
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -221,14 +227,16 @@ void main() {
     final id = stored == null
         ? await ZIdentity.generate()
         : await ZIdentity.fromJson(
-            (jsonDecode(stored) as Map).cast<String, Object?>());
+            (jsonDecode(stored) as Map).cast<String, Object?>(),
+          );
     if (stored == null) await vault.kvPut('identity', jsonEncode(id.toJson()));
     final svc = await ChatService.init(
-        vault: vault,
-        identity: id,
-        displayName: name,
-        transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'),
-        receiptTiming: promptReceipts);
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'),
+      receiptTiming: promptReceipts,
+    );
     live.add(svc);
     return svc;
   }
@@ -240,9 +248,11 @@ void main() {
     await s.vault.db.close();
   }
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {Duration timeout = const Duration(seconds: 40),
-      required String what}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    Duration timeout = const Duration(seconds: 40),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -255,8 +265,9 @@ void main() {
   Future<int> metric(String name) async {
     // /metrics is token-gated (P1-14): the relay is spawned with
     // METRICS_TOKEN set to this value above.
-    final req =
-        await HttpClient().getUrl(Uri.parse('http://127.0.0.1:$port/metrics'));
+    final req = await HttpClient().getUrl(
+      Uri.parse('http://127.0.0.1:$port/metrics'),
+    );
     req.headers.set('authorization', 'Bearer z-apptest-metrics');
     final res = await req.close();
     final text = await res.transform(utf8.decoder).join();
@@ -276,25 +287,31 @@ void main() {
   /// clients that are all online, means every recipient has processed and
   /// acknowledged everything sent to it. Read three times running, because
   /// processing one envelope can queue another (a receipt).
-  Future<void> quiet(List<ChatService> all,
-      {required String what,
-      Duration timeout = const Duration(seconds: 90)}) async {
+  Future<void> quiet(
+    List<ChatService> all, {
+    required String what,
+    Duration timeout = const Duration(seconds: 90),
+  }) async {
     var calm = 0;
-    await waitUntil(() async {
-      for (final s in all) {
-        await s.flushOutbox();
-        if ((await s.vault.db.query('outbox', limit: 1)).isNotEmpty ||
-            (await s.vault.db.query('group_fanout', limit: 1)).isNotEmpty) {
+    await waitUntil(
+      () async {
+        for (final s in all) {
+          await s.flushOutbox();
+          if ((await s.vault.db.query('outbox', limit: 1)).isNotEmpty ||
+              (await s.vault.db.query('group_fanout', limit: 1)).isNotEmpty) {
+            calm = 0;
+            return false;
+          }
+        }
+        if (await metric('z_queued_envelopes') != 0) {
           calm = 0;
           return false;
         }
-      }
-      if (await metric('z_queued_envelopes') != 0) {
-        calm = 0;
-        return false;
-      }
-      return ++calm >= 3;
-    }, timeout: timeout, what: what);
+        return ++calm >= 3;
+      },
+      timeout: timeout,
+      what: what,
+    );
   }
 
   /// Clients that just added each other have finished introducing
@@ -330,12 +347,18 @@ void main() {
   /// which tells its contacts. [beforeListed] is handed the new device just
   /// before [main] lists it, before anything of [main]'s can reach it.
   Future<ChatService> laptopOf(
-      ChatService main, String name, List<ChatService> knows,
-      {void Function(ChatService device)? beforeListed}) async {
+    ChatService main,
+    String name,
+    List<ChatService> knows, {
+    void Function(ChatService device)? beforeListed,
+  }) async {
     final devId = await ZIdentity.generate();
     final account = await main.accountIdentity();
     final cert = await account.signDeviceCert(
-        deviceEdPub: devId.edPub, deviceXPub: devId.xPub, deviceId: name);
+      deviceEdPub: devId.edPub,
+      deviceXPub: devId.xPub,
+      deviceId: name,
+    );
     final vault = await Vault.open(rootOverride: await dirFor(name));
     await vault.kvPut('identity', jsonEncode(devId.toJson()));
     final enrolled = await AccountIdentity.fromEnrollment(
@@ -347,15 +370,18 @@ void main() {
       deviceCert: cert,
     );
     await vault.kvPut('account', jsonEncode(enrolled.toJson()));
-    await vault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([account.deviceCert.toJson()]),
+      sensitive: false,
+    );
     final svc = await ChatService.init(
-        vault: vault,
-        identity: devId,
-        displayName: name,
-        transport:
-            Transport(identity: devId, serverUrl: 'ws://127.0.0.1:$port'),
-        receiptTiming: promptReceipts);
+      vault: vault,
+      identity: devId,
+      displayName: name,
+      transport: Transport(identity: devId, serverUrl: 'ws://127.0.0.1:$port'),
+      receiptTiming: promptReceipts,
+    );
     live.add(svc);
     await waitUntil(() => svc.transport.isConnected, what: '$name connects');
     for (final k in knows) {
@@ -371,8 +397,13 @@ void main() {
   bool holds(ChatService svc, ChatService device, ChatService owner) =>
       svc.debugListedDeviceOwner(device.myRid) == owner.myRid;
 
-  List<ChatService> everyone(World w) =>
-      [w.aPhone, w.aLap, w.bPhone, w.bLap, if (w.cPhone != null) w.cPhone!];
+  List<ChatService> everyone(World w) => [
+        w.aPhone,
+        w.aLap,
+        w.bPhone,
+        w.bLap,
+        if (w.cPhone != null) w.cPhone!,
+      ];
 
   /// Alice and Bob, each with a phone and a laptop, every device holding
   /// every device of the other person; with [carol], Carol's phone too, a
@@ -382,32 +413,46 @@ void main() {
     final bPhone = await start('Bob$tag');
     final cPhone = carol ? await start('Carol$tag') : null;
     final phones = [aPhone, bPhone, if (cPhone != null) cPhone];
-    await waitUntil(() => phones.every((s) => s.transport.isConnected),
-        what: 'the phones connect');
+    await waitUntil(
+      () => phones.every((s) => s.transport.isConnected),
+      what: 'the phones connect',
+    );
     await befriend(aPhone, bPhone);
     if (cPhone != null) {
       await befriend(aPhone, cPhone);
       await befriend(bPhone, cPhone);
     }
     await settled(phones);
-    List<ChatService> others(ChatService me) =>
-        [for (final p in phones) if (!identical(p, me)) p];
+    List<ChatService> others(ChatService me) => [
+          for (final p in phones)
+            if (!identical(p, me)) p,
+        ];
 
     final aLap = await laptopOf(aPhone, 'AliceLaptop$tag', others(aPhone));
-    await waitUntil(() => others(aPhone).every((p) => holds(p, aLap, aPhone)),
-        what: "Alice's contacts hold her list naming her laptop");
+    await waitUntil(
+      () => others(aPhone).every((p) => holds(p, aLap, aPhone)),
+      what: "Alice's contacts hold her list naming her laptop",
+    );
     final bLap = await laptopOf(bPhone, 'BobLaptop$tag', others(bPhone));
     await waitUntil(
-        () => [aPhone, aLap, if (cPhone != null) cPhone]
-            .every((p) => holds(p, bLap, bPhone)),
-        what: "Alice's devices and Carol hold Bob's list naming his laptop");
+      () => [
+        aPhone,
+        aLap,
+        if (cPhone != null) cPhone,
+      ].every((p) => holds(p, bLap, bPhone)),
+      what: "Alice's devices and Carol hold Bob's list naming his laptop",
+    );
     // Bob's laptop was listed after Alice's list went out, so it holds her
     // phone alone. Anything it says to her echoes that, and her phone hands
     // the newer list over (PROTOCOL §3.6) — a hello, which shows nothing.
     await bLap.debugSendRawInner(
-        aPhone.myRid, InnerMessage.hello(newMessageId(), now()));
-    await waitUntil(() => holds(bLap, aLap, aPhone),
-        what: "Bob's laptop holds Alice's list naming her laptop");
+      aPhone.myRid,
+      InnerMessage.hello(newMessageId(), now()),
+    );
+    await waitUntil(
+      () => holds(bLap, aLap, aPhone),
+      what: "Bob's laptop holds Alice's list naming her laptop",
+    );
     final w = (
       aPhone: aPhone,
       aLap: aLap,
@@ -422,12 +467,19 @@ void main() {
   /// A group Alice's phone makes of Bob and Carol, once every device holds
   /// it.
   Future<String> crew(World w) async {
-    final gid = await w.aPhone
-        .createGroup('Crew', [w.bPhone.myRid, w.cPhone!.myRid]);
+    final gid = await w.aPhone.createGroup('Crew', [
+      w.bPhone.myRid,
+      w.cPhone!.myRid,
+    ]);
     await waitUntil(
-        () => [w.aLap, w.bPhone, w.bLap, w.cPhone!]
-            .every((s) => s.groups.containsKey(gid)),
-        what: 'the group reaches every device');
+      () => [
+        w.aLap,
+        w.bPhone,
+        w.bLap,
+        w.cPhone!,
+      ].every((s) => s.groups.containsKey(gid)),
+      what: 'the group reaches every device',
+    );
     await quiet(everyone(w), what: 'the group has settled');
     return gid;
   }
@@ -442,8 +494,7 @@ void main() {
 
   /// Waits until every (device, thread) in [at] holds the message with
   /// [body], and returns its id — one id everywhere, chosen by its sender.
-  Future<String> everywhere(
-      List<(ChatService, String)> at, String body) async {
+  Future<String> everywhere(List<(ChatService, String)> at, String body) async {
     String? mid;
     await waitUntil(() {
       for (final (s, thread) in at) {
@@ -466,14 +517,21 @@ void main() {
   }
 
   Future<bool> showsEdit(
-      ChatService svc, String thread, String mid, String body) async {
+    ChatService svc,
+    String thread,
+    String mid,
+    String body,
+  ) async {
     final m = await shown(svc, thread, mid);
     return m != null && m.body == body && m.editedMs > 0;
   }
 
   /// Each person's reaction to [mid] as [svc] shows it: who → emoji.
   Future<Map<String, String>> reactions(
-      ChatService svc, String thread, String mid) async {
+    ChatService svc,
+    String thread,
+    String mid,
+  ) async {
     final m = await shown(svc, thread, mid);
     return {for (final r in m?.reactions ?? const []) r.senderRid: r.emoji};
   }
@@ -491,21 +549,32 @@ void main() {
       (await shown(svc, thread, mid))?.status;
 
   Future<Map<String, Object?>?> row(
-      ChatService svc, String thread, String mid) async {
-    final r = await svc.vault.db.query('messages',
-        where: 'rid = ? AND mid = ?', whereArgs: [thread, mid], limit: 1);
+    ChatService svc,
+    String thread,
+    String mid,
+  ) async {
+    final r = await svc.vault.db.query(
+      'messages',
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [thread, mid],
+      limit: 1,
+    );
     return r.isEmpty ? null : r.first;
   }
 
   /// The system notices [svc] holds in [thread], as stored: a kind and its
   /// parameters.
   Future<List<Map<String, Object?>>> notices(
-      ChatService svc, String thread) async {
-    final rows = await svc.vault.db.query('messages',
-        columns: ['enc_body'],
-        where: "rid = ? AND kind = 'system'",
-        whereArgs: [thread],
-        orderBy: 'ts_ms ASC');
+    ChatService svc,
+    String thread,
+  ) async {
+    final rows = await svc.vault.db.query(
+      'messages',
+      columns: ['enc_body'],
+      where: "rid = ? AND kind = 'system'",
+      whereArgs: [thread],
+      orderBy: 'ts_ms ASC',
+    );
     final out = <Map<String, Object?>>[];
     for (final r in rows) {
       final body = await svc.vault.unseal(r['enc_body'] as String);
@@ -530,7 +599,8 @@ void main() {
           ? await SealedEnvelope.open(
               myXSeed: svc.identity.xSeed,
               myXPub: svc.identity.xPub,
-              blob: m.payload)
+              blob: m.payload,
+            )
           : null;
       final sender = opened?.fromRid ?? m.from;
       if (from.contains(sender)) {
@@ -540,9 +610,10 @@ void main() {
       }
     };
     List<(String, RelayInbound)> held() => [
-          for (final (_, s, m) in [...waiting]
-            ..sort((x, y) => x.$1.compareTo(y.$1)))
-            (s, m)
+          for (final (_, s, m) in [
+            ...waiting,
+          ]..sort((x, y) => x.$1.compareTo(y.$1)))
+            (s, m),
         ];
     Future<void> open({bool Function(int at, String from)? first}) async {
       svc.transport.onMessage = deliver;
@@ -565,68 +636,89 @@ void main() {
   /// receipt, and the relay holds nothing but the [waiting] envelopes a shut
   /// door keeps (10's wait): whatever else reached a device has been taken
   /// there.
-  Future<void> onlyHeld(World w, int Function() waiting,
-      {required String what, List<ChatService> also = const []}) async {
+  Future<void> onlyHeld(
+    World w,
+    int Function() waiting, {
+    required String what,
+    List<ChatService> also = const [],
+  }) async {
     var calm = 0;
-    await waitUntil(() async {
-      for (final s in [...everyone(w), ...also]) {
-        await s.flushOutbox();
-        if (s.pendingReceipts > 0 ||
-            (await s.vault.db.query('outbox', limit: 1)).isNotEmpty ||
-            (await s.vault.db.query('group_fanout', limit: 1)).isNotEmpty) {
+    await waitUntil(
+      () async {
+        for (final s in [...everyone(w), ...also]) {
+          await s.flushOutbox();
+          if (s.pendingReceipts > 0 ||
+              (await s.vault.db.query('outbox', limit: 1)).isNotEmpty ||
+              (await s.vault.db.query('group_fanout', limit: 1)).isNotEmpty) {
+            calm = 0;
+            return false;
+          }
+        }
+        if (await metric('z_queued_envelopes') != waiting()) {
           calm = 0;
           return false;
         }
-      }
-      if (await metric('z_queued_envelopes') != waiting()) {
-        calm = 0;
-        return false;
-      }
-      return ++calm >= 3;
-    }, timeout: const Duration(seconds: 90), what: what);
+        return ++calm >= 3;
+      },
+      timeout: const Duration(seconds: 90),
+      what: what,
+    );
   }
 
   /// Each person's reaction to the message with [body] in [thread] as [svc]
   /// holds it in memory: what an open chat shows, without reading the vault
   /// again as [reactions] does.
-  Map<String, String> onScreen(ChatService svc, String thread, String body) =>
-      {for (final r in find(svc, thread, body)!.reactions) r.senderRid: r.emoji};
+  Map<String, String> onScreen(ChatService svc, String thread, String body) => {
+        for (final r in find(svc, thread, body)!.reactions)
+          r.senderRid: r.emoji,
+      };
 
-  test('1. an edit made on any device reaches every device in a chat, and '
+  test(
+      '1. an edit made on any device reaches every device in a chat, and '
       'only its author makes one', () async {
     final w = await world('1');
     final aRid = w.aPhone.myRid, bRid = w.bPhone.myRid;
 
     // Bob writes on his phone and corrects it on his laptop.
     await w.bPhone.sendText(aRid, 'meet at the statoin');
-    final bMid = await everywhere(
-        [(w.aPhone, bRid), (w.aLap, bRid), (w.bLap, aRid)],
-        'meet at the statoin');
-    expect(await w.bLap.editMessage(aRid, bMid, 'meet at the station'),
-        isTrue,
-        reason: "on Bob's laptop the message is his own");
+    final bMid = await everywhere([
+      (w.aPhone, bRid),
+      (w.aLap, bRid),
+      (w.bLap, aRid),
+    ], 'meet at the statoin');
+    expect(
+      await w.bLap.editMessage(aRid, bMid, 'meet at the station'),
+      isTrue,
+      reason: "on Bob's laptop the message is his own",
+    );
     for (final (s, thread, who) in [
       (w.aPhone, bRid, "Alice's phone"),
       (w.aLap, bRid, "Alice's laptop"),
       (w.bPhone, aRid, "Bob's own phone"),
     ]) {
       await waitUntil(
-          () => showsEdit(s, thread, bMid, 'meet at the station'),
-          what: "$who shows the edit Bob's laptop made");
+        () => showsEdit(s, thread, bMid, 'meet at the station'),
+        what: "$who shows the edit Bob's laptop made",
+      );
     }
 
     // Alice writes on her phone and corrects it on her laptop.
     await w.aPhone.sendText(bRid, 'see you at 5');
-    final aMid = await everywhere(
-        [(w.aLap, bRid), (w.bPhone, aRid), (w.bLap, aRid)], 'see you at 5');
+    final aMid = await everywhere([
+      (w.aLap, bRid),
+      (w.bPhone, aRid),
+      (w.bLap, aRid),
+    ], 'see you at 5');
     expect(await w.aLap.editMessage(bRid, aMid, 'see you at 6'), isTrue);
     for (final (s, thread, who) in [
       (w.bPhone, aRid, "Bob's phone"),
       (w.bLap, aRid, "Bob's laptop"),
       (w.aPhone, bRid, "Alice's own phone"),
     ]) {
-      await waitUntil(() => showsEdit(s, thread, aMid, 'see you at 6'),
-          what: "$who shows the edit Alice's laptop made");
+      await waitUntil(
+        () => showsEdit(s, thread, aMid, 'see you at 6'),
+        what: "$who shows the edit Alice's laptop made",
+      );
     }
 
     // The linked doors keep the authorship rule. Bob's laptop, modified,
@@ -634,24 +726,41 @@ void main() {
     // phone; and Alice's laptop, modified, mirrors an edit of BOB's message
     // to her phone — her own devices are her, not him.
     await w.bLap.debugSendRawInner(
-        aRid,
-        InnerMessage.edit(newMessageId(), now(),
-            target: aMid, body: 'Bob was here'));
+      aRid,
+      InnerMessage.edit(
+        newMessageId(),
+        now(),
+        target: aMid,
+        body: 'Bob was here',
+      ),
+    );
     await w.aLap.debugMirrorToMyDevices(
-        threadRid: bRid,
-        dir: 'out',
-        inner: InnerMessage.edit(newMessageId(), now(),
-            target: bMid, body: 'not what Bob said'));
+      threadRid: bRid,
+      dir: 'out',
+      inner: InnerMessage.edit(
+        newMessageId(),
+        now(),
+        target: bMid,
+        body: 'not what Bob said',
+      ),
+    );
     await quiet(everyone(w), what: 'the forged edits are processed');
     for (final s in [w.aPhone, w.aLap]) {
-      expect((await shown(s, bRid, aMid))!.body, 'see you at 6',
-          reason: "Bob's laptop cannot edit Alice's message");
+      expect(
+        (await shown(s, bRid, aMid))!.body,
+        'see you at 6',
+        reason: "Bob's laptop cannot edit Alice's message",
+      );
     }
-    expect((await shown(w.aPhone, bRid, bMid))!.body, 'meet at the station',
-        reason: "a mirror from Alice's laptop cannot edit Bob's message");
+    expect(
+      (await shown(w.aPhone, bRid, bMid))!.body,
+      'meet at the station',
+      reason: "a mirror from Alice's laptop cannot edit Bob's message",
+    );
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test("2. in a group a member edits their own message from any of their "
+  test(
+      "2. in a group a member edits their own message from any of their "
       "devices, everywhere, and never another member's", () async {
     final w = await world('2', carol: true);
     final c = w.cPhone!;
@@ -660,48 +769,64 @@ void main() {
 
     // Bob writes on his phone and corrects it on his laptop.
     await w.bPhone.sendGroupText(gid, 'lunch at noon');
-    final bMid = await everywhere(
-        [for (final s in [w.aPhone, w.aLap, w.bLap, c]) (s, gid)],
-        'lunch at noon');
+    final bMid = await everywhere([
+      for (final s in [w.aPhone, w.aLap, w.bLap, c]) (s, gid),
+    ], 'lunch at noon');
     expect(await w.bLap.editMessage(gid, bMid, 'lunch at one'), isTrue);
     for (final s in [w.aPhone, w.aLap, c, w.bPhone]) {
-      await waitUntil(() => showsEdit(s, gid, bMid, 'lunch at one'),
-          what: "${s.displayName} shows the edit Bob's laptop made");
+      await waitUntil(
+        () => showsEdit(s, gid, bMid, 'lunch at one'),
+        what: "${s.displayName} shows the edit Bob's laptop made",
+      );
     }
 
     // Alice writes on her laptop and corrects it on her phone.
     await w.aLap.sendGroupText(gid, 'I will bring cake');
-    final aMid = await everywhere(
-        [for (final s in [w.aPhone, w.bPhone, w.bLap, c]) (s, gid)],
-        'I will bring cake');
-    expect(await w.aPhone.editMessage(gid, aMid, 'I will bring two cakes'),
-        isTrue,
-        reason: "on Alice's phone her laptop's message is her own");
+    final aMid = await everywhere([
+      for (final s in [w.aPhone, w.bPhone, w.bLap, c]) (s, gid),
+    ], 'I will bring cake');
+    expect(
+      await w.aPhone.editMessage(gid, aMid, 'I will bring two cakes'),
+      isTrue,
+      reason: "on Alice's phone her laptop's message is her own",
+    );
     for (final s in [w.aLap, w.bPhone, w.bLap, c]) {
-      await waitUntil(() => showsEdit(s, gid, aMid, 'I will bring two cakes'),
-          what: "${s.displayName} shows the edit Alice's phone made");
+      await waitUntil(
+        () => showsEdit(s, gid, aMid, 'I will bring two cakes'),
+        what: "${s.displayName} shows the edit Alice's phone made",
+      );
     }
 
     // Carol writes; Bob's laptop, modified, asks everyone to edit HER
     // message. The stored sender is Carol, so nobody does.
     await c.sendGroupText(gid, 'count me in');
-    final cMid = await everywhere(
-        [for (final s in [w.aPhone, w.aLap, w.bPhone, w.bLap]) (s, gid)],
-        'count me in');
+    final cMid = await everywhere([
+      for (final s in [w.aPhone, w.aLap, w.bPhone, w.bLap]) (s, gid),
+    ], 'count me in');
     await w.bLap.debugSendRawInner(
-        aRid,
-        InnerMessage.edit(newMessageId(), now(),
-            target: cMid, body: 'count me out', gid: gid));
+      aRid,
+      InnerMessage.edit(
+        newMessageId(),
+        now(),
+        target: cMid,
+        body: 'count me out',
+        gid: gid,
+      ),
+    );
     await quiet(everyone(w), what: "the forged edit of Carol's is processed");
     for (final s in [w.aPhone, w.aLap]) {
       final m = (await shown(s, gid, cMid))!;
-      expect(m.body, 'count me in',
-          reason: "Bob's laptop cannot edit Carol's message");
+      expect(
+        m.body,
+        'count me in',
+        reason: "Bob's laptop cannot edit Carol's message",
+      );
       expect(m.editedMs, 0);
     }
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('3. a reaction made on any device reaches every device as one '
+  test(
+      '3. a reaction made on any device reaches every device as one '
       "person's, and only a member's counts", () async {
     final w = await world('3', carol: true);
     final c = w.cPhone!;
@@ -710,71 +835,106 @@ void main() {
 
     // A chat: Bob reacts on his laptop to Alice's message.
     await w.aPhone.sendText(bRid, 'photo?');
-    final aMid = await everywhere(
-        [(w.aLap, bRid), (w.bPhone, aRid), (w.bLap, aRid)], 'photo?');
+    final aMid = await everywhere([
+      (w.aLap, bRid),
+      (w.bPhone, aRid),
+      (w.bLap, aRid),
+    ], 'photo?');
     await w.bLap.toggleReaction(aRid, aMid, '👍');
     for (final s in [w.aPhone, w.aLap]) {
       await waitUntil(
-          () async => mapEquals(await reactions(s, bRid, aMid), {bRid: '👍'}),
-          what: "${s.displayName} shows Bob's reaction from his laptop");
+        () async => mapEquals(await reactions(s, bRid, aMid), {bRid: '👍'}),
+        what: "${s.displayName} shows Bob's reaction from his laptop",
+      );
     }
-    await waitUntil(() async => await mine(w.bPhone, aRid, aMid) == '👍',
-        what: "Bob's phone shows his laptop's reaction as his");
+    await waitUntil(
+      () async => await mine(w.bPhone, aRid, aMid) == '👍',
+      what: "Bob's phone shows his laptop's reaction as his",
+    );
     // From his phone now: it replaces the first, one reaction per person.
     await w.bPhone.toggleReaction(aRid, aMid, '❤️');
     for (final s in [w.aPhone, w.aLap]) {
       await waitUntil(
-          () async => mapEquals(await reactions(s, bRid, aMid), {bRid: '❤️'}),
-          what: "${s.displayName} shows Bob's one reaction, now from his "
-              'phone');
+        () async => mapEquals(await reactions(s, bRid, aMid), {bRid: '❤️'}),
+        what: "${s.displayName} shows Bob's one reaction, now from his "
+            'phone',
+      );
     }
-    await waitUntil(() async => await mine(w.bLap, aRid, aMid) == '❤️',
-        what: "Bob's laptop shows his phone's reaction as his");
+    await waitUntil(
+      () async => await mine(w.bLap, aRid, aMid) == '❤️',
+      what: "Bob's laptop shows his phone's reaction as his",
+    );
 
     // A group: Alice reacts on her laptop to Carol's message.
     await c.sendGroupText(gid, 'new group pic');
-    final cMid = await everywhere(
-        [for (final s in [w.aPhone, w.aLap, w.bPhone, w.bLap]) (s, gid)],
-        'new group pic');
+    final cMid = await everywhere([
+      for (final s in [w.aPhone, w.aLap, w.bPhone, w.bLap]) (s, gid),
+    ], 'new group pic');
     await w.aLap.toggleReaction(gid, cMid, '😂');
     for (final s in [w.bPhone, w.bLap, c]) {
       await waitUntil(
-          () async => (await reactions(s, gid, cMid))[aRid] == '😂',
-          what: "${s.displayName} shows Alice's reaction from her laptop");
+        () async => (await reactions(s, gid, cMid))[aRid] == '😂',
+        what: "${s.displayName} shows Alice's reaction from her laptop",
+      );
     }
-    await waitUntil(() async => await mine(w.aPhone, gid, cMid) == '😂',
-        what: "Alice's phone shows her laptop's group reaction as hers");
+    await waitUntil(
+      () async => await mine(w.aPhone, gid, cMid) == '😂',
+      what: "Alice's phone shows her laptop's group reaction as hers",
+    );
 
     // Only a member's counts, and only for a message in the conversation:
     // Bob's laptop, modified, reacts in a group Bob is not in, and to a
     // message of Carol's to Alice.
     final pair = await w.aPhone.createGroup('Pair', [cRid]);
     await waitUntil(
-        () => w.aLap.groups.containsKey(pair) && c.groups.containsKey(pair),
-        what: 'the second group reaches Alice and Carol');
+      () => w.aLap.groups.containsKey(pair) && c.groups.containsKey(pair),
+      what: 'the second group reaches Alice and Carol',
+    );
     await c.sendGroupText(pair, 'just us');
-    final pMid =
-        await everywhere([(w.aPhone, pair), (w.aLap, pair)], 'just us');
+    final pMid = await everywhere([
+      (w.aPhone, pair),
+      (w.aLap, pair),
+    ], 'just us');
     await c.sendText(aRid, 'between us');
-    final dMid = await everywhere(
-        [(w.aPhone, cRid), (w.aLap, cRid)], 'between us');
+    final dMid = await everywhere([
+      (w.aPhone, cRid),
+      (w.aLap, cRid),
+    ], 'between us');
     await w.bLap.debugSendRawInner(
-        aRid,
-        InnerMessage.reaction(newMessageId(), now(),
-            target: pMid, emoji: '👀', gid: pair));
-    await w.bLap.debugSendRawInner(aRid,
-        InnerMessage.reaction(newMessageId(), now(), target: dMid, emoji: '👀'));
-    await quiet(everyone(w), what: "Bob's laptop's forged reactions are "
-        'processed');
+      aRid,
+      InnerMessage.reaction(
+        newMessageId(),
+        now(),
+        target: pMid,
+        emoji: '👀',
+        gid: pair,
+      ),
+    );
+    await w.bLap.debugSendRawInner(
+      aRid,
+      InnerMessage.reaction(newMessageId(), now(), target: dMid, emoji: '👀'),
+    );
+    await quiet(
+      everyone(w),
+      what: "Bob's laptop's forged reactions are "
+          'processed',
+    );
     for (final s in [w.aPhone, w.aLap]) {
-      expect(await reactions(s, pair, pMid), isEmpty,
-          reason: 'Bob is not in that group');
-      expect(await reactions(s, cRid, dMid), isEmpty,
-          reason: "a message of Carol's to Alice is not in Bob's chat");
+      expect(
+        await reactions(s, pair, pMid),
+        isEmpty,
+        reason: 'Bob is not in that group',
+      );
+      expect(
+        await reactions(s, cRid, dMid),
+        isEmpty,
+        reason: "a message of Carol's to Alice is not in Bob's chat",
+      );
     }
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('4. a disappearing timer set on any device is set on every device, '
+  test(
+      '4. a disappearing timer set on any device is set on every device, '
       'and governs what each sends afterwards', () async {
     final w = await world('4');
     final aRid = w.aPhone.myRid, bRid = w.bPhone.myRid;
@@ -786,50 +946,70 @@ void main() {
       (w.aLap, bRid),
       (w.bPhone, aRid),
     ]) {
-      await waitUntil(() => s.contacts[thread]!.ttlSec == 3600,
-          what: "${s.displayName} takes the timer Bob's laptop set");
+      await waitUntil(
+        () => s.contacts[thread]!.ttlSec == 3600,
+        what: "${s.displayName} takes the timer Bob's laptop set",
+      );
     }
     // Each says so as the device it was set on would: Alice's devices as
     // Bob's change, his phone as his own.
     for (final s in [w.aPhone, w.aLap]) {
       expect(
-          (await notices(s, bRid))
-              .any((n) => n['k'] == 'ttl_set_them' && n['sec'] == 3600),
-          isTrue,
-          reason: '${s.displayName} says Bob set the timer');
+        (await notices(
+          s,
+          bRid,
+        ))
+            .any((n) => n['k'] == 'ttl_set_them' && n['sec'] == 3600),
+        isTrue,
+        reason: '${s.displayName} says Bob set the timer',
+      );
     }
     expect(
-        (await notices(w.bPhone, aRid))
-            .any((n) => n['k'] == 'ttl_set_you' && n['sec'] == 3600),
-        isTrue,
-        reason: "Bob's phone says he set it");
+      (await notices(
+        w.bPhone,
+        aRid,
+      ))
+          .any((n) => n['k'] == 'ttl_set_you' && n['sec'] == 3600),
+      isTrue,
+      reason: "Bob's phone says he set it",
+    );
 
     // What Alice's laptop and Bob's phone send now carries it.
     await w.aLap.sendText(bRid, 'from the laptop, for an hour');
-    final m1 = await everywhere(
-        [(w.aPhone, bRid), (w.bPhone, aRid), (w.bLap, aRid)],
-        'from the laptop, for an hour');
+    final m1 = await everywhere([
+      (w.aPhone, bRid),
+      (w.bPhone, aRid),
+      (w.bLap, aRid),
+    ], 'from the laptop, for an hour');
     final sent1 = (await row(w.aLap, bRid, m1))!;
-    expect((sent1['expire_at_ms'] as int) - (sent1['ts_ms'] as int),
-        3600 * 1000,
-        reason: "Alice's laptop sends with the timer Bob's laptop set");
+    expect(
+      (sent1['expire_at_ms'] as int) - (sent1['ts_ms'] as int),
+      3600 * 1000,
+      reason: "Alice's laptop sends with the timer Bob's laptop set",
+    );
     for (final (s, thread) in [
       (w.aPhone, bRid),
       (w.bPhone, aRid),
       (w.bLap, aRid),
     ]) {
-      expect((await row(s, thread, m1))!['expire_at_ms'] as int,
-          greaterThan(0),
-          reason: '${s.displayName} keeps it for an hour, not for ever');
+      expect(
+        (await row(s, thread, m1))!['expire_at_ms'] as int,
+        greaterThan(0),
+        reason: '${s.displayName} keeps it for an hour, not for ever',
+      );
     }
     await w.bPhone.sendText(aRid, 'from the phone, for an hour');
-    final m2 = await everywhere(
-        [(w.aPhone, bRid), (w.aLap, bRid), (w.bLap, aRid)],
-        'from the phone, for an hour');
+    final m2 = await everywhere([
+      (w.aPhone, bRid),
+      (w.aLap, bRid),
+      (w.bLap, aRid),
+    ], 'from the phone, for an hour');
     final sent2 = (await row(w.bPhone, aRid, m2))!;
-    expect((sent2['expire_at_ms'] as int) - (sent2['ts_ms'] as int),
-        3600 * 1000,
-        reason: "Bob's phone sends with the timer his laptop set");
+    expect(
+      (sent2['expire_at_ms'] as int) - (sent2['ts_ms'] as int),
+      3600 * 1000,
+      reason: "Bob's phone sends with the timer his laptop set",
+    );
 
     // Alice changes it on her phone: her laptop follows, and Bob's devices.
     await w.aPhone.setDisappearingTimer(bRid, 60);
@@ -838,71 +1018,99 @@ void main() {
       (w.bPhone, aRid),
       (w.bLap, aRid),
     ]) {
-      await waitUntil(() => s.contacts[thread]!.ttlSec == 60,
-          what: "${s.displayName} takes the timer Alice's phone set");
+      await waitUntil(
+        () => s.contacts[thread]!.ttlSec == 60,
+        what: "${s.displayName} takes the timer Alice's phone set",
+      );
     }
     await w.aLap.sendText(bRid, 'a minute');
     final m3 = await everywhere([(w.bLap, aRid)], 'a minute');
     final sent3 = (await row(w.aLap, bRid, m3))!;
-    expect((sent3['expire_at_ms'] as int) - (sent3['ts_ms'] as int), 60 * 1000,
-        reason: "the laptop's next message goes in a minute");
-    expect((await row(w.bLap, aRid, m3))!['expire_at_ms'] as int,
-        greaterThan(0));
+    expect(
+      (sent3['expire_at_ms'] as int) - (sent3['ts_ms'] as int),
+      60 * 1000,
+      reason: "the laptop's next message goes in a minute",
+    );
+    expect(
+      (await row(w.bLap, aRid, m3))!['expire_at_ms'] as int,
+      greaterThan(0),
+    );
 
     // A device Alice links now starts with the timer the chat has.
     final desk = await laptopOf(w.aPhone, 'AliceDesk4', [w.bPhone]);
-    await waitUntil(() => desk.contacts[bRid]!.ttlSec == 60,
-        what: 'the newly linked device starts with the timer');
+    await waitUntil(
+      () => desk.contacts[bRid]!.ttlSec == 60,
+      what: 'the newly linked device starts with the timer',
+    );
     await desk.sendText(bRid, 'from the new device');
-    final sent4 = desk.messagesByChat[bRid]!
-        .lastWhere((m) => m.body == 'from the new device');
+    final sent4 = desk.messagesByChat[bRid]!.lastWhere(
+      (m) => m.body == 'from the new device',
+    );
     final r4 = (await row(desk, bRid, sent4.mid))!;
-    expect((r4['expire_at_ms'] as int) - (r4['ts_ms'] as int), 60 * 1000,
-        reason: 'and what it sends carries it');
+    expect(
+      (r4['expire_at_ms'] as int) - (r4['ts_ms'] as int),
+      60 * 1000,
+      reason: 'and what it sends carries it',
+    );
   }, timeout: const Timeout(Duration(minutes: 6)));
 
-  test('5. read receipts from and to linked devices turn a message read on '
+  test(
+      '5. read receipts from and to linked devices turn a message read on '
       "every device of its sender", () async {
     final w = await world('5');
     final aRid = w.aPhone.myRid, bRid = w.bPhone.myRid;
 
     // Alice writes from her phone; Bob reads it on his laptop.
     await w.aPhone.sendText(bRid, 'did you see this?');
-    final aMid = await everywhere(
-        [(w.aLap, bRid), (w.bPhone, aRid), (w.bLap, aRid)],
-        'did you see this?');
+    final aMid = await everywhere([
+      (w.aLap, bRid),
+      (w.bPhone, aRid),
+      (w.bLap, aRid),
+    ], 'did you see this?');
     await w.bLap.markChatOpened(aRid);
     w.bLap.markChatClosed(aRid);
     for (final s in [w.aPhone, w.aLap]) {
-      await waitUntil(() async => await status(s, bRid, aMid) == MsgStatus.read,
-          what: '${s.displayName} shows it read on Bob\'s laptop');
+      await waitUntil(
+        () async => await status(s, bRid, aMid) == MsgStatus.read,
+        what: '${s.displayName} shows it read on Bob\'s laptop',
+      );
     }
 
     // Bob writes from his phone; Alice reads it on her laptop.
     await w.bPhone.sendText(aRid, 'yes, just now');
-    final bMid = await everywhere(
-        [(w.aPhone, bRid), (w.aLap, bRid), (w.bLap, aRid)], 'yes, just now');
+    final bMid = await everywhere([
+      (w.aPhone, bRid),
+      (w.aLap, bRid),
+      (w.bLap, aRid),
+    ], 'yes, just now');
     await w.aLap.markChatOpened(bRid);
     w.aLap.markChatClosed(bRid);
     for (final s in [w.bPhone, w.bLap]) {
-      await waitUntil(() async => await status(s, aRid, bMid) == MsgStatus.read,
-          what: "${s.displayName} shows it read on Alice's laptop");
+      await waitUntil(
+        () async => await status(s, aRid, bMid) == MsgStatus.read,
+        what: "${s.displayName} shows it read on Alice's laptop",
+      );
     }
 
     // Laptop to laptop: Bob writes on his, Alice reads on hers.
     await w.bLap.sendText(aRid, 'from my laptop');
-    final lMid = await everywhere(
-        [(w.aPhone, bRid), (w.aLap, bRid), (w.bPhone, aRid)],
-        'from my laptop');
+    final lMid = await everywhere([
+      (w.aPhone, bRid),
+      (w.aLap, bRid),
+      (w.bPhone, aRid),
+    ], 'from my laptop');
     await w.aLap.markChatOpened(bRid);
     w.aLap.markChatClosed(bRid);
     for (final s in [w.bLap, w.bPhone]) {
-      await waitUntil(() async => await status(s, aRid, lMid) == MsgStatus.read,
-          what: "${s.displayName} shows the laptop's message read");
+      await waitUntil(
+        () async => await status(s, aRid, lMid) == MsgStatus.read,
+        what: "${s.displayName} shows the laptop's message read",
+      );
     }
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('6. what I read on one of my devices is read on the others, and stays '
+  test(
+      '6. what I read on one of my devices is read on the others, and stays '
       'read', () async {
     final w = await world('6', carol: true);
     final c = w.cPhone!;
@@ -932,8 +1140,10 @@ void main() {
       await c.sendGroupText(gid, 'group $i');
     }
     for (final s in [w.aPhone, w.aLap]) {
-      await waitUntil(() => s.unread[bRid] == 3 && s.unread[gid] == 2,
-          what: '${s.displayName} counts them unread');
+      await waitUntil(
+        () => s.unread[bRid] == 3 && s.unread[gid] == 2,
+        what: '${s.displayName} counts them unread',
+      );
     }
     // And still so once every copy has landed: each of Alice's devices holds
     // Carol's group messages twice over — from Carol, and mirrored by the
@@ -941,8 +1151,11 @@ void main() {
     await quiet(everyone(w), what: 'every copy has arrived');
     for (final s in [w.aPhone, w.aLap]) {
       expect(s.unread[bRid], 3, reason: '${s.displayName}: three from Bob');
-      expect(s.unread[gid], 2,
-          reason: '${s.displayName}: two from Carol, each counted once');
+      expect(
+        s.unread[gid],
+        2,
+        reason: '${s.displayName}: two from Carol, each counted once',
+      );
     }
 
     // Alice reads both on her laptop.
@@ -950,17 +1163,19 @@ void main() {
     w.aLap.markChatClosed(bRid);
     await w.aLap.markChatOpened(gid);
     w.aLap.markChatClosed(gid);
-    await waitUntil(() => w.aPhone.unread[bRid] == 0,
-        what: "her phone counts the chat read");
-    await waitUntil(() => w.aPhone.unread[gid] == 0,
-        what: 'and the group');
+    await waitUntil(
+      () => w.aPhone.unread[bRid] == 0,
+      what: "her phone counts the chat read",
+    );
+    await waitUntil(() => w.aPhone.unread[gid] == 0, what: 'and the group');
     final last = find(w.aPhone, bRid, 'unread 1')!.mid;
     final fromLap = find(w.aPhone, bRid, 'unread from the laptop')!.mid;
     await waitUntil(
-        () async =>
-            await status(w.bPhone, aRid, last) == MsgStatus.read &&
-            await status(w.bLap, aRid, fromLap) == MsgStatus.read,
-        what: "Bob sees his messages read, from Alice's laptop");
+      () async =>
+          await status(w.bPhone, aRid, last) == MsgStatus.read &&
+          await status(w.bLap, aRid, fromLap) == MsgStatus.read,
+      what: "Bob sees his messages read, from Alice's laptop",
+    );
 
     // Her phone, opening the chat, has nothing left to say.
     await w.aPhone.markChatOpened(bRid);
@@ -968,10 +1183,16 @@ void main() {
     await w.aPhone.markChatOpened(gid);
     w.aPhone.markChatClosed(gid);
     await quiet(everyone(w), what: 'the reads have settled');
-    expect(fromLaptop, greaterThan(0),
-        reason: "the probe sees receipts: her laptop's reached Bob");
-    expect(fromPhone, 0,
-        reason: "her phone sends no receipt for what her laptop read");
+    expect(
+      fromLaptop,
+      greaterThan(0),
+      reason: "the probe sees receipts: her laptop's reached Bob",
+    );
+    expect(
+      fromPhone,
+      0,
+      reason: "her phone sends no receipt for what her laptop read",
+    );
 
     // And after a restart the counts are what they were.
     await stop(w.aPhone);
@@ -980,68 +1201,86 @@ void main() {
     expect(again.unread[gid], 0, reason: 'and so is the group');
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('7. delivery receipts from and to linked devices count', () async {
-    final w = await world('7', carol: true);
-    final c = w.cPhone!;
-    final aRid = w.aPhone.myRid, bRid = w.bPhone.myRid, cRid = c.myRid;
-    final gid = await crew(w);
+  test(
+    '7. delivery receipts from and to linked devices count',
+    () async {
+      final w = await world('7', carol: true);
+      final c = w.cPhone!;
+      final aRid = w.aPhone.myRid, bRid = w.bPhone.myRid, cRid = c.myRid;
+      final gid = await crew(w);
 
-    // Alice writes from her laptop, in a chat and in the group: delivered on
-    // the laptop and on her phone's copy.
-    await w.aLap.sendText(bRid, 'sent from the laptop');
-    final lMid = await everywhere(
-        [(w.aPhone, bRid), (w.bPhone, aRid), (w.bLap, aRid)],
-        'sent from the laptop');
-    await w.aLap.sendGroupText(gid, 'group, from the laptop');
-    final glMid = await everywhere(
-        [for (final s in [w.aPhone, w.bPhone, w.bLap, c]) (s, gid)],
-        'group, from the laptop');
-    for (final (s, thread, mid) in [
-      (w.aLap, bRid, lMid),
-      (w.aPhone, bRid, lMid),
-      (w.aLap, gid, glMid),
-      (w.aPhone, gid, glMid),
-    ]) {
-      await waitUntil(
-          () async => (await status(s, thread, mid) ?? 0) >= MsgStatus.delivered,
-          what: '${s.displayName} marks the laptop\'s message delivered');
-    }
+      // Alice writes from her laptop, in a chat and in the group: delivered on
+      // the laptop and on her phone's copy.
+      await w.aLap.sendText(bRid, 'sent from the laptop');
+      final lMid = await everywhere([
+        (w.aPhone, bRid),
+        (w.bPhone, aRid),
+        (w.bLap, aRid),
+      ], 'sent from the laptop');
+      await w.aLap.sendGroupText(gid, 'group, from the laptop');
+      final glMid = await everywhere([
+        for (final s in [w.aPhone, w.bPhone, w.bLap, c]) (s, gid),
+      ], 'group, from the laptop');
+      for (final (s, thread, mid) in [
+        (w.aLap, bRid, lMid),
+        (w.aPhone, bRid, lMid),
+        (w.aLap, gid, glMid),
+        (w.aPhone, gid, glMid),
+      ]) {
+        await waitUntil(
+          () async =>
+              (await status(s, thread, mid) ?? 0) >= MsgStatus.delivered,
+          what: '${s.displayName} marks the laptop\'s message delivered',
+        );
+      }
 
-    // Bob's phone is away: his laptop alone answers for him.
-    await w.bPhone.transport.stop();
-    await w.aPhone.sendText(bRid, 'while your phone is off');
-    final pMid = await everywhere(
-        [(w.aLap, bRid), (w.bLap, aRid)], 'while your phone is off');
-    await w.aPhone.sendGroupText(gid, 'group, while your phone is off');
-    final gMid = await everywhere(
-        [for (final s in [w.aLap, w.bLap, c]) (s, gid)],
-        'group, while your phone is off');
-    for (final s in [w.aPhone, w.aLap]) {
-      await waitUntil(
+      // Bob's phone is away: his laptop alone answers for him.
+      await w.bPhone.transport.stop();
+      await w.aPhone.sendText(bRid, 'while your phone is off');
+      final pMid = await everywhere([
+        (w.aLap, bRid),
+        (w.bLap, aRid),
+      ], 'while your phone is off');
+      await w.aPhone.sendGroupText(gid, 'group, while your phone is off');
+      final gMid = await everywhere([
+        for (final s in [w.aLap, w.bLap, c]) (s, gid),
+      ], 'group, while your phone is off');
+      for (final s in [w.aPhone, w.aLap]) {
+        await waitUntil(
           () async => (await status(s, bRid, pMid) ?? 0) >= MsgStatus.delivered,
-          what: "${s.displayName} marks it delivered by Bob's laptop");
-      await waitUntil(
+          what: "${s.displayName} marks it delivered by Bob's laptop",
+        );
+        await waitUntil(
           () async => (await status(s, gid, gMid) ?? 0) >= MsgStatus.delivered,
-          what: '${s.displayName} marks the group message delivered');
-    }
-    // Each member once: Bob's laptop answered for Bob.
-    final who = await w.aPhone.vault.db.rawQuery(
+          what: '${s.displayName} marks the group message delivered',
+        );
+      }
+      // Each member once: Bob's laptop answered for Bob.
+      final who = await w.aPhone.vault.db.rawQuery(
         'SELECT DISTINCT from_rid FROM delivery WHERE mid = ? AND thread_rid = ?',
-        [gMid, gid]);
-    expect({for (final r in who) r['from_rid'] as String}, {bRid, cRid});
+        [gMid, gid],
+      );
+      expect({for (final r in who) r['from_rid'] as String}, {bRid, cRid});
 
-    w.bPhone.transport.start();
-    await waitUntil(() => w.bPhone.transport.isConnected,
-        what: "Bob's phone is back");
-  }, timeout: const Timeout(Duration(minutes: 5)));
+      w.bPhone.transport.start();
+      await waitUntil(
+        () => w.bPhone.transport.isConnected,
+        what: "Bob's phone is back",
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 
-  test('8. a mirror that cannot be applied is acknowledged, and the next one '
+  test(
+      '8. a mirror that cannot be applied is acknowledged, and the next one '
       'arrives', () async {
     final w = await world('8');
     final aRid = w.aPhone.myRid, bRid = w.bPhone.myRid;
     await w.bPhone.sendText(aRid, 'from Bob');
-    final bMid = await everywhere(
-        [(w.aPhone, bRid), (w.aLap, bRid)], 'from Bob');
+    final bMid = await everywhere([
+      (w.aPhone, bRid),
+      (w.aLap, bRid),
+    ], 'from Bob');
 
     // From Alice's laptop, modified, to her phone: an edit naming nothing,
     // an edit of Bob's message, a reaction in a group nobody holds, a timer
@@ -1050,23 +1289,57 @@ void main() {
     const nowhere = 'gAAAAAAAAAAAAAAAA';
     final stranger = await (await ZIdentity.generate()).routingId();
     final mirrors = <(String, InnerMessage)>[
-      (bRid, InnerMessage.edit(newMessageId(), now(),
-          target: newMessageId(), body: 'nothing')),
-      (bRid, InnerMessage.edit(newMessageId(), now(),
-          target: bMid, body: 'not hers')),
-      (nowhere, InnerMessage.reaction(newMessageId(), now(),
-          target: bMid, emoji: '👍', gid: nowhere)),
+      (
+        bRid,
+        InnerMessage.edit(
+          newMessageId(),
+          now(),
+          target: newMessageId(),
+          body: 'nothing',
+        ),
+      ),
+      (
+        bRid,
+        InnerMessage.edit(
+          newMessageId(),
+          now(),
+          target: bMid,
+          body: 'not hers',
+        ),
+      ),
+      (
+        nowhere,
+        InnerMessage.reaction(
+          newMessageId(),
+          now(),
+          target: bMid,
+          emoji: '👍',
+          gid: nowhere,
+        ),
+      ),
       (stranger, InnerMessage.timer(newMessageId(), now(), 60)),
       (bRid, InnerMessage.read(newMessageId(), now(), [newMessageId()])),
-      ('', InnerMessage(
-          kind: 'gleave', mid: newMessageId(), ts: now(), data: {'gid': 5})),
+      (
+        '',
+        InnerMessage(
+          kind: 'gleave',
+          mid: newMessageId(),
+          ts: now(),
+          data: {'gid': 5},
+        ),
+      ),
     ];
     for (final (thread, inner) in mirrors) {
       await w.aLap.debugMirrorToMyDevices(
-          threadRid: thread, dir: 'out', inner: inner);
+        threadRid: thread,
+        dir: 'out',
+        inner: inner,
+      );
     }
-    await quiet(everyone(w),
-        what: 'every mirror is acknowledged: nothing waits at the relay');
+    await quiet(
+      everyone(w),
+      what: 'every mirror is acknowledged: nothing waits at the relay',
+    );
     final m = (await shown(w.aPhone, bRid, bMid))!;
     expect(m.body, 'from Bob');
     expect(m.editedMs, 0);
@@ -1077,17 +1350,22 @@ void main() {
     await everywhere([(w.aPhone, bRid)], 'still in sync');
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('9. what was done while a device was away arrives in order when it '
+  test(
+      '9. what was done while a device was away arrives in order when it '
       'comes back', () async {
     final w = await world('9');
     final aRid = w.aPhone.myRid, bRid = w.bPhone.myRid;
     await w.bPhone.sendText(aRid, 'are you there?');
-    final q = await everywhere(
-        [(w.aPhone, bRid), (w.aLap, bRid), (w.bLap, aRid)], 'are you there?');
+    final q = await everywhere([
+      (w.aPhone, bRid),
+      (w.aLap, bRid),
+      (w.bLap, aRid),
+    ], 'are you there?');
     await quiet(everyone(w), what: 'nothing in flight');
     Future<void> handedOver(ChatService s) => waitUntil(
-        () async => (await s.vault.db.query('outbox', limit: 1)).isEmpty,
-        what: "${s.displayName}'s backlog is at the relay");
+          () async => (await s.vault.db.query('outbox', limit: 1)).isEmpty,
+          what: "${s.displayName}'s backlog is at the relay",
+        );
 
     // Alice's laptop is away while her phone writes, corrects it, reacts,
     // sets a timer and reads Bob's message: five mirrors wait for it at the
@@ -1095,8 +1373,10 @@ void main() {
     await w.aLap.transport.stop();
     await w.aPhone.sendText(bRid, 'on my way');
     final mid = find(w.aPhone, bRid, 'on my way')!.mid;
-    expect(await w.aPhone.editMessage(bRid, mid, 'on my way, ten minutes'),
-        isTrue);
+    expect(
+      await w.aPhone.editMessage(bRid, mid, 'on my way, ten minutes'),
+      isTrue,
+    );
     await w.aPhone.toggleReaction(bRid, q, '👍');
     await w.aPhone.setDisappearingTimer(bRid, 300);
     await w.aPhone.markChatOpened(bRid);
@@ -1104,14 +1384,21 @@ void main() {
     await handedOver(w.aPhone);
     w.aLap.transport.start();
     await waitUntil(
-        () => showsEdit(w.aLap, bRid, mid, 'on my way, ten minutes'),
-        what: "the laptop shows the phone's edit");
-    await waitUntil(() async => await mine(w.aLap, bRid, q) == '👍',
-        what: "the laptop shows the phone's reaction");
-    await waitUntil(() => w.aLap.contacts[bRid]!.ttlSec == 300,
-        what: "the laptop takes the phone's timer");
-    await waitUntil(() => w.aLap.unread[bRid] == 0,
-        what: 'the laptop counts what the phone read as read');
+      () => showsEdit(w.aLap, bRid, mid, 'on my way, ten minutes'),
+      what: "the laptop shows the phone's edit",
+    );
+    await waitUntil(
+      () async => await mine(w.aLap, bRid, q) == '👍',
+      what: "the laptop shows the phone's reaction",
+    );
+    await waitUntil(
+      () => w.aLap.contacts[bRid]!.ttlSec == 300,
+      what: "the laptop takes the phone's timer",
+    );
+    await waitUntil(
+      () => w.aLap.unread[bRid] == 0,
+      what: 'the laptop counts what the phone read as read',
+    );
 
     // Both of Bob's devices are away while Alice's laptop does the same:
     // what reaches them comes by the extra-device door, in one burst.
@@ -1119,8 +1406,10 @@ void main() {
     await w.bLap.transport.stop();
     await w.aLap.sendText(bRid, 'from the laptop');
     final lmid = find(w.aLap, bRid, 'from the laptop')!.mid;
-    expect(await w.aLap.editMessage(bRid, lmid, 'from the laptop, edited'),
-        isTrue);
+    expect(
+      await w.aLap.editMessage(bRid, lmid, 'from the laptop, edited'),
+      isTrue,
+    );
     await w.aLap.toggleReaction(bRid, q, '❤️');
     await w.aLap.setDisappearingTimer(bRid, 600);
     await handedOver(w.aLap);
@@ -1128,18 +1417,23 @@ void main() {
     w.bLap.transport.start();
     for (final s in [w.bPhone, w.bLap]) {
       await waitUntil(
-          () => showsEdit(s, aRid, lmid, 'from the laptop, edited'),
-          what: "${s.displayName} shows the edit Alice's laptop made");
+        () => showsEdit(s, aRid, lmid, 'from the laptop, edited'),
+        what: "${s.displayName} shows the edit Alice's laptop made",
+      );
       await waitUntil(
-          () async => (await reactions(s, aRid, q))[aRid] == '❤️',
-          what: "${s.displayName} shows Alice's one reaction, from her "
-              'laptop');
-      await waitUntil(() => s.contacts[aRid]!.ttlSec == 600,
-          what: "${s.displayName} takes the timer Alice's laptop set");
+        () async => (await reactions(s, aRid, q))[aRid] == '❤️',
+        what: "${s.displayName} shows Alice's one reaction, from her "
+            'laptop',
+      );
+      await waitUntil(
+        () => s.contacts[aRid]!.ttlSec == 600,
+        what: "${s.displayName} takes the timer Alice's laptop set",
+      );
     }
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('10. a receipt that reaches my phone before its copy of my message '
+  test(
+      '10. a receipt that reaches my phone before its copy of my message '
       'counts when the copy lands', () async {
     final w = await world('10', carol: true);
     final c = w.cPhone!;
@@ -1160,7 +1454,8 @@ void main() {
           ? await SealedEnvelope.open(
               myXSeed: w.aPhone.identity.xSeed,
               myXPub: w.aPhone.identity.xPub,
-              blob: m.payload)
+              blob: m.payload,
+            )
           : null;
       if ((opened?.fromRid ?? m.from) == w.aLap.myRid) {
         held.add((n, m));
@@ -1173,19 +1468,23 @@ void main() {
     // one in the group, which Bob and Carol receive.
     await w.aLap.sendText(bRid, 'held back from my phone');
     await w.aLap.sendGroupText(gid, 'in the group, held back too');
-    final mid = await everywhere(
-        [(w.bPhone, aRid), (w.bLap, aRid)], 'held back from my phone');
-    final gmid = await everywhere(
-        [for (final s in [w.bPhone, w.bLap, c]) (s, gid)],
-        'in the group, held back too');
+    final mid = await everywhere([
+      (w.bPhone, aRid),
+      (w.bLap, aRid),
+    ], 'held back from my phone');
+    final gmid = await everywhere([
+      for (final s in [w.bPhone, w.bLap, c]) (s, gid),
+    ], 'in the group, held back too');
     await w.bPhone.markChatOpened(aRid);
     w.bPhone.markChatClosed(aRid);
     await waitUntil(
-        () async => await status(w.aLap, bRid, mid) == MsgStatus.read,
-        what: "the laptop's copy is read");
+      () async => await status(w.aLap, bRid, mid) == MsgStatus.read,
+      what: "the laptop's copy is read",
+    );
     await waitUntil(
-        () async => await status(w.aLap, gid, gmid) == MsgStatus.delivered,
-        what: "the laptop's copy of the group message is delivered");
+      () async => await status(w.aLap, gid, gmid) == MsgStatus.delivered,
+      what: "the laptop's copy of the group message is delivered",
+    );
     // Every receipt for them has reached the phone too and been taken: no
     // device holds one back or has anything left to send, and the relay holds
     // nothing but what the laptop sent the phone, waiting here.
@@ -1205,8 +1504,11 @@ void main() {
       }
       return ++calm >= 3;
     }, what: "only what the laptop sent the phone waits at the relay");
-    expect(find(w.aPhone, bRid, 'held back from my phone'), isNull,
-        reason: 'the phone has no copy yet');
+    expect(
+      find(w.aPhone, bRid, 'held back from my phone'),
+      isNull,
+      reason: 'the phone has no copy yet',
+    );
 
     // The copies land, in the order they came: each takes the receipts that
     // came for it first.
@@ -1214,18 +1516,29 @@ void main() {
     for (final (_, m) in [...held]..sort((x, y) => x.$1.compareTo(y.$1))) {
       await w.aPhone.debugInbound(m);
     }
-    expect(await status(w.aPhone, bRid, mid), MsgStatus.read,
-        reason: 'delivered to Bob and read by him, before the copy came');
-    expect(await status(w.aPhone, gid, gmid), MsgStatus.delivered,
-        reason: 'delivered to Bob and Carol, before the copy came');
-    expect(find(w.aPhone, bRid, 'held back from my phone')!.status,
-        MsgStatus.read,
-        reason: 'and so the screen shows it');
-    expect(find(w.aPhone, gid, 'in the group, held back too')!.status,
-        MsgStatus.delivered);
+    expect(
+      await status(w.aPhone, bRid, mid),
+      MsgStatus.read,
+      reason: 'delivered to Bob and read by him, before the copy came',
+    );
+    expect(
+      await status(w.aPhone, gid, gmid),
+      MsgStatus.delivered,
+      reason: 'delivered to Bob and Carol, before the copy came',
+    );
+    expect(
+      find(w.aPhone, bRid, 'held back from my phone')!.status,
+      MsgStatus.read,
+      reason: 'and so the screen shows it',
+    );
+    expect(
+      find(w.aPhone, gid, 'in the group, held back too')!.status,
+      MsgStatus.delivered,
+    );
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('11. a reaction that reaches my phone before its copy of my message '
+  test(
+      '11. a reaction that reaches my phone before its copy of my message '
       'counts when the copy lands', () async {
     final w = await world('11', carol: true);
     final c = w.cPhone!;
@@ -1245,16 +1558,26 @@ void main() {
     const gfile = 'crew-plan.txt';
     await w.aLap.sendText(bRid, text);
     await w.aLap.sendFile(
-        bRid, file, Uint8List.fromList(utf8.encode('the plan')), 'text/plain');
+      bRid,
+      file,
+      Uint8List.fromList(utf8.encode('the plan')),
+      'text/plain',
+    );
     await w.aLap.sendGroupText(gid, group);
-    await w.aLap.sendGroupFile(gid, gfile,
-        Uint8List.fromList(utf8.encode('the crew plan')), 'text/plain');
+    await w.aLap.sendGroupFile(
+      gid,
+      gfile,
+      Uint8List.fromList(utf8.encode('the crew plan')),
+      'text/plain',
+    );
     final mid = await everywhere([(w.bPhone, aRid), (w.bLap, aRid)], text);
     final fmid = await everywhere([(w.bPhone, aRid), (w.bLap, aRid)], file);
-    final gmid = await everywhere(
-        [for (final s in [w.bPhone, w.bLap, c]) (s, gid)], group);
-    final gfmid = await everywhere(
-        [for (final s in [w.bPhone, w.bLap, c]) (s, gid)], gfile);
+    final gmid = await everywhere([
+      for (final s in [w.bPhone, w.bLap, c]) (s, gid),
+    ], group);
+    final gfmid = await everywhere([
+      for (final s in [w.bPhone, w.bLap, c]) (s, gid),
+    ], gfile);
 
     // Bob reacts to the message on his phone and to the attachment on his
     // laptop — by his phone's door and by the extra-device door — Carol to
@@ -1264,42 +1587,64 @@ void main() {
     await c.toggleReaction(gid, gmid, '🎉');
     await w.bLap.toggleReaction(gid, gfmid, '🗂');
     await waitUntil(
-        () async =>
-            mapEquals(await reactions(w.aLap, bRid, mid), {bRid: '👍'}) &&
-            mapEquals(await reactions(w.aLap, bRid, fmid), {bRid: '📎'}) &&
-            mapEquals(await reactions(w.aLap, gid, gmid), {cRid: '🎉'}) &&
-            mapEquals(await reactions(w.aLap, gid, gfmid), {bRid: '🗂'}),
-        what: 'the laptop shows each reaction to what it sent');
-    await onlyHeld(w, () => door.held().length,
-        what: 'only what the laptop sent the phone waits at the relay');
+      () async =>
+          mapEquals(await reactions(w.aLap, bRid, mid), {bRid: '👍'}) &&
+          mapEquals(await reactions(w.aLap, bRid, fmid), {bRid: '📎'}) &&
+          mapEquals(await reactions(w.aLap, gid, gmid), {cRid: '🎉'}) &&
+          mapEquals(await reactions(w.aLap, gid, gfmid), {bRid: '🗂'}),
+      what: 'the laptop shows each reaction to what it sent',
+    );
+    await onlyHeld(
+      w,
+      () => door.held().length,
+      what: 'only what the laptop sent the phone waits at the relay',
+    );
     for (final (thread, body) in [
       (bRid, text),
       (bRid, file),
       (gid, group),
       (gid, gfile),
     ]) {
-      expect(find(w.aPhone, thread, body), isNull,
-          reason: 'the phone has no copy of "$body" yet');
+      expect(
+        find(w.aPhone, thread, body),
+        isNull,
+        reason: 'the phone has no copy of "$body" yet',
+      );
     }
 
     // The copies land, in the order they came: each takes the reaction that
     // came for it first, on the screen as it lands and in the vault.
     await door.open();
-    expect(onScreen(w.aPhone, bRid, text), {bRid: '👍'},
-        reason: "Bob's reaction from his phone, which came before the copy");
-    expect(onScreen(w.aPhone, bRid, file), {bRid: '📎'},
+    expect(
+      onScreen(w.aPhone, bRid, text),
+      {bRid: '👍'},
+      reason: "Bob's reaction from his phone, which came before the copy",
+    );
+    expect(
+        onScreen(w.aPhone, bRid, file),
+        {
+          bRid: '📎',
+        },
         reason: 'and from his laptop, to the attachment');
-    expect(onScreen(w.aPhone, gid, group), {cRid: '🎉'},
+    expect(
+        onScreen(w.aPhone, gid, group),
+        {
+          cRid: '🎉',
+        },
         reason: "and Carol's, in the group");
-    expect(onScreen(w.aPhone, gid, gfile), {bRid: '🗂'},
-        reason: "and Bob's laptop's, to the group attachment");
+    expect(
+      onScreen(w.aPhone, gid, gfile),
+      {bRid: '🗂'},
+      reason: "and Bob's laptop's, to the group attachment",
+    );
     expect(await reactions(w.aPhone, bRid, mid), {bRid: '👍'});
     expect(await reactions(w.aPhone, bRid, fmid), {bRid: '📎'});
     expect(await reactions(w.aPhone, gid, gmid), {cRid: '🎉'});
     expect(await reactions(w.aPhone, gid, gfmid), {bRid: '🗂'});
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('12. my own reaction, mirrored to my phone before the phone holds the '
+  test(
+      '12. my own reaction, mirrored to my phone before the phone holds the '
       'message it names, counts there when the message lands', () async {
     final w = await world('12');
     final aRid = w.aPhone.myRid, bRid = w.bPhone.myRid;
@@ -1324,22 +1669,39 @@ void main() {
     };
     expect(await w.aLap.toggleReaction(bRid, lMid, '👍'), '👍');
     expect(await w.aLap.toggleReaction(bRid, uMid, '😮'), '😮');
-    expect(await w.aLap.toggleReaction(bRid, uMid, '😮'), '',
-        reason: 'reacting again with the same emoji takes it back');
-    await waitUntil(() => mirrored >= 3,
-        what: 'her three reactions reach her phone by self-sync');
-    await onlyHeld(w, () => fromBob.held().length,
-        what: "only what Bob's laptop sent Alice's phone waits at the relay");
+    expect(
+      await w.aLap.toggleReaction(bRid, uMid, '😮'),
+      '',
+      reason: 'reacting again with the same emoji takes it back',
+    );
+    await waitUntil(
+      () => mirrored >= 3,
+      what: 'her three reactions reach her phone by self-sync',
+    );
+    await onlyHeld(
+      w,
+      () => fromBob.held().length,
+      what: "only what Bob's laptop sent Alice's phone waits at the relay",
+    );
     w.aPhone.debugOnDecrypted = null;
-    expect(find(w.aPhone, bRid, liked), isNull,
-        reason: 'the phone has neither message yet');
+    expect(
+      find(w.aPhone, bRid, liked),
+      isNull,
+      reason: 'the phone has neither message yet',
+    );
 
     await fromBob.open();
-    expect(onScreen(w.aPhone, bRid, liked), {aRid: '👍'},
-        reason: 'her reaction from the laptop, shown as hers');
-    expect(onScreen(w.aPhone, bRid, unliked), isEmpty,
-        reason: 'what she took back stays taken back: the latest reaction '
-            'held from her was the withdrawal');
+    expect(
+      onScreen(w.aPhone, bRid, liked),
+      {aRid: '👍'},
+      reason: 'her reaction from the laptop, shown as hers',
+    );
+    expect(
+      onScreen(w.aPhone, bRid, unliked),
+      isEmpty,
+      reason: 'what she took back stays taken back: the latest reaction '
+          'held from her was the withdrawal',
+    );
     expect(await mine(w.aPhone, bRid, lMid), '👍');
     expect(await reactions(w.aPhone, bRid, uMid), isEmpty);
 
@@ -1351,25 +1713,39 @@ void main() {
     const own = 'mine, from the laptop';
     await w.aLap.sendText(bRid, own);
     final oMid = await everywhere([(w.bPhone, aRid), (w.bLap, aRid)], own);
-    await waitUntil(() => fromLaptop.held().isNotEmpty,
-        what: "the copy reaches the phone's door");
-    await onlyHeld(w, () => fromLaptop.held().length,
-        what: "the copy waits at the phone's door");
+    await waitUntil(
+      () => fromLaptop.held().isNotEmpty,
+      what: "the copy reaches the phone's door",
+    );
+    await onlyHeld(
+      w,
+      () => fromLaptop.held().length,
+      what: "the copy waits at the phone's door",
+    );
     final copies = fromLaptop.held().length;
     expect(await w.aLap.toggleReaction(bRid, oMid, '✅'), '✅');
-    await waitUntil(() => fromLaptop.held().length > copies,
-        what: "the reaction's mirror reaches the phone's door");
-    await onlyHeld(w, () => fromLaptop.held().length,
-        what: 'and waits there too');
+    await waitUntil(
+      () => fromLaptop.held().length > copies,
+      what: "the reaction's mirror reaches the phone's door",
+    );
+    await onlyHeld(
+      w,
+      () => fromLaptop.held().length,
+      what: 'and waits there too',
+    );
     expect(find(w.aPhone, bRid, own), isNull);
 
     await fromLaptop.open(first: (at, _) => at >= copies);
-    expect(onScreen(w.aPhone, bRid, own), {aRid: '✅'},
-        reason: 'her reaction, though it came before the copy');
+    expect(
+      onScreen(w.aPhone, bRid, own),
+      {aRid: '✅'},
+      reason: 'her reaction, though it came before the copy',
+    );
     expect(await mine(w.aPhone, bRid, oMid), '✅');
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test("13. a contact's reaction from their laptop to what they sent from "
+  test(
+      "13. a contact's reaction from their laptop to what they sent from "
       'their phone counts on my phone, though it came first', () async {
     final w = await world('13', carol: true);
     final aRid = w.aPhone.myRid, bRid = w.bPhone.myRid;
@@ -1389,17 +1765,27 @@ void main() {
       final group = 'from his phone, in the group, round $n';
       final gfile = 'crew-map$n.txt';
       await w.bPhone.sendText(aRid, text);
-      await w.bPhone.sendFile(aRid, file,
-          Uint8List.fromList(utf8.encode('the map')), 'text/plain');
+      await w.bPhone.sendFile(
+        aRid,
+        file,
+        Uint8List.fromList(utf8.encode('the map')),
+        'text/plain',
+      );
       await w.bPhone.sendGroupText(gid, group);
-      await w.bPhone.sendGroupFile(gid, gfile,
-          Uint8List.fromList(utf8.encode('the crew map')), 'text/plain');
+      await w.bPhone.sendGroupFile(
+        gid,
+        gfile,
+        Uint8List.fromList(utf8.encode('the crew map')),
+        'text/plain',
+      );
       final mid = await everywhere([(w.aLap, bRid), (w.bLap, aRid)], text);
       final fmid = await everywhere([(w.aLap, bRid), (w.bLap, aRid)], file);
-      final gmid = await everywhere(
-          [for (final s in [w.aLap, w.bLap, w.cPhone!]) (s, gid)], group);
-      final gfmid = await everywhere(
-          [for (final s in [w.aLap, w.bLap, w.cPhone!]) (s, gid)], gfile);
+      final gmid = await everywhere([
+        for (final s in [w.aLap, w.bLap, w.cPhone!]) (s, gid),
+      ], group);
+      final gfmid = await everywhere([
+        for (final s in [w.aLap, w.bLap, w.cPhone!]) (s, gid),
+      ], gfile);
 
       // Bob reacts to all four on his laptop.
       await w.bLap.toggleReaction(aRid, mid, '👍');
@@ -1407,29 +1793,39 @@ void main() {
       await w.bLap.toggleReaction(gid, gmid, '🎉');
       await w.bLap.toggleReaction(gid, gfmid, '🧭');
       await waitUntil(
-          () async =>
-              mapEquals(await reactions(w.aLap, bRid, mid), {bRid: '👍'}) &&
-              mapEquals(await reactions(w.aLap, bRid, fmid), {bRid: '📍'}) &&
-              mapEquals(await reactions(w.aLap, gid, gmid), {bRid: '🎉'}) &&
-              mapEquals(await reactions(w.aLap, gid, gfmid), {bRid: '🧭'}),
-          what: "Alice's laptop shows each reaction from Bob's laptop ($tag)");
-      await onlyHeld(w, () => door.held().length,
-          what: "only what Bob's phone and Alice's laptop sent her phone "
-              'waits at the relay ($tag)');
+        () async =>
+            mapEquals(await reactions(w.aLap, bRid, mid), {bRid: '👍'}) &&
+            mapEquals(await reactions(w.aLap, bRid, fmid), {bRid: '📍'}) &&
+            mapEquals(await reactions(w.aLap, gid, gmid), {bRid: '🎉'}) &&
+            mapEquals(await reactions(w.aLap, gid, gfmid), {bRid: '🧭'}),
+        what: "Alice's laptop shows each reaction from Bob's laptop ($tag)",
+      );
+      await onlyHeld(
+        w,
+        () => door.held().length,
+        what: "only what Bob's phone and Alice's laptop sent her phone "
+            'waits at the relay ($tag)',
+      );
       for (final (thread, body) in [
         (bRid, text),
         (bRid, file),
         (gid, group),
         (gid, gfile),
       ]) {
-        expect(find(w.aPhone, thread, body), isNull,
-            reason: 'the phone has no copy of "$body" yet');
+        expect(
+          find(w.aPhone, thread, body),
+          isNull,
+          reason: 'the phone has no copy of "$body" yet',
+        );
       }
 
       final firstFrom = laptopFirst ? w.aLap.myRid : bRid;
       await door.open(first: (_, from) => from == firstFrom);
-      expect(onScreen(w.aPhone, bRid, text), {bRid: '👍'},
-          reason: "Bob's reaction from his laptop, which came first ($tag)");
+      expect(
+        onScreen(w.aPhone, bRid, text),
+        {bRid: '👍'},
+        reason: "Bob's reaction from his laptop, which came first ($tag)",
+      );
       expect(onScreen(w.aPhone, bRid, file), {bRid: '📍'}, reason: tag);
       expect(onScreen(w.aPhone, gid, group), {bRid: '🎉'}, reason: tag);
       expect(onScreen(w.aPhone, gid, gfile), {bRid: '🧭'}, reason: tag);
@@ -1443,7 +1839,8 @@ void main() {
     await round(2, 'my laptop first', laptopFirst: true);
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('14. a reaction that reaches my phone before what the contact sent '
+  test(
+      '14. a reaction that reaches my phone before what the contact sent '
       'from their laptop counts when that lands', () async {
     final w = await world('14', carol: true);
     final c = w.cPhone!;
@@ -1461,16 +1858,26 @@ void main() {
     const gfile = 'crew-notes.txt';
     await w.bLap.sendText(aRid, text);
     await w.bLap.sendFile(
-        aRid, file, Uint8List.fromList(utf8.encode('the notes')), 'text/plain');
+      aRid,
+      file,
+      Uint8List.fromList(utf8.encode('the notes')),
+      'text/plain',
+    );
     await w.bLap.sendGroupText(gid, group);
-    await w.bLap.sendGroupFile(gid, gfile,
-        Uint8List.fromList(utf8.encode('the crew notes')), 'text/plain');
+    await w.bLap.sendGroupFile(
+      gid,
+      gfile,
+      Uint8List.fromList(utf8.encode('the crew notes')),
+      'text/plain',
+    );
     final mid = await everywhere([(w.aLap, bRid), (w.bPhone, aRid)], text);
     final fmid = await everywhere([(w.aLap, bRid), (w.bPhone, aRid)], file);
-    final gmid = await everywhere(
-        [for (final s in [w.aLap, w.bPhone, c]) (s, gid)], group);
-    final gfmid = await everywhere(
-        [for (final s in [w.aLap, w.bPhone, c]) (s, gid)], gfile);
+    final gmid = await everywhere([
+      for (final s in [w.aLap, w.bPhone, c]) (s, gid),
+    ], group);
+    final gfmid = await everywhere([
+      for (final s in [w.aLap, w.bPhone, c]) (s, gid),
+    ], gfile);
 
     // Bob reacts on his phone to the two he sent Alice from his laptop, and
     // Carol to the group's two.
@@ -1479,31 +1886,45 @@ void main() {
     await c.toggleReaction(gid, gmid, '🎉');
     await c.toggleReaction(gid, gfmid, '👀');
     await waitUntil(
-        () async =>
-            mapEquals(await reactions(w.aLap, bRid, mid), {bRid: '👍'}) &&
-            mapEquals(await reactions(w.aLap, bRid, fmid), {bRid: '📌'}) &&
-            mapEquals(await reactions(w.aLap, gid, gmid), {cRid: '🎉'}) &&
-            mapEquals(await reactions(w.aLap, gid, gfmid), {cRid: '👀'}),
-        what: "Alice's laptop shows each reaction");
-    await onlyHeld(w, () => door.held().length,
-        what: "only what Bob's laptop sent Alice's phone waits at the relay");
+      () async =>
+          mapEquals(await reactions(w.aLap, bRid, mid), {bRid: '👍'}) &&
+          mapEquals(await reactions(w.aLap, bRid, fmid), {bRid: '📌'}) &&
+          mapEquals(await reactions(w.aLap, gid, gmid), {cRid: '🎉'}) &&
+          mapEquals(await reactions(w.aLap, gid, gfmid), {cRid: '👀'}),
+      what: "Alice's laptop shows each reaction",
+    );
+    await onlyHeld(
+      w,
+      () => door.held().length,
+      what: "only what Bob's laptop sent Alice's phone waits at the relay",
+    );
     for (final (thread, body) in [
       (bRid, text),
       (bRid, file),
       (gid, group),
       (gid, gfile),
     ]) {
-      expect(find(w.aPhone, thread, body), isNull,
-          reason: 'the phone has no copy of "$body" yet');
+      expect(
+        find(w.aPhone, thread, body),
+        isNull,
+        reason: 'the phone has no copy of "$body" yet',
+      );
     }
 
     // His laptop's copies land, by the extra-device door, and each takes the
     // reaction that came for it first.
     await door.open();
-    expect(onScreen(w.aPhone, bRid, text), {bRid: '👍'},
-        reason: "Bob's reaction from his phone, which came first");
+    expect(
+      onScreen(w.aPhone, bRid, text),
+      {bRid: '👍'},
+      reason: "Bob's reaction from his phone, which came first",
+    );
     expect(onScreen(w.aPhone, bRid, file), {bRid: '📌'});
-    expect(onScreen(w.aPhone, gid, group), {cRid: '🎉'},
+    expect(
+        onScreen(w.aPhone, gid, group),
+        {
+          cRid: '🎉',
+        },
         reason: "and Carol's, in the group");
     expect(onScreen(w.aPhone, gid, gfile), {cRid: '👀'});
     expect(await reactions(w.aPhone, bRid, mid), {bRid: '👍'});
@@ -1512,7 +1933,8 @@ void main() {
     expect(await reactions(w.aPhone, gid, gfmid), {cRid: '👀'});
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('15. a reaction that reaches a device just linked before its history '
+  test(
+      '15. a reaction that reaches a device just linked before its history '
       'counts when the history lands', () async {
     final w = await world('15');
     final aRid = w.aPhone.myRid, bRid = w.bPhone.myRid;
@@ -1527,10 +1949,17 @@ void main() {
     // the history her phone replays to it among it, while Bob's phone
     // reaches it as it comes, once it holds her list naming the tablet.
     late final Door door;
-    final tablet = await laptopOf(w.aPhone, 'AliceTablet15', [w.bPhone],
+    final tablet = await laptopOf(
+        w.aPhone,
+        'AliceTablet15',
+        [
+          w.bPhone,
+        ],
         beforeListed: (t) => door = shut(t, {aRid}));
-    await waitUntil(() => holds(w.bPhone, tablet, w.aPhone),
-        what: "Bob's phone holds Alice's list naming her tablet");
+    await waitUntil(
+      () => holds(w.bPhone, tablet, w.aPhone),
+      what: "Bob's phone holds Alice's list naming her tablet",
+    );
 
     // Bob reacts to his message on his phone; the tablet has no copy of it.
     var reached = 0;
@@ -1539,25 +1968,38 @@ void main() {
       return false;
     };
     expect(await w.bPhone.toggleReaction(aRid, mid, '👍'), '👍');
-    await waitUntil(() => reached >= 1,
-        what: "Bob's reaction reaches the tablet");
-    await onlyHeld(w, () => door.held().length,
-        also: [tablet],
-        what: "only what Alice's phone sent the tablet waits at the relay");
+    await waitUntil(
+      () => reached >= 1,
+      what: "Bob's reaction reaches the tablet",
+    );
+    await onlyHeld(
+      w,
+      () => door.held().length,
+      also: [tablet],
+      what: "only what Alice's phone sent the tablet waits at the relay",
+    );
     tablet.debugOnDecrypted = null;
-    expect(await row(tablet, bRid, mid), isNull,
-        reason: 'the tablet has no copy of the message yet');
+    expect(
+      await row(tablet, bRid, mid),
+      isNull,
+      reason: 'the tablet has no copy of the message yet',
+    );
 
     // The door opens: the history comes, once the channel it needs is
     // post-quantum, and the message in it takes the reaction that came
     // first. Its envelope is acknowledged only once it is stored, so a quiet
     // relay means it has been taken.
     await door.open();
-    await waitUntil(() async => await row(tablet, bRid, mid) != null,
-        timeout: const Duration(seconds: 90),
-        what: 'the history reaches the tablet');
+    await waitUntil(
+      () async => await row(tablet, bRid, mid) != null,
+      timeout: const Duration(seconds: 90),
+      what: 'the history reaches the tablet',
+    );
     await quiet([...everyone(w), tablet], what: 'the history has been taken');
-    expect(await reactions(tablet, bRid, mid), {bRid: '👍'},
-        reason: "Bob's reaction, which came before the history");
+    expect(
+      await reactions(tablet, bRid, mid),
+      {bRid: '👍'},
+      reason: "Bob's reaction, which came before the history",
+    );
   }, timeout: const Timeout(Duration(minutes: 5)));
 }

@@ -11,13 +11,16 @@ Uint8List utf8b(String s) => Uint8List.fromList(utf8.encode(s));
 /// its first message, so a device may receive one or two payloads.
 List<String> payloadsFor(List<FanoutMessage> fan, String rid) => [
       for (final f in fan)
-        if (f.routingId == rid) f.payload
+        if (f.routingId == rid) f.payload,
     ];
 
 /// Decrypts every payload in order and returns the user-visible plaintexts
 /// (offers are consumed by the session layer and dropped here).
 Future<List<String>> decryptAll(
-    AccountSession sess, String fromRid, List<String> payloads) async {
+  AccountSession sess,
+  String fromRid,
+  List<String> payloads,
+) async {
   final out = <String>[];
   for (final p in payloads) {
     final dec = await sess.decryptFrom(fromRid, p);
@@ -41,7 +44,10 @@ Future<List<TestDevice>> makeAccount(int devices) async {
   for (var i = 1; i < devices; i++) {
     final kp = await ZIdentity.generate(); // stand-in keypairs for a new device
     final cert = await primary.signDeviceCert(
-        deviceEdPub: kp.edPub, deviceXPub: kp.xPub, deviceId: 'd$i');
+      deviceEdPub: kp.edPub,
+      deviceXPub: kp.xPub,
+      deviceId: 'd$i',
+    );
     final dev = await AccountIdentity.fromEnrollment(
       accountEdPub: primary.accountEdPub,
       deviceEdSeed: kp.edSeed,
@@ -62,21 +68,31 @@ void main() {
       final a1 = alice[0].id;
       final a1rid = await a1.routingId();
 
-      final aliceSess = await AccountSession.create(a1, [
-        DeviceTarget.fromCert(bob[0].cert),
-        DeviceTarget.fromCert(bob[1].cert),
-      ], intervals: PqIntervals.disabled);
+      final aliceSess = await AccountSession.create(
+          a1,
+          [
+            DeviceTarget.fromCert(bob[0].cert),
+            DeviceTarget.fromCert(bob[1].cert),
+          ],
+          intervals: PqIntervals.disabled);
       final fan = await aliceSess.encrypt(utf8b('hi bob'));
-      expect(fan.map((f) => f.routingId).toSet().length, 2,
-          reason: 'every contact device is addressed');
+      expect(
+        fan.map((f) => f.routingId).toSet().length,
+        2,
+        reason: 'every contact device is addressed',
+      );
 
       for (final bd in bob) {
         final rid = await bd.id.routingId();
         final sess = await AccountSession.create(
-            bd.id, [DeviceTarget.fromCert(alice[0].cert)],
+            bd.id,
+            [
+              DeviceTarget.fromCert(alice[0].cert),
+            ],
             intervals: PqIntervals.disabled);
-        expect(
-            await decryptAll(sess, a1rid, payloadsFor(fan, rid)), ['hi bob']);
+        expect(await decryptAll(sess, a1rid, payloadsFor(fan, rid)), [
+          'hi bob',
+        ]);
       }
     });
 
@@ -87,41 +103,57 @@ void main() {
       final a1rid = await a1.routingId();
 
       // A1 sends to Bob AND to my own second device.
-      final sess = await AccountSession.create(a1, [
-        DeviceTarget.fromCert(bob[0].cert),
-        DeviceTarget.fromCert(alice[1].cert),
-      ], intervals: PqIntervals.disabled);
+      final sess = await AccountSession.create(
+          a1,
+          [
+            DeviceTarget.fromCert(bob[0].cert),
+            DeviceTarget.fromCert(alice[1].cert),
+          ],
+          intervals: PqIntervals.disabled);
       final fan = await sess.encrypt(utf8b('note to self+bob'));
       expect(fan.map((f) => f.routingId).toSet().length, 2);
 
       final a2rid = await a2.routingId();
       final a2sess = await AccountSession.create(
-          a2, [DeviceTarget.fromCert(alice[0].cert)],
+          a2,
+          [
+            DeviceTarget.fromCert(alice[0].cert),
+          ],
           intervals: PqIntervals.disabled);
-      expect(await decryptAll(a2sess, a1rid, payloadsFor(fan, a2rid)),
-          ['note to self+bob']);
+      expect(await decryptAll(a2sess, a1rid, payloadsFor(fan, a2rid)), [
+        'note to self+bob',
+      ]);
     });
 
-    test('bidirectional round-trip between two single-device accounts',
-        () async {
-      final alice = await makeAccount(1);
-      final bob = await makeAccount(1);
-      final a1 = alice[0].id, b1 = bob[0].id;
-      final a1rid = await a1.routingId(), b1rid = await b1.routingId();
+    test(
+      'bidirectional round-trip between two single-device accounts',
+      () async {
+        final alice = await makeAccount(1);
+        final bob = await makeAccount(1);
+        final a1 = alice[0].id, b1 = bob[0].id;
+        final a1rid = await a1.routingId(), b1rid = await b1.routingId();
 
-      final aSess =
-          await AccountSession.create(a1, [DeviceTarget.fromCert(bob[0].cert)],
-              intervals: PqIntervals.disabled);
-      final bSess = await AccountSession.create(
-          b1, [DeviceTarget.fromCert(alice[0].cert)],
-          intervals: PqIntervals.disabled);
+        final aSess = await AccountSession.create(
+            a1,
+            [
+              DeviceTarget.fromCert(bob[0].cert),
+            ],
+            intervals: PqIntervals.disabled);
+        final bSess = await AccountSession.create(
+            b1,
+            [
+              DeviceTarget.fromCert(alice[0].cert),
+            ],
+            intervals: PqIntervals.disabled);
 
-      final f1 = await aSess.encrypt(utf8b('hi'));
-      expect(await decryptAll(bSess, a1rid, payloadsFor(f1, b1rid)), ['hi']);
-      final f2 = await bSess.encrypt(utf8b('hey back'));
-      expect(
-          await decryptAll(aSess, b1rid, payloadsFor(f2, a1rid)), ['hey back']);
-    });
+        final f1 = await aSess.encrypt(utf8b('hi'));
+        expect(await decryptAll(bSess, a1rid, payloadsFor(f1, b1rid)), ['hi']);
+        final f2 = await bSess.encrypt(utf8b('hey back'));
+        expect(await decryptAll(aSess, b1rid, payloadsFor(f2, a1rid)), [
+          'hey back',
+        ]);
+      },
+    );
 
     test('session state serializes mid-conversation', () async {
       final alice = await makeAccount(1);
@@ -129,19 +161,28 @@ void main() {
       final a1 = alice[0].id, b1 = bob[0].id;
       final a1rid = await a1.routingId();
 
-      var aSess =
-          await AccountSession.create(a1, [DeviceTarget.fromCert(bob[0].cert)],
-              intervals: PqIntervals.disabled);
+      var aSess = await AccountSession.create(
+          a1,
+          [
+            DeviceTarget.fromCert(bob[0].cert),
+          ],
+          intervals: PqIntervals.disabled);
       final bSess = await AccountSession.create(
-          b1, [DeviceTarget.fromCert(alice[0].cert)],
+          b1,
+          [
+            DeviceTarget.fromCert(alice[0].cert),
+          ],
           intervals: PqIntervals.disabled);
 
       final b1rid = await b1.routingId();
       final f1 = await aSess.encrypt(utf8b('m1'));
       await decryptAll(bSess, a1rid, payloadsFor(f1, b1rid));
 
-      aSess = await AccountSession.fromJson(a1, aSess.toJson(),
-          intervals: PqIntervals.disabled); // persist + restore
+      aSess = await AccountSession.fromJson(
+        a1,
+        aSess.toJson(),
+        intervals: PqIntervals.disabled,
+      ); // persist + restore
       final f2 = await aSess.encrypt(utf8b('m2'));
       expect(await decryptAll(bSess, a1rid, payloadsFor(f2, b1rid)), ['m2']);
     });
@@ -150,10 +191,15 @@ void main() {
       final alice = await makeAccount(1);
       final bob = await makeAccount(1);
       final aSess = await AccountSession.create(
-          alice[0].id, [DeviceTarget.fromCert(bob[0].cert)],
+          alice[0].id,
+          [
+            DeviceTarget.fromCert(bob[0].cert),
+          ],
           intervals: PqIntervals.disabled);
-      expect(() => aSess.decryptFrom('not-a-real-rid', 'x'),
-          throwsA(isA<UnknownSessionException>()));
+      expect(
+        () => aSess.decryptFrom('not-a-real-rid', 'x'),
+        throwsA(isA<UnknownSessionException>()),
+      );
     });
 
     test('addTarget extends fan-out to a newly linked device', () async {
@@ -162,9 +208,12 @@ void main() {
       final a1 = alice[0].id;
       final a1rid = await a1.routingId();
 
-      final sess =
-          await AccountSession.create(a1, [DeviceTarget.fromCert(bob[0].cert)],
-              intervals: PqIntervals.disabled);
+      final sess = await AccountSession.create(
+          a1,
+          [
+            DeviceTarget.fromCert(bob[0].cert),
+          ],
+          intervals: PqIntervals.disabled);
       expect(sess.targetRoutingIds.length, 1);
       await sess.addTarget(DeviceTarget.fromCert(bob[1].cert));
       expect(sess.targetRoutingIds.length, 2);
@@ -175,10 +224,14 @@ void main() {
       final b2 = bob[1].id;
       final b2rid = await b2.routingId();
       final b2sess = await AccountSession.create(
-          b2, [DeviceTarget.fromCert(alice[0].cert)],
+          b2,
+          [
+            DeviceTarget.fromCert(alice[0].cert),
+          ],
           intervals: PqIntervals.disabled);
-      expect(await decryptAll(b2sess, a1rid, payloadsFor(fan, b2rid)),
-          ['now to both']);
+      expect(await decryptAll(b2sess, a1rid, payloadsFor(fan, b2rid)), [
+        'now to both',
+      ]);
     });
   });
 }

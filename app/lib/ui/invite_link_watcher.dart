@@ -72,8 +72,11 @@ class _InviteLinkWatcherState extends State<InviteLinkWatcher> {
     // shows every pending invite, so there is nothing left to show later.
     context.read<DeepLinks>().takeUnshown();
     try {
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => const AddContactScreen(connect: true)));
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const AddContactScreen(connect: true),
+        ),
+      );
     } finally {
       _showing = false;
     }

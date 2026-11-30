@@ -40,13 +40,15 @@ abstract class InviteRun {
   bool get finished;
   String? get abortReason;
   Map<String, Object?> toJson();
+
   /// One round ([ConnectRun.step]), [persist] writing the run down at the
   /// moments in it that must be on disk before the round goes on.
-  Future<ConnectProgress> step(
-      {required String relayUrl,
-      int? nowMs,
-      Future<bool> Function(ConnectIdentity peer)? refusePeer,
-      Future<void> Function()? persist});
+  Future<ConnectProgress> step({
+    required String relayUrl,
+    int? nowMs,
+    Future<bool> Function(ConnectIdentity peer)? refusePeer,
+    Future<void> Function()? persist,
+  });
   void confirmed();
   void abandon();
 
@@ -76,16 +78,18 @@ final class _ClassicalRun implements InviteRun {
   @override
   Map<String, Object?> toJson() => _run.toJson();
   @override
-  Future<ConnectProgress> step(
-          {required String relayUrl,
-          int? nowMs,
-          Future<bool> Function(ConnectIdentity peer)? refusePeer,
-          Future<void> Function()? persist}) =>
+  Future<ConnectProgress> step({
+    required String relayUrl,
+    int? nowMs,
+    Future<bool> Function(ConnectIdentity peer)? refusePeer,
+    Future<void> Function()? persist,
+  }) =>
       _run.step(
-          relayUrl: relayUrl,
-          nowMs: nowMs,
-          refusePeer: refusePeer,
-          persist: persist);
+        relayUrl: relayUrl,
+        nowMs: nowMs,
+        refusePeer: refusePeer,
+        persist: persist,
+      );
   @override
   void confirmed() => _run.confirmed();
   @override
@@ -113,16 +117,18 @@ final class _HybridRun implements InviteRun {
   @override
   Map<String, Object?> toJson() => _run.toJson();
   @override
-  Future<ConnectProgress> step(
-          {required String relayUrl,
-          int? nowMs,
-          Future<bool> Function(ConnectIdentity peer)? refusePeer,
-          Future<void> Function()? persist}) =>
+  Future<ConnectProgress> step({
+    required String relayUrl,
+    int? nowMs,
+    Future<bool> Function(ConnectIdentity peer)? refusePeer,
+    Future<void> Function()? persist,
+  }) =>
       _run.step(
-          relayUrl: relayUrl,
-          nowMs: nowMs,
-          refusePeer: refusePeer,
-          persist: persist);
+        relayUrl: relayUrl,
+        nowMs: nowMs,
+        refusePeer: refusePeer,
+        persist: persist,
+      );
   @override
   void confirmed() => _run.confirmed();
   @override
@@ -206,8 +212,10 @@ class ConnectInviteAlreadyOpen extends FormatException {
 /// [FormatException] still, as [ConnectNotAnInvite] is.
 class ConnectNoSealingKey extends FormatException {
   const ConnectNoSealingKey()
-      : super('this device has no sealing key yet, so it cannot run a '
-            'post-quantum invite');
+      : super(
+          'this device has no sealing key yet, so it cannot run a '
+          'post-quantum invite',
+        );
 }
 
 /// One invite in flight, and everything needed to pick it up later (17.3).
@@ -331,7 +339,8 @@ class PendingInvite {
   /// repeated the group bit — so it could tell them, before the digits, and
   /// they can go ahead into the group. False for an answer from a client
   /// that predates group links: they can be a contact, not a member.
-  bool get joinerKnowsGroup => mine && gid != null && run.session?.group == true;
+  bool get joinerKnowsGroup =>
+      mine && gid != null && run.session?.group == true;
 
   /// The invite's two renderings. One secret: the code is what you read down
   /// a phone line, the link is what you paste into a chat.
@@ -360,11 +369,13 @@ class PendingInvite {
       };
 
   static Future<PendingInvite> fromJson(Map<String, Object?> j) async {
-    final run =
-        await InviteRun.fromJson((j['run'] as Map).cast<String, Object?>());
+    final run = await InviteRun.fromJson(
+      (j['run'] as Map).cast<String, Object?>(),
+    );
     final stored = ConnectProgress.values.firstWhere(
-        (p) => p.name == j['progress'],
-        orElse: () => ConnectProgress.waiting);
+      (p) => p.name == j['progress'],
+      orElse: () => ConnectProgress.waiting,
+    );
     return PendingInvite(
       id: j['id'] as String,
       mine: j['mine'] as bool,
@@ -526,7 +537,8 @@ class ConnectInvites extends ChangeNotifier {
       for (final e in stored) {
         try {
           final invite = await PendingInvite.fromJson(
-              (e as Map).cast<String, Object?>());
+            (e as Map).cast<String, Object?>(),
+          );
           invite._inVault = jsonEncode(invite.run.toJson());
           _invites.add(invite);
         } catch (_) {
@@ -581,8 +593,9 @@ class ConnectInvites extends ChangeNotifier {
   }
 
   Future<ConnectIdentity> _me() async => ConnectIdentity.fromCode(
-      debugMyCode ?? await _svc.myContactCode(),
-      displayName: _svc.displayName);
+        debugMyCode ?? await _svc.myContactCode(),
+        displayName: _svc.displayName,
+      );
 
   /// Make an invite. Nothing is posted until the first [pump].
   /// [ConnectWriteRefused] when the vault refuses the write: the invite is
@@ -608,12 +621,15 @@ class ConnectInvites extends ChangeNotifier {
     // next release's to mint (ADR 0033 decision 2), and here a test's alone.
     final InviteRun run = debugMintV3
         ? await _mintV3ForTests(now, group: gid != null)
-        : InviteRun.classical(await ConnectRun.invite(
-            me: await _me(),
-            nowMs: now,
-            group: gid != null,
-            code:
-                debugBeforeBinding ? ConnectCode.generate(version: 1) : null));
+        : InviteRun.classical(
+            await ConnectRun.invite(
+              me: await _me(),
+              nowMs: now,
+              group: gid != null,
+              code:
+                  debugBeforeBinding ? ConnectCode.generate(version: 1) : null,
+            ),
+          );
     final invite = PendingInvite(
       id: b64url(randomBytes(9)),
       mine: true,
@@ -630,8 +646,15 @@ class ConnectInvites extends ChangeNotifier {
   /// after this one mints — reached from [create] behind that seam alone.
   Future<InviteRun> _mintV3ForTests(int now, {required bool group}) async {
     final (me, sealKey, pqKey) = await _ownV3Keys();
-    return InviteRun.hybrid(await ConnectRunV3.invite(
-        me: me, sealKey: sealKey, pqKey: pqKey, nowMs: now, group: group));
+    return InviteRun.hybrid(
+      await ConnectRunV3.invite(
+        me: me,
+        sealKey: sealKey,
+        pqKey: pqKey,
+        nowMs: now,
+        group: group,
+      ),
+    );
   }
 
   /// What this side brings to a ceremony of version 3 (§20.9): its contact
@@ -673,8 +696,11 @@ class ConnectInvites extends ChangeNotifier {
   /// holds no sealing key. [ConnectWriteRefused] when the vault refuses the
   /// write: the invite is kept in memory all the same and carried forward
   /// ([_keep]), and goes with the next write of the invites.
-  Future<PendingInvite> open(String linkOrCode,
-      {int? nowMs, bool consented = true}) async {
+  Future<PendingInvite> open(
+    String linkOrCode, {
+    int? nowMs,
+    bool consented = true,
+  }) async {
     await load();
     final code = parseInvite(linkOrCode);
     if (code == null || (debugBeforeBinding && code.bound)) {
@@ -689,19 +715,25 @@ class ConnectInvites extends ChangeNotifier {
     final InviteRun run;
     if (code.version == 3) {
       final (me, sealKey, pqKey) = await _ownV3Keys();
-      run = InviteRun.hybrid(ConnectRunV3.accept(
+      run = InviteRun.hybrid(
+        ConnectRunV3.accept(
           me: me,
           sealKey: sealKey,
           pqKey: pqKey,
           code: code,
           nowMs: now,
-          groupAware: !debugBeforeGroupLinks));
+          groupAware: !debugBeforeGroupLinks,
+        ),
+      );
     } else {
-      run = InviteRun.classical(ConnectRun.accept(
+      run = InviteRun.classical(
+        ConnectRun.accept(
           me: await _me(),
           code: code,
           nowMs: now,
-          groupAware: !debugBeforeGroupLinks));
+          groupAware: !debugBeforeGroupLinks,
+        ),
+      );
     }
     final invite = PendingInvite(
       id: b64url(randomBytes(9)),
@@ -876,10 +908,11 @@ class ConnectInvites extends ChangeNotifier {
       final ConnectProgress next;
       try {
         next = await invite.run.step(
-            relayUrl: _svc.transport.serverUrl,
-            nowMs: nowMs,
-            refusePeer: _blockedHere,
-            persist: persist);
+          relayUrl: _svc.transport.serverUrl,
+          nowMs: nowMs,
+          refusePeer: _blockedHere,
+          persist: persist,
+        );
       } on ConnectWriteRefused {
         // A write the round asked for ([persist]) and the vault refused,
         // which ended the round: this device's, and said as this device's.
@@ -890,8 +923,10 @@ class ConnectInvites extends ChangeNotifier {
       } on RelayException catch (e) {
         // The relay refused something, or nothing answered: not a fact about
         // the invite. Say which, and try again next time.
-        await _threw(invite,
-            relayRefused(e) ? ConnectFailure.refused : ConnectFailure.relay);
+        await _threw(
+          invite,
+          relayRefused(e) ? ConnectFailure.refused : ConnectFailure.relay,
+        );
         continue;
       } on IOException {
         await _threw(invite, ConnectFailure.relay);
@@ -982,8 +1017,9 @@ class ConnectInvites extends ChangeNotifier {
 
   /// True while anything is worth a round trip. A held invite is not: it
   /// waits for its person, not for the network.
-  bool get _anythingPending => _invites.any((i) =>
-      !i.run.finished && i.progress != ConnectProgress.done && !i.held);
+  bool get _anythingPending => _invites.any(
+        (i) => !i.run.finished && i.progress != ConnectProgress.done && !i.held,
+      );
 
   /// Whether the identity a ceremony revealed is someone this device has
   /// blocked (ADR 0011). Asked by the run the moment it has that identity,
@@ -1060,8 +1096,11 @@ class ConnectInvites extends ChangeNotifier {
       if (keys != null) {
         await _svc.noteComparedCeremony(contact.rid, keys.sealKey);
       }
-      await _svc.setVerified(contact.rid, true,
-          ceremonyCommit: invite.peer?.pqCommit);
+      await _svc.setVerified(
+        contact.rid,
+        true,
+        ceremonyCommit: invite.peer?.pqCommit,
+      );
     }
     try {
       await _goAhead(invite, contact, join: join);
@@ -1097,20 +1136,29 @@ class ConnectInvites extends ChangeNotifier {
   /// device when a go-ahead arrives, by the ordinary add path, re-checked
   /// then. Both sides bind the answer to THIS ceremony with its go-ahead tag
   /// (§20.6), which only the two of them can compute.
-  Future<void> _goAhead(PendingInvite invite, Contact contact,
-      {required bool join}) async {
+  Future<void> _goAhead(
+    PendingInvite invite,
+    Contact contact, {
+    required bool join,
+  }) async {
     final session = invite.run.session;
     if (session == null) return;
     if (invite.mine) {
       final gid = invite.gid;
       if (gid == null) return;
-      await _svc.expectLinkJoin(contact.rid, gid,
-          issuedMs: invite.run.issuedMs,
-          joinerKnows: invite.joinerKnowsGroup,
-          tag: await session.goAheadTag());
+      await _svc.expectLinkJoin(
+        contact.rid,
+        gid,
+        issuedMs: invite.run.issuedMs,
+        joinerKnows: invite.joinerKnowsGroup,
+        tag: await session.goAheadTag(),
+      );
     } else if (invite.offersGroup) {
-      await _svc.acceptLinkJoin(contact.rid,
-          tag: await session.goAheadTag(), join: join);
+      await _svc.acceptLinkJoin(
+        contact.rid,
+        tag: await session.goAheadTag(),
+        join: join,
+      );
     }
   }
 
@@ -1228,11 +1276,13 @@ class ConnectInvites extends ChangeNotifier {
     // 44.6: a version-3 ceremony's reveal carried their ML-DSA key and their
     // device's sealing key, and the add holds both, so no `pqid` and no
     // `pqseal` are needed for them (§20.9).
-    return _svc.addContactFromCode(peer.contactCode,
-        alias: peer.displayName ?? '',
-        requested: false,
-        upgradeExisting: false,
-        ceremony: invite.run.ceremonyKeys);
+    return _svc.addContactFromCode(
+      peer.contactCode,
+      alias: peer.displayName ?? '',
+      requested: false,
+      upgradeExisting: false,
+      ceremony: invite.run.ceremonyKeys,
+    );
   }
 
   Future<void> _finish(PendingInvite invite) async {

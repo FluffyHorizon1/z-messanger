@@ -53,13 +53,17 @@ void main() {
     final portProbe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = portProbe.port;
     await portProbe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -86,19 +90,25 @@ void main() {
     final vault = await Vault.open(rootOverride: dir);
     final identity = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(identity.toJson()));
-    final transport =
-        Transport(identity: identity, serverUrl: 'ws://127.0.0.1:$port');
+    final transport = Transport(
+      identity: identity,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault,
-        identity: identity,
-        displayName: name,
-        transport: transport);
+      vault: vault,
+      identity: identity,
+      displayName: name,
+      transport: transport,
+    );
     services.add(svc);
     return svc;
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 30), String? what}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 30),
+    String? what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -110,62 +120,76 @@ void main() {
 
   List<String> groupTexts(ChatService svc, String gid) => [
         for (final m in svc.messagesByChat[gid] ?? const [])
-          if (m.kind == 'gtext') m.body
+          if (m.kind == 'gtext') m.body,
       ];
 
-  test('a group message reaches every other member within one burst', () async {
-    final alice = await makeClient('Alice');
-    final members = [for (var i = 0; i < 4; i++) await makeClient('M$i')];
-    await waitUntil(
+  test(
+    'a group message reaches every other member within one burst',
+    () async {
+      final alice = await makeClient('Alice');
+      final members = [for (var i = 0; i < 4; i++) await makeClient('M$i')];
+      await waitUntil(
         () =>
             alice.transport.isConnected &&
             members.every((m) => m.transport.isConnected),
-        what: 'everyone connected');
-    for (final m in members) {
-      await alice.addContactFromCode(await m.myContactCode());
-      await m.addContactFromCode(await alice.myContactCode());
-    }
-    await Future<void>.delayed(const Duration(seconds: 2));
-    final gid =
-        await alice.createGroup('Five', [for (final m in members) m.myRid]);
-    await waitUntil(() => members.every((m) => m.groups.containsKey(gid)),
-        what: 'the group exists everywhere');
-    await Future<void>.delayed(const Duration(seconds: 2));
-
-    // Stamp every inbound envelope per member from here on, as the relay
-    // stamped it (`serverTs`) and as it arrived.
-    final stamps = <int, List<(int server, int local)>>{};
-    for (var i = 0; i < members.length; i++) {
-      final orig = members[i].transport.onMessage;
-      stamps[i] = [];
-      members[i].transport.onMessage = (m) {
-        stamps[i]!.add((m.serverTs, DateTime.now().millisecondsSinceEpoch));
-        orig?.call(m);
-      };
-    }
-    final spreads = <int>[];
-    for (var k = 0; k < 5; k++) {
-      for (final s in stamps.values) {
-        s.clear();
+        what: 'everyone connected',
+      );
+      for (final m in members) {
+        await alice.addContactFromCode(await m.myContactCode());
+        await m.addContactFromCode(await alice.myContactCode());
       }
-      final t0 = DateTime.now().millisecondsSinceEpoch;
-      await alice.sendGroupText(gid, 'msg $k');
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final gid = await alice.createGroup('Five', [
+        for (final m in members) m.myRid,
+      ]);
       await waitUntil(
+        () => members.every((m) => m.groups.containsKey(gid)),
+        what: 'the group exists everywhere',
+      );
+      await Future<void>.delayed(const Duration(seconds: 2));
+
+      // Stamp every inbound envelope per member from here on, as the relay
+      // stamped it (`serverTs`) and as it arrived.
+      final stamps = <int, List<(int server, int local)>>{};
+      for (var i = 0; i < members.length; i++) {
+        final orig = members[i].transport.onMessage;
+        stamps[i] = [];
+        members[i].transport.onMessage = (m) {
+          stamps[i]!.add((m.serverTs, DateTime.now().millisecondsSinceEpoch));
+          orig?.call(m);
+        };
+      }
+      final spreads = <int>[];
+      for (var k = 0; k < 5; k++) {
+        for (final s in stamps.values) {
+          s.clear();
+        }
+        final t0 = DateTime.now().millisecondsSinceEpoch;
+        await alice.sendGroupText(gid, 'msg $k');
+        await waitUntil(
           () => members.every((m) => groupTexts(m, gid).contains('msg $k')),
-          what: 'msg $k everywhere');
-      final firsts = [for (final s in stamps.values) s.first];
-      final srv = firsts.map((e) => e.$1).toList()..sort();
-      final spread = srv.last - srv.first;
-      spreads.add(spread);
-      // ignore: avoid_print
-      print('msg $k: relay-stamped spread $spread ms across '
+          what: 'msg $k everywhere',
+        );
+        final firsts = [for (final s in stamps.values) s.first];
+        final srv = firsts.map((e) => e.$1).toList()..sort();
+        final spread = srv.last - srv.first;
+        spreads.add(spread);
+        // ignore: avoid_print
+        print(
+          'msg $k: relay-stamped spread $spread ms across '
           '${members.length} mailboxes; first copy stamped '
-          '+${srv.first - t0} ms after the send');
-    }
-    // The one thing asserted: the copies are a burst, not a trickle. If this
-    // ever fails because the fan-out was deliberately spread out, R18 in
-    // THREAT_MODEL.md needs rewriting, which is the point of asserting it.
-    expect(spreads.reduce((a, b) => a > b ? a : b), lessThan(2000),
-        reason: 'one group message is one burst at the relay: $spreads');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+          '+${srv.first - t0} ms after the send',
+        );
+      }
+      // The one thing asserted: the copies are a burst, not a trickle. If this
+      // ever fails because the fan-out was deliberately spread out, R18 in
+      // THREAT_MODEL.md needs rewriting, which is the point of asserting it.
+      expect(
+        spreads.reduce((a, b) => a > b ? a : b),
+        lessThan(2000),
+        reason: 'one group message is one burst at the relay: $spreads',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

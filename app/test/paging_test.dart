@@ -37,13 +37,17 @@ void main() {
     final portProbe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = portProbe.port;
     await portProbe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -63,73 +67,92 @@ void main() {
     }
   });
 
-  test('a 50k-message thread pages: fast first load, clean older walks',
-      () async {
-    final dir = await Directory.systemTemp.createTemp('z_paging');
-    temps.add(dir);
-    final vault = await Vault.open(rootOverride: dir);
-    final identity = await ZIdentity.generate();
-    await vault.kvPut('identity', jsonEncode(identity.toJson()));
+  test(
+    'a 50k-message thread pages: fast first load, clean older walks',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('z_paging');
+      temps.add(dir);
+      final vault = await Vault.open(rootOverride: dir);
+      final identity = await ZIdentity.generate();
+      await vault.kvPut('identity', jsonEncode(identity.toJson()));
 
-    // Seed 50k rows in one synthetic group thread. One sealed body is reused
-    // for every row (only loaded pages are ever unsealed).
-    const total = 50000;
-    const gid = 'gPAGINGTHREAD';
-    final encBody =
-        await vault.seal(jsonEncode({'b': 'hello', 'sn': 'seed'}));
-    const base = 1700000000000;
-    var inserted = 0;
-    while (inserted < total) {
-      final batch = vault.db.batch();
-      final end = (inserted + 5000).clamp(0, total);
-      for (var i = inserted; i < end; i++) {
-        batch.insert('messages', {
-          'mid': 'm$i',
-          'rid': gid,
-          'outgoing': i % 2,
-          'kind': 'gtext',
-          'enc_body': encBody,
-          'ts_ms': base + i,
-          'status': 2,
-          'expire_at_ms': 0,
-        });
+      // Seed 50k rows in one synthetic group thread. One sealed body is reused
+      // for every row (only loaded pages are ever unsealed).
+      const total = 50000;
+      const gid = 'gPAGINGTHREAD';
+      final encBody = await vault.seal(
+        jsonEncode({'b': 'hello', 'sn': 'seed'}),
+      );
+      const base = 1700000000000;
+      var inserted = 0;
+      while (inserted < total) {
+        final batch = vault.db.batch();
+        final end = (inserted + 5000).clamp(0, total);
+        for (var i = inserted; i < end; i++) {
+          batch.insert('messages', {
+            'mid': 'm$i',
+            'rid': gid,
+            'outgoing': i % 2,
+            'kind': 'gtext',
+            'enc_body': encBody,
+            'ts_ms': base + i,
+            'status': 2,
+            'expire_at_ms': 0,
+          });
+        }
+        await batch.commit(noResult: true);
+        inserted = end;
       }
-      await batch.commit(noResult: true);
-      inserted = end;
-    }
 
-    final transport =
-        Transport(identity: identity, serverUrl: 'ws://127.0.0.1:$port');
-    svc = await ChatService.init(
-        vault: vault, identity: identity, displayName: 'me', transport: transport);
+      final transport = Transport(
+        identity: identity,
+        serverUrl: 'ws://127.0.0.1:$port',
+      );
+      svc = await ChatService.init(
+        vault: vault,
+        identity: identity,
+        displayName: 'me',
+        transport: transport,
+      );
 
-    // First load: one page, newest messages, fast.
-    final sw = Stopwatch()..start();
-    final page = await svc!.loadMessages(gid);
-    sw.stop();
-    expect(page.length, ChatService.messagePageSize);
-    expect(page.last.mid, 'm${total - 1}', reason: 'newest last');
-    expect(page.first.mid, 'm${total - ChatService.messagePageSize}');
-    expect(svc!.hasMoreByChat[gid], isTrue);
-    expect(sw.elapsedMilliseconds, lessThan(1500),
-        reason: 'first page of a 50k thread took ${sw.elapsedMilliseconds}ms');
+      // First load: one page, newest messages, fast.
+      final sw = Stopwatch()..start();
+      final page = await svc!.loadMessages(gid);
+      sw.stop();
+      expect(page.length, ChatService.messagePageSize);
+      expect(page.last.mid, 'm${total - 1}', reason: 'newest last');
+      expect(page.first.mid, 'm${total - ChatService.messagePageSize}');
+      expect(svc!.hasMoreByChat[gid], isTrue);
+      expect(
+        sw.elapsedMilliseconds,
+        lessThan(1500),
+        reason: 'first page of a 50k thread took ${sw.elapsedMilliseconds}ms',
+      );
 
-    // Walk three older pages: sizes, uniqueness, strict ordering.
-    for (var p = 0; p < 3; p++) {
-      final added = await svc!.loadOlderMessages(gid);
-      expect(added, ChatService.messagePageSize);
-    }
-    final loaded = svc!.messagesByChat[gid]!;
-    expect(loaded.length, ChatService.messagePageSize * 4);
-    expect(loaded.map((m) => m.mid).toSet().length, loaded.length,
-        reason: 'no duplicates across pages');
-    for (var i = 1; i < loaded.length; i++) {
-      expect(loaded[i].ts, greaterThan(loaded[i - 1].ts),
-          reason: 'strictly ascending after prepends');
-    }
-    expect(loaded.first.mid, 'm${total - ChatService.messagePageSize * 4}');
+      // Walk three older pages: sizes, uniqueness, strict ordering.
+      for (var p = 0; p < 3; p++) {
+        final added = await svc!.loadOlderMessages(gid);
+        expect(added, ChatService.messagePageSize);
+      }
+      final loaded = svc!.messagesByChat[gid]!;
+      expect(loaded.length, ChatService.messagePageSize * 4);
+      expect(
+        loaded.map((m) => m.mid).toSet().length,
+        loaded.length,
+        reason: 'no duplicates across pages',
+      );
+      for (var i = 1; i < loaded.length; i++) {
+        expect(
+          loaded[i].ts,
+          greaterThan(loaded[i - 1].ts),
+          reason: 'strictly ascending after prepends',
+        );
+      }
+      expect(loaded.first.mid, 'm${total - ChatService.messagePageSize * 4}');
 
-    // The summary still reflects the newest message.
-    expect(loaded.last.mid, 'm${total - 1}');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      // The summary still reflects the newest message.
+      expect(loaded.last.mid, 'm${total - 1}');
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

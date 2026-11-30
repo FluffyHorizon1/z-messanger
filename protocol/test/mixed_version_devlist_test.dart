@@ -40,44 +40,66 @@ void main() {
     setUp(() async {
       acct = await AccountIdentity.generate();
       pq = await HybridKeyPair.fromSeeds(
-          edSeed: acct.accountEdSeed!, mlSeed: Uint8List(32));
+        edSeed: acct.accountEdSeed!,
+        mlSeed: Uint8List(32),
+      );
       final dev = await ZIdentity.generate();
       final laptop = await acct.signDeviceCert(
-          deviceEdPub: dev.edPub, deviceXPub: dev.xPub, deviceId: 'laptop');
+        deviceEdPub: dev.edPub,
+        deviceXPub: dev.xPub,
+        deviceId: 'laptop',
+      );
       devices = [acct.deviceCert, laptop];
       // Exactly what `_migrateDeviceListToV2` produces: a dual-signed list.
       list = await acct.signDeviceList(devices, 2);
     });
 
-    test('1. a dual-signed list reports the v1 fingerprint an old client computes',
-        () async {
-      expect(list.sig2, isNotNull, reason: 'the migration dual-signs');
-      expect(await list.fingerprint(),
+    test(
+      '1. a dual-signed list reports the v1 fingerprint an old client computes',
+      () async {
+        expect(list.sig2, isNotNull, reason: 'the migration dual-signs');
+        expect(
+          await list.fingerprint(),
           await deviceListFingerprint(list.version, devices),
           reason: 'a not-yet-migrated contact computes the v1 fingerprint for '
               'this list; a current one must report the same, or every mixed '
-              'pair sees a phantom split at the same version');
-    });
+              'pair sees a phantom split at the same version',
+        );
+      },
+    );
 
-    test('2. the ML-DSA on a dual-signed list verifies over the v1 input',
-        () async {
-      final sig =
-          await HybridDeviceListSignature.sign(accountKey: pq, list: list);
-      // What a 3.5.7 client checks: the ML-DSA over the v1 signing input.
-      final okOldClient = pqDsaVerify(pq.publicKey.mlPub,
-          SignedDeviceList.signingInput(list.version, devices), sig.mlSig);
-      expect(okOldClient, isTrue,
+    test(
+      '2. the ML-DSA on a dual-signed list verifies over the v1 input',
+      () async {
+        final sig = await HybridDeviceListSignature.sign(
+          accountKey: pq,
+          list: list,
+        );
+        // What a 3.5.7 client checks: the ML-DSA over the v1 signing input.
+        final okOldClient = pqDsaVerify(
+          pq.publicKey.mlPub,
+          SignedDeviceList.signingInput(list.version, devices),
+          sig.mlSig,
+        );
+        expect(
+          okOldClient,
+          isTrue,
           reason: 'a not-yet-migrated client verifies the ML-DSA over the v1 '
               'input; signing it over v2 is what raised the false '
-              'pqSignatureMissing');
-      // And a current client still verifies it (the two agree, not just the old).
-      expect(await sig.verifies(list, pq.publicKey.mlPub), isTrue);
-    });
+              'pqSignatureMissing',
+        );
+        // And a current client still verifies it (the two agree, not just the old).
+        expect(await sig.verifies(list, pq.publicKey.mlPub), isTrue);
+      },
+    );
 
-    test('3. a current client still verifies its own dual-signed list', () async {
-      // The classical v2 signature is still produced and still enforced in
-      // verify() — holding the fingerprint and ML-DSA at v1 does not touch it.
-      expect(await list.verify(), isTrue);
-    });
+    test(
+      '3. a current client still verifies its own dual-signed list',
+      () async {
+        // The classical v2 signature is still produced and still enforced in
+        // verify() — holding the fingerprint and ML-DSA at v1 does not touch it.
+        expect(await list.verify(), isTrue);
+      },
+    );
   });
 }

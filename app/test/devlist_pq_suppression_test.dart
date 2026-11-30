@@ -51,13 +51,17 @@ void main() {
     final portProbe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = portProbe.port;
     await portProbe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -102,38 +106,45 @@ void main() {
     final id = stored == null
         ? await ZIdentity.generate()
         : await ZIdentity.fromJson(
-            (jsonDecode(stored) as Map).cast<String, Object?>());
+            (jsonDecode(stored) as Map).cast<String, Object?>(),
+          );
     if (stored == null) {
       await vault.kvPut('identity', jsonEncode(id.toJson()));
     }
     final ready = Completer<ChatService>();
     ChatService? made;
-    runZonedGuarded(() async {
-      try {
-        final svc = await ChatService.init(
+    runZonedGuarded(
+      () async {
+        try {
+          final svc = await ChatService.init(
             vault: vault,
             identity: id,
             displayName: name,
-            transport:
-                Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'));
-        made = svc;
-        svc.pqListDelay = const Duration(milliseconds: 150);
-        svc.devlistGrace = const Duration(seconds: 3);
-        services.add(svc);
-        ready.complete(svc);
-      } catch (e, st) {
-        ready.completeError(e, st);
-      }
-    }, (e, st) {
-      final svc = made;
-      if (svc != null &&
-          stopped.contains(svc) &&
-          e is DatabaseException &&
-          e.isDatabaseClosedError()) {
-        return;
-      }
-      strays.add('$name: $e\n$st');
-    });
+            transport: Transport(
+              identity: id,
+              serverUrl: 'ws://127.0.0.1:$port',
+            ),
+          );
+          made = svc;
+          svc.pqListDelay = const Duration(milliseconds: 150);
+          svc.devlistGrace = const Duration(seconds: 3);
+          services.add(svc);
+          ready.complete(svc);
+        } catch (e, st) {
+          ready.completeError(e, st);
+        }
+      },
+      (e, st) {
+        final svc = made;
+        if (svc != null &&
+            stopped.contains(svc) &&
+            e is DatabaseException &&
+            e.isDatabaseClosedError()) {
+          return;
+        }
+        strays.add('$name: $e\n$st');
+      },
+    );
     return ready.future;
   }
 
@@ -149,9 +160,11 @@ void main() {
     return start(name, at: dir);
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 25),
-      String what = ''}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 25),
+    String what = '',
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -163,140 +176,203 @@ void main() {
 
   /// Two accounts talking, the second with a linked device so it has a list
   /// worth signing.
-  Future<(ChatService, ChatService)> pairWithDevice(String a, String b,
-      {PqListSuppression mode = PqListSuppression.none}) async {
+  Future<(ChatService, ChatService)> pairWithDevice(
+    String a,
+    String b, {
+    PqListSuppression mode = PqListSuppression.none,
+  }) async {
     final x = await start(a);
     final y = await start(b);
     // Set BEFORE the list exists: delivery follows signing by 150 ms here, so
     // switching it afterwards would race the thing being modelled.
     y.debugSuppressPqList = mode;
-    await waitUntil(() => x.transport.isConnected && y.transport.isConnected,
-        what: 'connected');
+    await waitUntil(
+      () => x.transport.isConnected && y.transport.isConnected,
+      what: 'connected',
+    );
     await x.addContactFromCode(await y.myContactCode());
     await y.addContactFromCode(await x.myContactCode());
     await x.sendText(y.myRid, 'hi');
     await y.sendText(x.myRid, 'hi back');
     final acct = await y.accountIdentity();
     final laptop = await ZIdentity.generate();
-    await y.addMyDevice(await acct.signDeviceCert(
+    await y.addMyDevice(
+      await acct.signDeviceCert(
         deviceEdPub: laptop.edPub,
         deviceXPub: laptop.xPub,
-        deviceId: 'laptop'));
+        deviceId: 'laptop',
+      ),
+    );
     return (x, y);
   }
 
   test('the honest case raises nothing', () async {
     final (alice, ben) = await pairWithDevice('h1', 'h2');
     await waitUntil(
-        () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
-        what: 'settles');
+      () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
+      what: 'settles',
+    );
     await Future<void>.delayed(alice.devlistGrace * 2);
     await ben.sendText(alice.myRid, 'still here');
     await Future<void>.delayed(const Duration(seconds: 1));
     expect(alice.pqListAlerts[ben.myRid], isNull);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('a contact whose client never signs its lists is NOT accused', () async {
-    // The cry-wolf case, and the reason the claim exists. An older v3 build
-    // has a post-quantum identity — it emits `pqid`, so its contacts reach
-    // `hybrid` — and simply never signs its device lists. Nothing has been
-    // suppressed and nobody is under attack; treating this as an alarm would
-    // teach people that the alarm means nothing.
-    final (alice, ben) =
-        await pairWithDevice('o1', 'o2', mode: PqListSuppression.silent);
-    // Keep talking well past the grace period: an alarm that needed silence
-    // to stay quiet would not be worth much.
-    for (var i = 0; i < 8; i++) {
-      await ben.sendText(alice.myRid, 'hello from an older build $i');
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-    }
-
-    expect(alice.deviceAssuranceWith(ben.myRid), DeviceAssurance.classical,
-        reason: 'honestly reported as classical…');
-    expect(alice.pqListAlerts[ben.myRid], isNull,
-        reason: '…but not as an attack');
-  }, timeout: const Timeout(Duration(minutes: 3)));
-
-  test('a signature dropped in flight is asked for again, not alarmed about',
-      () async {
-    // Most losses are innocent: a connection dropped mid-send, an outbox that
-    // did not flush. Alarming on the first miss would make the alarm noise, so
-    // the claim triggers a request first.
-    final (alice, ben) =
-        await pairWithDevice('d1', 'd2', mode: PqListSuppression.claimOnly);
-    unawaited(() async {
-      for (var i = 0; i < 40; i++) {
-        try {
-          await ben.sendText(alice.myRid, 'ping $i');
-        } catch (_) {}
-        await Future<void>.delayed(const Duration(milliseconds: 400));
+  test(
+    'a contact whose client never signs its lists is NOT accused',
+    () async {
+      // The cry-wolf case, and the reason the claim exists. An older v3 build
+      // has a post-quantum identity — it emits `pqid`, so its contacts reach
+      // `hybrid` — and simply never signs its device lists. Nothing has been
+      // suppressed and nobody is under attack; treating this as an alarm would
+      // teach people that the alarm means nothing.
+      final (alice, ben) = await pairWithDevice(
+        'o1',
+        'o2',
+        mode: PqListSuppression.silent,
+      );
+      // Keep talking well past the grace period: an alarm that needed silence
+      // to stay quiet would not be worth much.
+      for (var i = 0; i < 8; i++) {
+        await ben.sendText(alice.myRid, 'hello from an older build $i');
+        await Future<void>.delayed(const Duration(milliseconds: 600));
       }
-    }());
-    await waitUntil(() => alice.pqListRequestsSent(ben.myRid) > 0,
-        what: 'alice asks for the signature she was told about');
-    // Delivery resumes, as it would when the connection recovers.
-    ben.debugSuppressPqList = PqListSuppression.none;
-    await waitUntil(
+
+      expect(
+        alice.deviceAssuranceWith(ben.myRid),
+        DeviceAssurance.classical,
+        reason: 'honestly reported as classical…',
+      );
+      expect(
+        alice.pqListAlerts[ben.myRid],
+        isNull,
+        reason: '…but not as an attack',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'a signature dropped in flight is asked for again, not alarmed about',
+    () async {
+      // Most losses are innocent: a connection dropped mid-send, an outbox that
+      // did not flush. Alarming on the first miss would make the alarm noise, so
+      // the claim triggers a request first.
+      final (alice, ben) = await pairWithDevice(
+        'd1',
+        'd2',
+        mode: PqListSuppression.claimOnly,
+      );
+      unawaited(() async {
+        for (var i = 0; i < 40; i++) {
+          try {
+            await ben.sendText(alice.myRid, 'ping $i');
+          } catch (_) {}
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+        }
+      }());
+      await waitUntil(
+        () => alice.pqListRequestsSent(ben.myRid) > 0,
+        what: 'alice asks for the signature she was told about',
+      );
+      // Delivery resumes, as it would when the connection recovers.
+      ben.debugSuppressPqList = PqListSuppression.none;
+      await waitUntil(
         () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
-        what: 'the repair works');
-    expect(alice.pqListAlerts[ben.myRid], isNull,
-        reason: 'a loss that repairs itself is not an attack');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+        what: 'the repair works',
+      );
+      expect(
+        alice.pqListAlerts[ben.myRid],
+        isNull,
+        reason: 'a loss that repairs itself is not an attack',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  test('a signature suppressed persistently is surfaced', () async {
-    // The attack §18.9 names. Ben's client says, inside the ratchet where it
-    // cannot be stripped, that it has sent the signature; Alice never receives
-    // one, and asking does not help. Something between them is removing the
-    // one envelope that carries post-quantum protection, and Alice is told —
-    // because a list that stays classical for ever is exactly what an attacker
-    // wants and exactly what looks like nothing at all.
-    final (alice, ben) =
-        await pairWithDevice('s1', 's2', mode: PqListSuppression.claimOnly);
-    unawaited(() async {
-      for (var i = 0; i < 60; i++) {
-        try {
-          await ben.sendText(alice.myRid, 'ping $i');
-        } catch (_) {}
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-      }
-    }());
-    await waitUntil(() => alice.pqListAlerts[ben.myRid] != null,
+  test(
+    'a signature suppressed persistently is surfaced',
+    () async {
+      // The attack §18.9 names. Ben's client says, inside the ratchet where it
+      // cannot be stripped, that it has sent the signature; Alice never receives
+      // one, and asking does not help. Something between them is removing the
+      // one envelope that carries post-quantum protection, and Alice is told —
+      // because a list that stays classical for ever is exactly what an attacker
+      // wants and exactly what looks like nothing at all.
+      final (alice, ben) = await pairWithDevice(
+        's1',
+        's2',
+        mode: PqListSuppression.claimOnly,
+      );
+      unawaited(() async {
+        for (var i = 0; i < 60; i++) {
+          try {
+            await ben.sendText(alice.myRid, 'ping $i');
+          } catch (_) {}
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+      }());
+      await waitUntil(
+        () => alice.pqListAlerts[ben.myRid] != null,
         timeout: const Duration(seconds: 40),
-        what: 'alice is told the signature never arrives');
-    // A kind, not a sentence: the name is not what is stored (the screen
-    // supplies it), and the words are chosen in the reader's language when
-    // the banner is drawn.
-    expect(alice.pqListAlerts[ben.myRid],
-        devlistAlertBody(DevlistAlertKind.pqSignatureMissing));
-    expect(
-        devlistAlertText(AppLocalizationsEn(),
-            alice.pqListAlerts[ben.myRid]!, 'Ben'),
-        allOf(contains('post-quantum'), contains('Ben')));
-    expect(alice.deviceAssuranceWith(ben.myRid), DeviceAssurance.classical,
-        reason: 'and nothing was accepted on the strength of the claim');
-
-    // And it outlives a restart. Ben's list is held here — the claim is
-    // judged over it — so the start that drops a banner raised over no list
-    // (4.7.1) keeps this one, and the row it stands in.
-    expect(await alice.vault.kvGet('cdev_${ben.myRid}'), isNotNull,
-        reason: "the premise: Ben's list is held here");
-    final alice2 = await restart(alice);
-    expect(alice2.pqListAlerts[ben.myRid],
+        what: 'alice is told the signature never arrives',
+      );
+      // A kind, not a sentence: the name is not what is stored (the screen
+      // supplies it), and the words are chosen in the reader's language when
+      // the banner is drawn.
+      expect(
+        alice.pqListAlerts[ben.myRid],
         devlistAlertBody(DevlistAlertKind.pqSignatureMissing),
-        reason: 'shown again after the restart');
-    expect(await alice2.vault.kvGet('pql_alert_${ben.myRid}'),
-        devlistAlertBody(DevlistAlertKind.pqSignatureMissing),
-        reason: 'and still kept');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      );
+      expect(
+        devlistAlertText(
+          AppLocalizationsEn(),
+          alice.pqListAlerts[ben.myRid]!,
+          'Ben',
+        ),
+        allOf(contains('post-quantum'), contains('Ben')),
+      );
+      expect(
+        alice.deviceAssuranceWith(ben.myRid),
+        DeviceAssurance.classical,
+        reason: 'and nothing was accepted on the strength of the claim',
+      );
 
-  test('a contact deleted and added back in the same run comes back without '
+      // And it outlives a restart. Ben's list is held here — the claim is
+      // judged over it — so the start that drops a banner raised over no list
+      // (4.7.1) keeps this one, and the row it stands in.
+      expect(
+        await alice.vault.kvGet('cdev_${ben.myRid}'),
+        isNotNull,
+        reason: "the premise: Ben's list is held here",
+      );
+      final alice2 = await restart(alice);
+      expect(
+        alice2.pqListAlerts[ben.myRid],
+        devlistAlertBody(DevlistAlertKind.pqSignatureMissing),
+        reason: 'shown again after the restart',
+      );
+      expect(
+        await alice2.vault.kvGet('pql_alert_${ben.myRid}'),
+        devlistAlertBody(DevlistAlertKind.pqSignatureMissing),
+        reason: 'and still kept',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+      'a contact deleted and added back in the same run comes back without '
       'the banner the deleted one had', () async {
     // Raised as above. Then Alice deletes Ben and adds him back from his
     // code without restarting: the row the banner stood in went with him
     // (`pql_alert_`), and until 2026-10-29 the banner itself stayed in
     // memory and came back with him.
-    final (alice, ben) =
-        await pairWithDevice('s7', 's8', mode: PqListSuppression.claimOnly);
+    final (alice, ben) = await pairWithDevice(
+      's7',
+      's8',
+      mode: PqListSuppression.claimOnly,
+    );
     var pinging = true;
     final pings = () async {
       for (var i = 0; pinging && i < 60; i++) {
@@ -307,17 +383,22 @@ void main() {
       }
     }();
     addTearDown(() => pinging = false);
-    await waitUntil(() => alice.pqListAlerts[ben.myRid] != null,
-        timeout: const Duration(seconds: 40),
-        what: 'alice is told the signature never arrives');
+    await waitUntil(
+      () => alice.pqListAlerts[ben.myRid] != null,
+      timeout: const Duration(seconds: 40),
+      what: 'alice is told the signature never arrives',
+    );
     pinging = false;
     await pings;
 
     await alice.deleteContact(ben.myRid);
     expect(await alice.vault.kvGet('pql_alert_${ben.myRid}'), isNull);
     await alice.addContactFromCode(await ben.myContactCode());
-    expect(alice.pqListAlerts[ben.myRid], isNull,
-        reason: 'a contact added back starts from nothing');
+    expect(
+      alice.pqListAlerts[ben.myRid],
+      isNull,
+      reason: 'a contact added back starts from nothing',
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   // 4.7.1: the claim judged where there is a list to judge it over. An
@@ -329,12 +410,15 @@ void main() {
   // 16 384-bucket `dlpq`, and the banner, on every such contact. The
   // rehearsal of 2026-10-28 found it in vaults from v3.10.1, v4.3.2 and
   // v4.6.0 alike.
-  test('a contact still at list version 1, its signature arrived, is neither '
+  test(
+      'a contact still at list version 1, its signature arrived, is neither '
       'asked nor accused', () async {
     final x = await start('sd1');
     final y = await start('sd2');
-    await waitUntil(() => x.transport.isConnected && y.transport.isConnected,
-        what: 'connected');
+    await waitUntil(
+      () => x.transport.isConnected && y.transport.isConnected,
+      what: 'connected',
+    );
     await x.addContactFromCode(await y.myContactCode());
     await y.addContactFromCode(await x.myContactCode());
     await x.sendText(y.myRid, 'hi');
@@ -349,8 +433,11 @@ void main() {
       await y.sendText(x.myRid, 'still here');
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
-    expect(await x.vault.kvGet('cdev_${y.myRid}'), isNull,
-        reason: 'a list still at version 1 is never sent');
+    expect(
+      await x.vault.kvGet('cdev_${y.myRid}'),
+      isNull,
+      reason: 'a list still at version 1 is never sent',
+    );
     // Talk well past the grace: every message claims the signature.
     final until = DateTime.now().add(x.devlistGrace * 2);
     var i = 0;
@@ -360,37 +447,56 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 300));
     }
     await waitUntil(
-        () => (x.messagesByChat[y.myRid] ?? const <ChatMessage>[])
-            .any((m) => m.body == 'claim ${i - 1}'),
-        what: 'the last claim read');
-    expect(x.pqListRequestsSent(y.myRid), 0,
-        reason: 'nothing asked: the signature it claims is held');
-    expect(x.pqListAlerts[y.myRid], isNull,
-        reason: 'and nobody accused of removing it');
+      () => (x.messagesByChat[y.myRid] ?? const <ChatMessage>[]).any(
+        (m) => m.body == 'claim ${i - 1}',
+      ),
+      what: 'the last claim read',
+    );
+    expect(
+      x.pqListRequestsSent(y.myRid),
+      0,
+      reason: 'nothing asked: the signature it claims is held',
+    );
+    expect(
+      x.pqListAlerts[y.myRid],
+      isNull,
+      reason: 'and nobody accused of removing it',
+    );
     expect(await x.vault.kvGet('pql_alert_${y.myRid}'), isNull);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('a banner an earlier build raised over a contact with no list held '
+  test(
+      'a banner an earlier build raised over a contact with no list held '
       'is gone at the next start', () async {
     var x = await start('sd3');
     final y = await start('sd4');
-    await waitUntil(() => x.transport.isConnected && y.transport.isConnected,
-        what: 'connected');
+    await waitUntil(
+      () => x.transport.isConnected && y.transport.isConnected,
+      what: 'connected',
+    );
     // x adds y and y never answers, so nothing of y's is in flight at x when
     // x stops: the vault closes under no inbound work.
     await x.addContactFromCode(await y.myContactCode());
-    await waitUntil(() => y.requests.isNotEmpty,
-        what: "x's request reached y, so x has nothing left to send");
+    await waitUntil(
+      () => y.requests.isNotEmpty,
+      what: "x's request reached y, so x has nothing left to send",
+    );
     // What a build before 4.7.1 left in the vault for this contact.
     final body = devlistAlertBody(DevlistAlertKind.pqSignatureMissing);
     await x.vault.kvPut('pql_alert_${y.myRid}', body, sensitive: false);
     x = await restart(x);
     expect(x.contacts.containsKey(y.myRid), isTrue);
     expect(await x.vault.kvGet('cdev_${y.myRid}'), isNull);
-    expect(x.pqListAlerts[y.myRid], isNull,
-        reason: 'raised on no evidence, so not shown');
-    expect(await x.vault.kvGet('pql_alert_${y.myRid}'), isNull,
-        reason: 'and not kept');
+    expect(
+      x.pqListAlerts[y.myRid],
+      isNull,
+      reason: 'raised on no evidence, so not shown',
+    );
+    expect(
+      await x.vault.kvGet('pql_alert_${y.myRid}'),
+      isNull,
+      reason: 'and not kept',
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   // 4.9.2: a signature that has arrived is not missing, whether or not it can
@@ -406,13 +512,22 @@ void main() {
   Future<void> linkLaptop(ChatService y) async {
     final acct = await y.accountIdentity();
     final laptop = await ZIdentity.generate();
-    await y.addMyDevice(await acct.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'laptop'));
+    await y.addMyDevice(
+      await acct.signDeviceCert(
+        deviceEdPub: laptop.edPub,
+        deviceXPub: laptop.xPub,
+        deviceId: 'laptop',
+      ),
+    );
   }
 
   /// [y] talks to [x] for twice [x]'s grace — every message claims the
   /// signature it sent — and [x] reads the last of it.
-  Future<void> claimPastTheGrace(ChatService x, ChatService y, String tag) async {
+  Future<void> claimPastTheGrace(
+    ChatService x,
+    ChatService y,
+    String tag,
+  ) async {
     final until = DateTime.now().add(x.devlistGrace * 2);
     var i = 0;
     while (DateTime.now().isBefore(until)) {
@@ -421,25 +536,32 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 300));
     }
     await waitUntil(
-        () => (x.messagesByChat[y.myRid] ?? const <ChatMessage>[])
-            .any((m) => m.body == '$tag ${i - 1}'),
-        what: 'the last claim read');
+      () => (x.messagesByChat[y.myRid] ?? const <ChatMessage>[]).any(
+        (m) => m.body == '$tag ${i - 1}',
+      ),
+      what: 'the last claim read',
+    );
   }
 
-  test('a contact whose key is only a candidate here, added by accepting '
+  test(
+      'a contact whose key is only a candidate here, added by accepting '
       'their request, its signature arrived, is neither asked nor accused, '
       'and a banner an earlier build raised over one is gone at the next '
       'start', () async {
     var x = await start('cq1');
     final y = await start('cq2');
-    await waitUntil(() => x.transport.isConnected && y.transport.isConnected,
-        what: 'connected');
+    await waitUntil(
+      () => x.transport.isConnected && y.transport.isConnected,
+      what: 'connected',
+    );
     // y adds x from x's code, and x accepts y's request: what x holds of y
     // names no commitment, so y's post-quantum key is only a candidate here
     // until the two compare the number (ADR 0021).
     await y.addContactFromCode(await x.myContactCode());
-    await waitUntil(() => x.requestsByRid.containsKey(y.myRid),
-        what: "y's request reached x");
+    await waitUntil(
+      () => x.requestsByRid.containsKey(y.myRid),
+      what: "y's request reached x",
+    );
     await x.acceptRequest(y.myRid);
     await linkLaptop(y);
     final deadline = DateTime.now().add(const Duration(seconds: 25));
@@ -452,43 +574,66 @@ void main() {
       await y.sendText(x.myRid, 'list ${n++}');
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
-    expect(x.contacts[y.myRid]!.pqPub, isNull,
-        reason: "the premise: y's key not established here");
-    expect(x.deviceAssuranceWith(y.myRid), DeviceAssurance.classical,
-        reason: 'so the signature cannot be checked yet');
+    expect(
+      x.contacts[y.myRid]!.pqPub,
+      isNull,
+      reason: "the premise: y's key not established here",
+    );
+    expect(
+      x.deviceAssuranceWith(y.myRid),
+      DeviceAssurance.classical,
+      reason: 'so the signature cannot be checked yet',
+    );
     await claimPastTheGrace(x, y, 'claim');
-    expect(x.pqListAlerts[y.myRid], isNull,
-        reason: 'nobody accused of removing a signature that came');
+    expect(
+      x.pqListAlerts[y.myRid],
+      isNull,
+      reason: 'nobody accused of removing a signature that came',
+    );
     expect(await x.vault.kvGet('pql_alert_${y.myRid}'), isNull);
-    expect(x.pqListRequestsSent(y.myRid), 0,
-        reason: 'and nothing asked: the signature it claims is held');
+    expect(
+      x.pqListRequestsSent(y.myRid),
+      0,
+      reason: 'and nothing asked: the signature it claims is held',
+    );
 
     // What a build before 4.9.2 left in the vault for this contact.
     final body = devlistAlertBody(DevlistAlertKind.pqSignatureMissing);
     await x.vault.kvPut('pql_alert_${y.myRid}', body, sensitive: false);
     x = await restart(x);
-    expect(x.pqListAlerts[y.myRid], isNull,
-        reason: 'raised over a key not established here, so not shown');
-    expect(await x.vault.kvGet('pql_alert_${y.myRid}'), isNull,
-        reason: 'and not kept');
+    expect(
+      x.pqListAlerts[y.myRid],
+      isNull,
+      reason: 'raised over a key not established here, so not shown',
+    );
+    expect(
+      await x.vault.kvGet('pql_alert_${y.myRid}'),
+      isNull,
+      reason: 'and not kept',
+    );
 
     // Once the two compare the number, the signature held all along makes
     // the list post-quantum, with nothing asked for.
-    await waitUntil(() => x.contacts[y.myRid]!.showsPostQuantumNumber,
-        what: 'the number x and y can compare');
+    await waitUntil(
+      () => x.contacts[y.myRid]!.showsPostQuantumNumber,
+      what: 'the number x and y can compare',
+    );
     await x.setVerified(y.myRid, true);
     await waitUntil(
-        () => x.deviceAssuranceWith(y.myRid) == DeviceAssurance.hybrid,
-        what: "y's list verified post-quantum");
+      () => x.deviceAssuranceWith(y.myRid) == DeviceAssurance.hybrid,
+      what: "y's list verified post-quantum",
+    );
     expect(x.pqListRequestsSent(y.myRid), 0);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('a signature for a list whose update is still on its way is neither '
+  test(
+      'a signature for a list whose update is still on its way is neither '
       'asked for nor reported missing', () async {
     final (alice, ben) = await pairWithDevice('lu1', 'lu2');
     await waitUntil(
-        () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
-        what: 'settles');
+      () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
+      what: 'settles',
+    );
     // Ben's next list, at version 3, does not reach Alice yet — his
     // signature over it does, and his messages claim it.
     alice.debugOnDecrypted = (path, from, dec) {
@@ -502,7 +647,8 @@ void main() {
     final deadline = DateTime.now().add(const Duration(seconds: 25));
     var n = 0;
     while (int.parse(
-            await alice.vault.kvGet('cdev_pq_ver_${ben.myRid}') ?? '0') <
+          await alice.vault.kvGet('cdev_pq_ver_${ben.myRid}') ?? '0',
+        ) <
         3) {
       if (DateTime.now().isAfter(deadline)) {
         fail("Ben's signature over version 3 never reached Alice");
@@ -510,37 +656,58 @@ void main() {
       await ben.sendText(alice.myRid, 'sig ${n++}');
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
-    expect(alice.deviceAssuranceWith(ben.myRid), DeviceAssurance.classical,
-        reason: 'the premise: the list it covers is not held yet');
+    expect(
+      alice.deviceAssuranceWith(ben.myRid),
+      DeviceAssurance.classical,
+      reason: 'the premise: the list it covers is not held yet',
+    );
     await claimPastTheGrace(alice, ben, 'claim');
-    expect(alice.pqListAlerts[ben.myRid], isNull,
-        reason: 'nobody accused of removing a signature that came');
-    expect(alice.pqListRequestsSent(ben.myRid), 0,
-        reason: 'and nothing asked: the signature it claims is held');
+    expect(
+      alice.pqListAlerts[ben.myRid],
+      isNull,
+      reason: 'nobody accused of removing a signature that came',
+    );
+    expect(
+      alice.pqListRequestsSent(ben.myRid),
+      0,
+      reason: 'and nothing asked: the signature it claims is held',
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('a banner an earlier build raised over a contact whose claimed '
+  test(
+      'a banner an earlier build raised over a contact whose claimed '
       'signature is held is gone at the next start', () async {
     var (alice, ben) = await pairWithDevice('hs1', 'hs2');
     await waitUntil(
-        () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
-        what: 'settles');
+      () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
+      what: 'settles',
+    );
     await claimPastTheGrace(alice, ben, 'claim');
-    expect(await alice.vault.kvGet('cdl_claims_${ben.myRid}'), isNotNull,
-        reason: "the premise: Ben's claims of his list are kept");
+    expect(
+      await alice.vault.kvGet('cdl_claims_${ben.myRid}'),
+      isNotNull,
+      reason: "the premise: Ben's claims of his list are kept",
+    );
     // What a build before 4.9.2 could leave for him: one that saw his list
     // classical for a while — an update still on its way — and said his
     // signature never came.
     final body = devlistAlertBody(DevlistAlertKind.pqSignatureMissing);
     await alice.vault.kvPut('pql_alert_${ben.myRid}', body, sensitive: false);
     alice = await restart(alice);
-    expect(alice.pqListAlerts[ben.myRid], isNull,
-        reason: 'the signature for every version he claimed is held');
-    expect(await alice.vault.kvGet('pql_alert_${ben.myRid}'), isNull,
-        reason: 'and not kept');
+    expect(
+      alice.pqListAlerts[ben.myRid],
+      isNull,
+      reason: 'the signature for every version he claimed is held',
+    );
+    expect(
+      await alice.vault.kvGet('pql_alert_${ben.myRid}'),
+      isNull,
+      reason: 'and not kept',
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('a relay that drops every envelope of the 16 384 bucket on its way to '
+  test(
+      'a relay that drops every envelope of the 16 384 bucket on its way to '
       "someone who scanned the contact's code, so that neither their key nor "
       'their list signature arrives, is reported, and the banner outlives a '
       'restart', () async {
@@ -568,8 +735,9 @@ void main() {
 
     alice.debugOnDecrypted = relay;
     await waitUntil(
-        () => alice.transport.isConnected && ben.transport.isConnected,
-        what: 'connected');
+      () => alice.transport.isConnected && ben.transport.isConnected,
+      what: 'connected',
+    );
     await alice.addContactFromCode(await ben.myContactCode());
     await ben.addContactFromCode(await alice.myContactCode());
     await alice.sendText(ben.myRid, 'hi');
@@ -585,38 +753,61 @@ void main() {
       }
     }();
     try {
-      await waitUntil(() => alice.pqListAlerts[ben.myRid] != null,
-          timeout: const Duration(seconds: 40),
-          what: 'alice is told the signature never arrives');
+      await waitUntil(
+        () => alice.pqListAlerts[ben.myRid] != null,
+        timeout: const Duration(seconds: 40),
+        what: 'alice is told the signature never arrives',
+      );
     } finally {
       pinging = false;
       await pings;
     }
     final c = alice.contacts[ben.myRid]!;
-    expect(c.pqCommit, isNotNull,
-        reason: "the premise: Ben's code committed to his key");
+    expect(
+      c.pqCommit,
+      isNotNull,
+      reason: "the premise: Ben's code committed to his key",
+    );
     expect(c.pqPub, isNull, reason: 'and the key it committed to never came');
-    expect(dropped, unorderedEquals(<String>['pqid', 'dlpq']),
-        reason: 'what rode in that bucket: his key and his signature, and '
-            'nothing else');
-    expect(await alice.vault.kvGet('cdev_${ben.myRid}'), isNotNull,
-        reason: 'his list did come, in the 4 096 bucket');
-    expect(alice.pqListRequestsSent(ben.myRid), 3,
-        reason: 'asked for three times first');
-    expect(alice.pqListAlerts[ben.myRid],
-        devlistAlertBody(DevlistAlertKind.pqSignatureMissing));
-    expect(alice.deviceAssuranceWith(ben.myRid), DeviceAssurance.classical,
-        reason: 'and nothing accepted on the strength of the claim');
+    expect(
+      dropped,
+      unorderedEquals(<String>['pqid', 'dlpq']),
+      reason: 'what rode in that bucket: his key and his signature, and '
+          'nothing else',
+    );
+    expect(
+      await alice.vault.kvGet('cdev_${ben.myRid}'),
+      isNotNull,
+      reason: 'his list did come, in the 4 096 bucket',
+    );
+    expect(
+      alice.pqListRequestsSent(ben.myRid),
+      3,
+      reason: 'asked for three times first',
+    );
+    expect(
+      alice.pqListAlerts[ben.myRid],
+      devlistAlertBody(DevlistAlertKind.pqSignatureMissing),
+    );
+    expect(
+      alice.deviceAssuranceWith(ben.myRid),
+      DeviceAssurance.classical,
+      reason: 'and nothing accepted on the strength of the claim',
+    );
 
     // A code committed to the key, so the start keeps the banner; the relay
     // still drops that bucket.
     alice = await restart(alice);
     alice.debugOnDecrypted = relay;
-    expect(alice.pqListAlerts[ben.myRid],
-        devlistAlertBody(DevlistAlertKind.pqSignatureMissing),
-        reason: 'shown again after the restart');
-    expect(await alice.vault.kvGet('pql_alert_${ben.myRid}'),
-        devlistAlertBody(DevlistAlertKind.pqSignatureMissing),
-        reason: 'and still kept');
+    expect(
+      alice.pqListAlerts[ben.myRid],
+      devlistAlertBody(DevlistAlertKind.pqSignatureMissing),
+      reason: 'shown again after the restart',
+    );
+    expect(
+      await alice.vault.kvGet('pql_alert_${ben.myRid}'),
+      devlistAlertBody(DevlistAlertKind.pqSignatureMissing),
+      reason: 'and still kept',
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

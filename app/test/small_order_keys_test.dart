@@ -67,8 +67,11 @@ class _AckSpy extends Transport {
 final Uint8List _forged = Uint8List(64)..[0] = 1;
 
 /// The Ed25519 point of order 2.
-final Uint8List _order2 = Uint8List.fromList(
-    [0xec, for (var i = 0; i < 30; i++) 0xff, 0x7f]);
+final Uint8List _order2 = Uint8List.fromList([
+  0xec,
+  for (var i = 0; i < 30; i++) 0xff,
+  0x7f,
+]);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -102,10 +105,12 @@ void main() {
   /// A client on [dir] (a new one when null) as [id]; [before] runs on its
   /// vault before the service starts, as an earlier build's writes would
   /// have.
-  Future<(ChatService, _AckSpy)> start(String name,
-      {Directory? dir,
-      ZIdentity? id,
-      Future<void> Function(Vault v)? before}) async {
+  Future<(ChatService, _AckSpy)> start(
+    String name, {
+    Directory? dir,
+    ZIdentity? id,
+    Future<void> Function(Vault v)? before,
+  }) async {
     dir ??= await Directory.systemTemp.createTemp('z_small_$name');
     temps.add(dir);
     final vault = await Vault.open(rootOverride: dir);
@@ -117,26 +122,33 @@ void main() {
     final spy = _AckSpy(me);
     final ready = Completer<ChatService>();
     ChatService? made;
-    runZonedGuarded(() async {
-      try {
-        final svc = await ChatService.init(
-            vault: vault, identity: me, displayName: name, transport: spy);
-        made = svc;
-        services.add(svc);
-        ready.complete(svc);
-      } catch (e, st) {
-        ready.completeError(e, st);
-      }
-    }, (e, st) {
-      final svc = made;
-      if (svc != null &&
-          stopped.contains(svc) &&
-          e is DatabaseException &&
-          e.isDatabaseClosedError()) {
-        return;
-      }
-      strays.add('$name: $e\n$st');
-    });
+    runZonedGuarded(
+      () async {
+        try {
+          final svc = await ChatService.init(
+            vault: vault,
+            identity: me,
+            displayName: name,
+            transport: spy,
+          );
+          made = svc;
+          services.add(svc);
+          ready.complete(svc);
+        } catch (e, st) {
+          ready.completeError(e, st);
+        }
+      },
+      (e, st) {
+        final svc = made;
+        if (svc != null &&
+            stopped.contains(svc) &&
+            e is DatabaseException &&
+            e.isDatabaseClosedError()) {
+          return;
+        }
+        strays.add('$name: $e\n$st');
+      },
+    );
     return (await ready.future, spy);
   }
 
@@ -149,16 +161,26 @@ void main() {
   }
 
   Future<int> carry(ChatService from, ChatService to) async {
-    final rows = await from.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [to.myRid], orderBy: 'seq');
-    await from.vault.db
-        .delete('outbox', where: 'rid = ?', whereArgs: [to.myRid]);
+    final rows = await from.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+      orderBy: 'seq',
+    );
+    await from.vault.db.delete(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+    );
     for (final r in rows) {
-      await to.debugInbound(RelayInbound(
+      await to.debugInbound(
+        RelayInbound(
           id: r['id'] as String,
           from: '',
           payload: r['payload'] as String,
-          serverTs: DateTime.now().millisecondsSinceEpoch));
+          serverTs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
     }
     return rows.length;
   }
@@ -184,8 +206,11 @@ void main() {
   /// Waits on [cond] with a deadline, carrying what [all] have queued for
   /// each other between looks — a group's list and its messages leave
   /// through its fan-out queue, a step ahead of the outbox.
-  Future<void> deliverUntil(List<ChatService> all, bool Function() cond,
-      {required String what}) async {
+  Future<void> deliverUntil(
+    List<ChatService> all,
+    bool Function() cond, {
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(const Duration(seconds: 30));
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -201,26 +226,32 @@ void main() {
 
   List<String> texts(ChatService s, String thread, String kind) => [
         for (final m in s.messagesByChat[thread] ?? const [])
-          if (m.kind == kind) m.body
+          if (m.kind == kind) m.body,
       ];
 
   /// A "person" whose identity key is the point of order 2: a genuine X25519
   /// key, and a binding "signed" with R the identity and S = 0.
   Future<ContactBundle> smallOrderPerson(String name) async {
-    final x = await (await X25519().newKeyPairFromSeed(randomBytes(32)))
+    final x = await (await X25519().newKeyPairFromSeed(
+      randomBytes(32),
+    ))
         .extractPublicKey();
     return ContactBundle(
-        edPub: _order2,
-        xPub: Uint8List.fromList(x.bytes),
-        bindingSig: _forged,
-        displayName: name);
+      edPub: _order2,
+      xPub: Uint8List.fromList(x.bytes),
+      bindingSig: _forged,
+      displayName: name,
+    );
   }
 
   /// [b] as a contact row, written the way the app writes one — what a build
   /// before this release left in the vault of anyone it reached through a
   /// group's list or a request.
-  Future<void> holdContact(Vault v, ContactBundle b,
-      {bool requested = false}) async {
+  Future<void> holdContact(
+    Vault v,
+    ContactBundle b, {
+    bool requested = false,
+  }) async {
     await v.db.insert('contacts', {
       'rid': await b.routingId(),
       'enc_bundle': await v.seal(jsonEncode(b.toJson())),
@@ -234,69 +265,98 @@ void main() {
 
   /// A contact request "from" [b], sealed to [to] as from [b]'s routing id,
   /// and handed to [to] as the relay would.
-  Future<String> requestFrom(ContactBundle b, ChatService to,
-      {required String id}) async {
+  Future<String> requestFrom(
+    ContactBundle b,
+    ChatService to, {
+    required String id,
+  }) async {
     final req = ContactRequest(
-        bundle: b,
-        toRid: to.myRid,
-        ts: DateTime.now().millisecondsSinceEpoch,
-        sig: _forged);
+      bundle: b,
+      toRid: to.myRid,
+      ts: DateTime.now().millisecondsSinceEpoch,
+      sig: _forged,
+    );
     final blob = await SealedEnvelope.seal(
-        toXPub: to.identity.xPub,
-        fromRid: await b.routingId(),
-        payload: req.encode());
-    await to.debugInbound(RelayInbound(
+      toXPub: to.identity.xPub,
+      fromRid: await b.routingId(),
+      payload: req.encode(),
+    );
+    await to.debugInbound(
+      RelayInbound(
         id: id,
         from: '',
         payload: blob,
-        serverTs: DateTime.now().millisecondsSinceEpoch));
+        serverTs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
     return id;
   }
 
-  test('1. a group list naming a member of small order is taken without them',
-      () async {
-    final (alice, _) = await start('alice');
-    final (bob, _) = await start('bob');
-    final (carol, _) = await start('carol');
-    await befriend(alice, bob);
-    await befriend(bob, carol); // Alice and Carol have never met
-    final mallory = await smallOrderPerson('Mallory');
-    final malRid = await mallory.routingId();
-    // Bob's vault holds Mallory, as a build before this one would have taken
-    // them in; his list carries every member's bundle as he holds it.
-    await holdContact(bob.vault, mallory);
-    await bob.reloadContacts();
-    expect(bob.contacts[malRid], isNotNull);
+  test(
+    '1. a group list naming a member of small order is taken without them',
+    () async {
+      final (alice, _) = await start('alice');
+      final (bob, _) = await start('bob');
+      final (carol, _) = await start('carol');
+      await befriend(alice, bob);
+      await befriend(bob, carol); // Alice and Carol have never met
+      final mallory = await smallOrderPerson('Mallory');
+      final malRid = await mallory.routingId();
+      // Bob's vault holds Mallory, as a build before this one would have taken
+      // them in; his list carries every member's bundle as he holds it.
+      await holdContact(bob.vault, mallory);
+      await bob.reloadContacts();
+      expect(bob.contacts[malRid], isNotNull);
 
-    final gid =
-        await bob.createGroup('Trio', [alice.myRid, carol.myRid, malRid]);
-    await deliverUntil([alice, bob, carol],
+      final gid = await bob.createGroup('Trio', [
+        alice.myRid,
+        carol.myRid,
+        malRid,
+      ]);
+      await deliverUntil(
+        [alice, bob, carol],
         () => alice.groups[gid] != null && carol.groups[gid] != null,
-        what: 'the list reaches Alice and Carol');
+        what: 'the list reaches Alice and Carol',
+      );
 
-    final g = alice.groups[gid]!;
-    expect(g.memberRids, isNot(contains(malRid)),
-        reason: 'a member whose key is of small order is not taken in');
-    expect(alice.contacts[malRid], isNull,
-        reason: 'nor added as a contact');
-    expect(g.memberRids, containsAll([bob.myRid, carol.myRid]),
-        reason: 'the rest of the list applies');
-    expect(alice.contacts[carol.myRid], isNotNull,
-        reason: 'an honest member is taken in as the list says');
+      final g = alice.groups[gid]!;
+      expect(
+        g.memberRids,
+        isNot(contains(malRid)),
+        reason: 'a member whose key is of small order is not taken in',
+      );
+      expect(alice.contacts[malRid], isNull, reason: 'nor added as a contact');
+      expect(
+        g.memberRids,
+        containsAll([bob.myRid, carol.myRid]),
+        reason: 'the rest of the list applies',
+      );
+      expect(
+        alice.contacts[carol.myRid],
+        isNotNull,
+        reason: 'an honest member is taken in as the list says',
+      );
 
-    await bob.sendGroupText(gid, 'hello group');
-    await deliverUntil([alice, bob, carol],
+      await bob.sendGroupText(gid, 'hello group');
+      await deliverUntil(
+        [alice, bob, carol],
         () =>
             texts(alice, gid, 'gtext').contains('hello group') &&
             texts(carol, gid, 'gtext').contains('hello group'),
-        what: "Bob's group message reaches both");
-    await alice.sendGroupText(gid, 'hi from alice');
-    await deliverUntil([alice, bob, carol],
+        what: "Bob's group message reaches both",
+      );
+      await alice.sendGroupText(gid, 'hi from alice');
+      await deliverUntil(
+        [alice, bob, carol],
         () => texts(carol, gid, 'gtext').contains('hi from alice'),
-        what: "Alice's group message reaches Carol");
-  }, timeout: const Timeout(Duration(minutes: 3)));
+        what: "Alice's group message reaches Carol",
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  test('2. a contact request from a key of small order is acknowledged and '
+  test(
+      '2. a contact request from a key of small order is acknowledged and '
       'held as nothing', () async {
     final (alice, aliceSpy) = await start('alice');
     final (carol, _) = await start('carol');
@@ -304,10 +364,16 @@ void main() {
     final malRid = await mallory.routingId();
 
     final id = await requestFrom(mallory, alice, id: 'small-order-request');
-    expect(aliceSpy.acked, contains(id),
-        reason: 'the envelope is acknowledged, not left wedging the mailbox');
-    expect(alice.requestsByRid.containsKey(malRid), isFalse,
-        reason: 'the request is refused');
+    expect(
+      aliceSpy.acked,
+      contains(id),
+      reason: 'the envelope is acknowledged, not left wedging the mailbox',
+    );
+    expect(
+      alice.requestsByRid.containsKey(malRid),
+      isFalse,
+      reason: 'the request is refused',
+    );
     expect(alice.contacts[malRid], isNull);
 
     // An honest stranger's request after it is held, as it always was.
@@ -316,91 +382,120 @@ void main() {
     expect(alice.requestsByRid.containsKey(carol.myRid), isTrue);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('3. a stored contact of small order beside an honest one: the app '
-      'starts, refuses it where it is read, and the honest one works',
-      () async {
-    final (alice0, _) = await start('alice');
-    final (bob, _) = await start('bob');
-    await befriend(alice0, bob);
-    await bob.sendText(alice0.myRid, 'before the upgrade');
-    await settle([alice0, bob]);
-    expect(texts(alice0, bob.myRid, 'text'), contains('before the upgrade'));
+  test(
+    '3. a stored contact of small order beside an honest one: the app '
+    'starts, refuses it where it is read, and the honest one works',
+    () async {
+      final (alice0, _) = await start('alice');
+      final (bob, _) = await start('bob');
+      await befriend(alice0, bob);
+      await bob.sendText(alice0.myRid, 'before the upgrade');
+      await settle([alice0, bob]);
+      expect(texts(alice0, bob.myRid, 'text'), contains('before the upgrade'));
 
-    // What a build before this release left: Mallory, waiting on an answer
-    // to Alice's request, and the device list it installed for them — every
-    // signature R the identity and S = 0 under their key — naming a second
-    // device of anyone's choosing.
-    final mallory = await smallOrderPerson('Mallory');
-    final malRid = await mallory.routingId();
-    final stranger = await ZIdentity.generate();
-    final strangerRid = await stranger.routingId();
-    final heldList = SignedDeviceList(
-      accountEdPub: _order2,
-      version: 2,
-      devices: [
-        DeviceCertificate(
+      // What a build before this release left: Mallory, waiting on an answer
+      // to Alice's request, and the device list it installed for them — every
+      // signature R the identity and S = 0 under their key — naming a second
+      // device of anyone's choosing.
+      final mallory = await smallOrderPerson('Mallory');
+      final malRid = await mallory.routingId();
+      final stranger = await ZIdentity.generate();
+      final strangerRid = await stranger.routingId();
+      final heldList = SignedDeviceList(
+        accountEdPub: _order2,
+        version: 2,
+        devices: [
+          DeviceCertificate(
             deviceEdPub: _order2,
             deviceXPub: mallory.xPub,
             deviceId: 'm1',
-            sig: _forged),
-        DeviceCertificate(
+            sig: _forged,
+          ),
+          DeviceCertificate(
             deviceEdPub: stranger.edPub,
             deviceXPub: stranger.xPub,
             deviceId: 'm2',
-            sig: _forged),
-      ],
-      sig: _forged,
-      sig2: _forged,
-    );
-    final aliceDir = Directory(alice0.vault.root.path);
-    final aliceId = alice0.identity;
-    await stop(alice0);
+            sig: _forged,
+          ),
+        ],
+        sig: _forged,
+        sig2: _forged,
+      );
+      final aliceDir = Directory(alice0.vault.root.path);
+      final aliceId = alice0.identity;
+      await stop(alice0);
 
-    final (alice, aliceSpy) = await start('alice',
-        dir: aliceDir, id: aliceId, before: (v) async {
-      await holdContact(v, mallory, requested: true);
-      await v.kvPut('cdev_$malRid', jsonEncode(heldList.toJson()),
-          sensitive: false);
-      await v.kvPut('cdev_ver_$malRid', '2', sensitive: false);
-    });
-    // It starts, with both contacts.
-    expect(alice.contacts.keys, containsAll([bob.myRid, malRid]));
-    expect(alice.contacts[malRid]!.requested, isTrue);
-    // The held list is not installed: its second device is nobody's here,
-    // and nothing Alice sends Mallory goes to it.
-    expect(alice.debugListedDeviceOwner(strangerRid), isNull,
-        reason: 'a list held under a key of small order is not installed');
+      final (alice, aliceSpy) = await start(
+        'alice',
+        dir: aliceDir,
+        id: aliceId,
+        before: (v) async {
+          await holdContact(v, mallory, requested: true);
+          await v.kvPut(
+            'cdev_$malRid',
+            jsonEncode(heldList.toJson()),
+            sensitive: false,
+          );
+          await v.kvPut('cdev_ver_$malRid', '2', sensitive: false);
+        },
+      );
+      // It starts, with both contacts.
+      expect(alice.contacts.keys, containsAll([bob.myRid, malRid]));
+      expect(alice.contacts[malRid]!.requested, isTrue);
+      // The held list is not installed: its second device is nobody's here,
+      // and nothing Alice sends Mallory goes to it.
+      expect(
+        alice.debugListedDeviceOwner(strangerRid),
+        isNull,
+        reason: 'a list held under a key of small order is not installed',
+      );
 
-    // The honest contact's messages go both ways.
-    await bob.sendText(alice.myRid, 'after the upgrade');
-    await settle([alice, bob]);
-    expect(texts(alice, bob.myRid, 'text'), contains('after the upgrade'));
-    await alice.sendText(bob.myRid, 'and back');
-    await settle([alice, bob]);
-    expect(texts(bob, alice.myRid, 'text'), contains('and back'));
+      // The honest contact's messages go both ways.
+      await bob.sendText(alice.myRid, 'after the upgrade');
+      await settle([alice, bob]);
+      expect(texts(alice, bob.myRid, 'text'), contains('after the upgrade'));
+      await alice.sendText(bob.myRid, 'and back');
+      await settle([alice, bob]);
+      expect(texts(bob, alice.myRid, 'text'), contains('and back'));
 
-    // A forged "acceptance" from Mallory's key: acknowledged, and nothing
-    // changes — Alice's request to them is still waiting.
-    final id = await requestFrom(mallory, alice, id: 'forged-acceptance');
-    expect(aliceSpy.acked, contains(id),
-        reason: 'the envelope is acknowledged, not left wedging the mailbox');
-    expect(alice.contacts[malRid]!.requested, isTrue,
-        reason: 'a forged acceptance does not answer the request');
+      // A forged "acceptance" from Mallory's key: acknowledged, and nothing
+      // changes — Alice's request to them is still waiting.
+      final id = await requestFrom(mallory, alice, id: 'forged-acceptance');
+      expect(
+        aliceSpy.acked,
+        contains(id),
+        reason: 'the envelope is acknowledged, not left wedging the mailbox',
+      );
+      expect(
+        alice.contacts[malRid]!.requested,
+        isTrue,
+        reason: 'a forged acceptance does not answer the request',
+      );
 
-    // A group list naming them again, from the honest contact, is taken
-    // without them; the group works.
-    await holdContact(bob.vault, mallory);
-    await bob.reloadContacts();
-    final gid = await bob.createGroup('Pair', [alice.myRid, malRid]);
-    await deliverUntil([alice, bob], () => alice.groups[gid] != null,
-        what: 'the list reaches Alice');
-    expect(alice.groups[gid]!.memberRids, isNot(contains(malRid)));
-    expect(alice.groups[gid]!.memberRids, contains(bob.myRid));
-    await bob.sendGroupText(gid, 'pair hello');
-    await deliverUntil([alice, bob],
+      // A group list naming them again, from the honest contact, is taken
+      // without them; the group works.
+      await holdContact(bob.vault, mallory);
+      await bob.reloadContacts();
+      final gid = await bob.createGroup('Pair', [alice.myRid, malRid]);
+      await deliverUntil(
+        [alice, bob],
+        () => alice.groups[gid] != null,
+        what: 'the list reaches Alice',
+      );
+      expect(alice.groups[gid]!.memberRids, isNot(contains(malRid)));
+      expect(alice.groups[gid]!.memberRids, contains(bob.myRid));
+      await bob.sendGroupText(gid, 'pair hello');
+      await deliverUntil(
+        [alice, bob],
         () => texts(alice, gid, 'gtext').contains('pair hello'),
-        what: "Bob's group message reaches Alice");
-    expect(alice.contacts.keys, containsAll([bob.myRid, malRid]),
-        reason: 'and the contact itself is where it was');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+        what: "Bob's group message reaches Alice",
+      );
+      expect(
+        alice.contacts.keys,
+        containsAll([bob.myRid, malRid]),
+        reason: 'and the contact itself is where it was',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

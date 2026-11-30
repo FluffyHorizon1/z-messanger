@@ -101,13 +101,17 @@ class InnerMessage {
     Map<String, Object?>? data,
   }) : data = data ?? {};
 
-  Uint8List toBytes() => Uint8List.fromList(utf8.encode(jsonEncode({
-        'k': kind,
-        'mid': mid,
-        'ts': ts,
-        if (ttlSec > 0) 'ttl': ttlSec,
-        ...data,
-      })));
+  Uint8List toBytes() => Uint8List.fromList(
+        utf8.encode(
+          jsonEncode({
+            'k': kind,
+            'mid': mid,
+            'ts': ts,
+            if (ttlSec > 0) 'ttl': ttlSec,
+            ...data,
+          }),
+        ),
+      );
 
   /// Parse a decrypted inner message.
   ///
@@ -152,7 +156,7 @@ class InnerMessage {
     const known = {'k', 'mid', 'ts', 'ttl'};
     final data = <String, Object?>{
       for (final e in j.entries)
-        if (!known.contains(e.key)) e.key: e.value
+        if (!known.contains(e.key)) e.key: e.value,
     };
     // The members each kind acts on, checked for type and shape before any
     // caller reads them (§6.8). A peer's own client can put anything inside a
@@ -255,12 +259,23 @@ class InnerMessage {
     }
   }
 
-  static InnerMessage text(String mid, int ts, String body,
-          {int ttlSec = 0, String? replyTo}) =>
-      InnerMessage(kind: 'text', mid: mid, ts: ts, ttlSec: ttlSec, data: {
-        'body': body,
-        if (replyTo != null && replyTo.isNotEmpty) 'rt': replyTo,
-      });
+  static InnerMessage text(
+    String mid,
+    int ts,
+    String body, {
+    int ttlSec = 0,
+    String? replyTo,
+  }) =>
+      InnerMessage(
+        kind: 'text',
+        mid: mid,
+        ts: ts,
+        ttlSec: ttlSec,
+        data: {
+          'body': body,
+          if (replyTo != null && replyTo.isNotEmpty) 'rt': replyTo,
+        },
+      );
 
   static InnerMessage hello(String mid, int ts) =>
       InnerMessage(kind: 'hello', mid: mid, ts: ts);
@@ -274,13 +289,18 @@ class InnerMessage {
   /// v2 ML-KEM-768 encapsulation-key offer (see pq.dart). 7.5b: [gen] tags the
   /// generation being offered; generation 0 (the initial offer) omits it, so
   /// the offer's bytes are unchanged from the original v2 encoding.
-  static InnerMessage pqOffer(String mid, int ts, Uint8List ek,
-          {int gen = 0}) =>
-      InnerMessage(kind: 'pqek', mid: mid, ts: ts, data: {
-        'alg': 'ML-KEM-768',
-        'ek': b64(ek),
-        if (gen > 0) 'g': gen,
-      });
+  static InnerMessage pqOffer(
+    String mid,
+    int ts,
+    Uint8List ek, {
+    int gen = 0,
+  }) =>
+      InnerMessage(
+        kind: 'pqek',
+        mid: mid,
+        ts: ts,
+        data: {'alg': 'ML-KEM-768', 'ek': b64(ek), if (gen > 0) 'g': gen},
+      );
 
   /// v3 (§13.2): this account's post-quantum public key, delivered inside the
   /// ratchet because it does not fit in the QR code that bound it. The
@@ -303,14 +323,24 @@ class InnerMessage {
   /// when null — which is what every caller passes until 44.3 — so the bytes
   /// are unchanged; a reader before it reads `alg`, `pk` and `ack` and
   /// ignores the member.
-  static InnerMessage pqIdentity(String mid, int ts, Uint8List mlPub,
-          {bool ack = false, Uint8List? pqdc}) =>
-      InnerMessage(kind: 'pqid', mid: mid, ts: ts, data: {
-        'alg': 'ML-DSA-65',
-        'pk': b64(mlPub),
-        if (ack) 'ack': true,
-        if (pqdc != null) 'pqdc': b64(pqdc),
-      });
+  static InnerMessage pqIdentity(
+    String mid,
+    int ts,
+    Uint8List mlPub, {
+    bool ack = false,
+    Uint8List? pqdc,
+  }) =>
+      InnerMessage(
+        kind: 'pqid',
+        mid: mid,
+        ts: ts,
+        data: {
+          'alg': 'ML-DSA-65',
+          'pk': b64(mlPub),
+          if (ack) 'ack': true,
+          if (pqdc != null) 'pqdc': b64(pqdc),
+        },
+      );
 
   /// 44.1 (§18.11, ADR 0033 §1): the sending device's sealing key [ek], the
   /// ML-KEM-768 encapsulation key (`SealingKey.ek`) a `zs2.` envelope to this
@@ -320,11 +350,12 @@ class InnerMessage {
   /// 1 580 characters of key: a 4 096-bucket envelope, as a `pqek` offer is.
   /// A client that predates it ignores the kind (§6.1). Nothing sends it
   /// before 44.3.
-  static InnerMessage pqSeal(String mid, int ts, Uint8List ek) =>
-      InnerMessage(kind: 'pqseal', mid: mid, ts: ts, data: {
-        'alg': 'ML-KEM-768',
-        'ek': b64(ek),
-      });
+  static InnerMessage pqSeal(String mid, int ts, Uint8List ek) => InnerMessage(
+        kind: 'pqseal',
+        mid: mid,
+        ts: ts,
+        data: {'alg': 'ML-KEM-768', 'ek': b64(ek)},
+      );
 
   /// The sealing key a `pqseal` carries (§18.11), or null when this is not a
   /// `pqseal`, its `alg` is not `ML-KEM-768`, or its `ek` is not the `b64` of
@@ -389,25 +420,37 @@ class InnerMessage {
   /// device can check, and the only thing that makes the notice evidence.
   /// Optional on the wire — a notice from a client before it carries none,
   /// and the bytes without it are exactly what those clients send.
-  static InnerMessage deviceListRemoved(String mid, int ts,
-          {required Uint8List acct,
-          required int v,
-          required Uint8List h,
-          String? list}) =>
-      InnerMessage(kind: 'dlrm', mid: mid, ts: ts, data: {
-        'acct': b64(acct),
-        'v': v,
-        'h': b64(h),
-        if (list != null) 'list': list,
-      });
+  static InnerMessage deviceListRemoved(
+    String mid,
+    int ts, {
+    required Uint8List acct,
+    required int v,
+    required Uint8List h,
+    String? list,
+  }) =>
+      InnerMessage(
+        kind: 'dlrm',
+        mid: mid,
+        ts: ts,
+        data: {
+          'acct': b64(acct),
+          'v': v,
+          'h': b64(h),
+          if (list != null) 'list': list,
+        },
+      );
 
   /// ADR 0026: ask a contact for the list it holds for the SENDER's own
   /// account, whose (version [v], fingerprint [h]) its echo named. Keyless:
   /// the answer is an ordinary 'devlist' carrying that list, which the asker
   /// verifies under its own account key — an echo is a claim, the list is
   /// the evidence.
-  static InnerMessage ownListRequest(String mid, int ts,
-          {required int v, required String h}) =>
+  static InnerMessage ownListRequest(
+    String mid,
+    int ts, {
+    required int v,
+    required String h,
+  }) =>
       InnerMessage(kind: 'pdlreq', mid: mid, ts: ts, data: {'v': v, 'h': h});
 
   /// The `mid` this message replies to (8.1), or null when it is not a reply
@@ -422,17 +465,19 @@ class InnerMessage {
 
   /// 8.1b: react to [target] with [emoji], or withdraw with an empty string.
   /// One reaction per sender per message: a second one replaces the first.
-  static InnerMessage reaction(String mid, int ts,
-          {required String target, required String emoji, String? gid}) =>
+  static InnerMessage reaction(
+    String mid,
+    int ts, {
+    required String target,
+    required String emoji,
+    String? gid,
+  }) =>
       InnerMessage(
-          kind: gid == null ? 'react' : 'greact',
-          mid: mid,
-          ts: ts,
-          data: {
-            if (gid != null) 'gid': gid,
-            'rt': target,
-            'emo': emoji,
-          });
+        kind: gid == null ? 'react' : 'greact',
+        mid: mid,
+        ts: ts,
+        data: {if (gid != null) 'gid': gid, 'rt': target, 'emo': emoji},
+      );
 
   /// The reaction payload of a 'react'/'greact', or null when the members are
   /// missing or implausible. Emoji are bounded (a family sequence is already
@@ -451,29 +496,33 @@ class InnerMessage {
 
   /// 8.1c: replacement text for one of the sender's own messages. The
   /// receiver enforces authorship — this is a request, not an instruction.
-  static InnerMessage edit(String mid, int ts,
-          {required String target, required String body, String? gid}) =>
+  static InnerMessage edit(
+    String mid,
+    int ts, {
+    required String target,
+    required String body,
+    String? gid,
+  }) =>
       InnerMessage(
-          kind: gid == null ? 'edit' : 'gedit',
-          mid: mid,
-          ts: ts,
-          data: {
-            if (gid != null) 'gid': gid,
-            'rt': target,
-            'body': body,
-          });
+        kind: gid == null ? 'edit' : 'gedit',
+        mid: mid,
+        ts: ts,
+        data: {if (gid != null) 'gid': gid, 'rt': target, 'body': body},
+      );
 
   /// 8.1c: delete-for-everyone of the sender's own messages.
-  static InnerMessage deleteForEveryone(String mid, int ts,
-          {required List<String> targets, String? gid}) =>
+  static InnerMessage deleteForEveryone(
+    String mid,
+    int ts, {
+    required List<String> targets,
+    String? gid,
+  }) =>
       InnerMessage(
-          kind: gid == null ? 'del' : 'gdel',
-          mid: mid,
-          ts: ts,
-          data: {
-            if (gid != null) 'gid': gid,
-            'mids': targets,
-          });
+        kind: gid == null ? 'del' : 'gdel',
+        mid: mid,
+        ts: ts,
+        data: {if (gid != null) 'gid': gid, 'mids': targets},
+      );
 
   /// The ids a 'del'/'gdel' asks to remove: strings of plausible id length,
   /// capped so one envelope cannot ask for unbounded work.

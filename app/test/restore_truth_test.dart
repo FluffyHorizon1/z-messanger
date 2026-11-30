@@ -168,10 +168,11 @@ import 'package:z_protocol/z_protocol.dart';
 /// state at the moment it was asked: everything the service awaited before
 /// starting the transport is in it, and nothing after.
 class _WatchedTransport extends Transport {
-  _WatchedTransport(
-      {required super.identity,
-      required super.serverUrl,
-      required this.vault});
+  _WatchedTransport({
+    required super.identity,
+    required super.serverUrl,
+    required this.vault,
+  });
 
   final Vault vault;
   Future<String?>? ownListAtStart;
@@ -189,8 +190,11 @@ class _WatchedTransport extends Transport {
   }
 
   @override
-  Future<void> send(
-      {required String to, required String id, required String payload}) {
+  Future<void> send({
+    required String to,
+    required String id,
+    required String payload,
+  }) {
     if (!_started) sendsBeforeStart++;
     ownListAtFirstSend ??= vault.kvGet('own_list_json');
     return super.send(to: to, id: id, payload: payload);
@@ -207,8 +211,9 @@ Future<int> _freePort() async {
 Future<void> _waitHealthy(int port) async {
   for (var i = 0; i < 100; i++) {
     try {
-      final res = await (await HttpClient()
-              .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+      final res = await (await HttpClient().getUrl(
+        Uri.parse('http://127.0.0.1:$port/health'),
+      ))
           .close();
       await res.drain<void>();
       if (res.statusCode == 200) return;
@@ -227,8 +232,10 @@ String _hex(List<int> b) =>
 // the claim (`dl`) a contact weighs after a restore often arrives on nothing
 // but a receipt. This suite is about restores, not about when a tick turns,
 // so its devices answer within 300 ms, as every device did before phase 41.
-const promptReceipts =
-    ReceiptTiming(floor: Duration.zero, ceiling: Duration(milliseconds: 300));
+const promptReceipts = ReceiptTiming(
+  floor: Duration.zero,
+  ceiling: Duration(milliseconds: 300),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -240,27 +247,31 @@ void main() {
   late Process log;
   late int logPort;
   late Uint8List logPub;
-  final logSeed =
-      Uint8List.fromList(List<int>.generate(32, (i) => (i * 11 + 5) & 0xff));
+  final logSeed = Uint8List.fromList(
+    List<int>.generate(32, (i) => (i * 11 + 5) & 0xff),
+  );
   final temps = <Directory>[];
   final services = <ChatService>[];
 
   setUpAll(() async {
     HttpOverrides.global = null;
     logPort = await _freePort();
-    log = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}kt',
-        environment: {
-          'KT_SEED': _hex(logSeed),
-          'KT_EPHEMERAL': '1',
-          'KT_PORT': '$logPort',
-          // One log serves the whole file; its publish gates are not what
-          // this file is about (see key_transparency_test.dart).
-          'PUBLISH_PER_MIN': '1000000',
-          'PUBLISH_PER_MIN_TOTAL': '1000000',
-          'PUBLISH_PER_ACCT_PER_DAY': '1000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
-        });
+    log = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}kt',
+      environment: {
+        'KT_SEED': _hex(logSeed),
+        'KT_EPHEMERAL': '1',
+        'KT_PORT': '$logPort',
+        // One log serves the whole file; its publish gates are not what
+        // this file is about (see key_transparency_test.dart).
+        'PUBLISH_PER_MIN': '1000000',
+        'PUBLISH_PER_MIN_TOTAL': '1000000',
+        'PUBLISH_PER_ACCT_PER_DAY': '1000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
+      },
+    );
     log.stderr.drain<void>();
     log.stdout.drain<void>();
     await _waitHealthy(logPort);
@@ -273,9 +284,12 @@ void main() {
   setUp(() async {
     HttpOverrides.global = null;
     relayPort = await _freePort();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}server',
-        environment: {'PORT': '$relayPort', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}server',
+      environment: {'PORT': '$relayPort', 'LOG_LEVEL': 'silent'},
+    );
     relay.stderr.drain<void>();
     relay.stdout.drain<void>();
     await _waitHealthy(relayPort);
@@ -304,8 +318,8 @@ void main() {
     }
   });
 
-  KtConfig cfg() => KtConfig(
-      logUrl: 'http://127.0.0.1:$logPort', logPubB64: b64(logPub));
+  KtConfig cfg() =>
+      KtConfig(logUrl: 'http://127.0.0.1:$logPort', logPubB64: b64(logPub));
 
   String relayUrl() => 'ws://127.0.0.1:$relayPort';
 
@@ -318,40 +332,49 @@ void main() {
   /// Start a service over [vault] the way the app does: the identity is the
   /// one the vault holds. [before481] starts it with 4.8.0's rule for a
   /// `pqs:1` (`ChatService.debugBuildBefore481`).
-  Future<ChatService> boot(Vault vault, String name,
-      {Transport? transport,
-      KtConfig? ktConfig,
-      bool? v2Only,
-      bool before481 = false}) async {
+  Future<ChatService> boot(
+    Vault vault,
+    String name, {
+    Transport? transport,
+    KtConfig? ktConfig,
+    bool? v2Only,
+    bool before481 = false,
+  }) async {
     final id = await ZIdentity.fromJson(
-        (jsonDecode((await vault.kvGet('identity'))!) as Map)
-            .cast<String, Object?>());
+      (jsonDecode((await vault.kvGet('identity'))!) as Map)
+          .cast<String, Object?>(),
+    );
     final svc = await ChatService.init(
-        vault: vault,
-        identity: id,
-        displayName: name,
-        transport:
-            transport ?? Transport(identity: id, serverUrl: relayUrl()),
-        ktConfig: ktConfig ?? cfg(),
-        signDevlistV2Only: v2Only ?? devlistSignV2Only,
-        receiptTiming: promptReceipts,
-        // Asked for by name, the signer moves at the first start, as it did
-        // before ADR 0029 made it wait on the account's readers: test 11 is
-        // about a moved account's restore, not about when it moved.
-        debugMoveUngated: v2Only ?? false,
-        debugBuildBefore481: before481);
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: transport ?? Transport(identity: id, serverUrl: relayUrl()),
+      ktConfig: ktConfig ?? cfg(),
+      signDevlistV2Only: v2Only ?? devlistSignV2Only,
+      receiptTiming: promptReceipts,
+      // Asked for by name, the signer moves at the first start, as it did
+      // before ADR 0029 made it wait on the account's readers: test 11 is
+      // about a moved account's restore, not about when it moved.
+      debugMoveUngated: v2Only ?? false,
+      debugBuildBefore481: before481,
+    );
     svc.kt.scheduled = false; // checked when the test says so
     svc.devlistGrace = const Duration(milliseconds: 700);
     services.add(svc);
     return svc;
   }
 
-  Future<(ChatService, Directory)> fresh(String name,
-      {bool? v2Only, bool before481 = false}) async {
+  Future<(ChatService, Directory)> fresh(
+    String name, {
+    bool? v2Only,
+    bool before481 = false,
+  }) async {
     final dir = await tempDir(name);
     final vault = await Vault.open(rootOverride: dir);
     await vault.kvPut(
-        'identity', jsonEncode((await ZIdentity.generate()).toJson()));
+      'identity',
+      jsonEncode((await ZIdentity.generate()).toJson()),
+    );
     // The account's post-quantum seed, which every account has after its
     // first start. Without one, `ChatService.pqIdentity` makes it on first
     // use and does not serialise that: two first uses at once — the log check
@@ -363,19 +386,18 @@ void main() {
     // That race is not what this file is about, so its accounts start past
     // it.
     await vault.kvPut('pq_seed', b64(randomBytes(32)));
-    return (
-      await boot(vault, name, v2Only: v2Only, before481: before481),
-      dir
-    );
+    return (await boot(vault, name, v2Only: v2Only, before481: before481), dir);
   }
 
   // The waits below time out on a Stopwatch, not on the wall clock: the
   // Stopwatch is monotonic, so a machine that is paused or has its clock
   // stepped (a VM freeze, an NTP step) does not turn a 45-second wait into an
   // instant timeout while nothing in the test has actually been slow.
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 45),
-      required String what}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 45),
+    required String what,
+  }) async {
     final clock = Stopwatch()..start();
     while (!cond()) {
       if (clock.elapsed > timeout) {
@@ -385,9 +407,11 @@ void main() {
     }
   }
 
-  Future<void> waitFor(Future<bool> Function() cond,
-      {Duration timeout = const Duration(seconds: 45),
-      required String what}) async {
+  Future<void> waitFor(
+    Future<bool> Function() cond, {
+    Duration timeout = const Duration(seconds: 45),
+    required String what,
+  }) async {
     final clock = Stopwatch()..start();
     while (!await cond()) {
       if (clock.elapsed > timeout) {
@@ -402,7 +426,7 @@ void main() {
 
   List<String> texts(ChatService s, String rid) => [
         for (final m in s.messagesByChat[rid] ?? const [])
-          if (m.kind == 'text') m.body
+          if (m.kind == 'text') m.body,
       ];
 
   /// Each side holds the other's post-quantum key (the exchange ran), then
@@ -417,8 +441,10 @@ void main() {
           final c = s.contacts[o.myRid];
           if (c == null) continue;
           if (c.pqPub == null && c.pqCandidate == null) {
-            waiting.add('${s.displayName} has no post-quantum key of '
-                '${o.displayName}');
+            waiting.add(
+              '${s.displayName} has no post-quantum key of '
+              '${o.displayName}',
+            );
           }
         }
       }
@@ -426,8 +452,10 @@ void main() {
         for (final s in group) {
           final rows = await s.vault.db.query('outbox', columns: ['rid']);
           if (rows.isNotEmpty) {
-            waiting.add('${s.displayName} has ${rows.length} envelope(s) '
-                'queued for ${{for (final r in rows) r['rid']}}');
+            waiting.add(
+              '${s.displayName} has ${rows.length} envelope(s) '
+              'queued for ${{for (final r in rows) r['rid']}}',
+            );
           }
         }
       }
@@ -436,7 +464,9 @@ void main() {
       }
       if (waiting.isEmpty) return;
       if (clock.elapsed > const Duration(seconds: 45)) {
-        throw TimeoutException('the group never settled: ${waiting.join('; ')}');
+        throw TimeoutException(
+          'the group never settled: ${waiting.join('; ')}',
+        );
       }
       await Future<void>.delayed(const Duration(milliseconds: 30));
     }
@@ -446,11 +476,15 @@ void main() {
   /// device list have crossed.
   Future<void> exchange(ChatService a, ChatService b, String tag) async {
     await a.sendText(b.myRid, '$tag a');
-    await waitUntil(() => texts(b, a.myRid).contains('$tag a'),
-        what: "'$tag a' delivered");
+    await waitUntil(
+      () => texts(b, a.myRid).contains('$tag a'),
+      what: "'$tag a' delivered",
+    );
     await b.sendText(a.myRid, '$tag b');
-    await waitUntil(() => texts(a, b.myRid).contains('$tag b'),
-        what: "'$tag b' delivered");
+    await waitUntil(
+      () => texts(a, b.myRid).contains('$tag b'),
+      what: "'$tag b' delivered",
+    );
   }
 
   /// Contacts both ways, a message each way — a side that still lacks the
@@ -477,14 +511,15 @@ void main() {
         if (await contact.heldContactListVersion(owner) < v) return false;
         final raw = await contact.vault.kvGet('cdl_claims_$owner');
         if (raw == null) return false;
-        return (jsonDecode(raw) as Map)
-            .values
-            .any((c) => c is Map && c['v'] == v);
+        return (jsonDecode(raw) as Map).values.any(
+              (c) => c is Map && c['v'] == v,
+            );
       }, what: "${contact.displayName} weighing $owner's claim of v$v");
 
   Future<Map<String, Object?>> ktGet(String path) async {
-    final res = await (await HttpClient()
-            .getUrl(Uri.parse('http://127.0.0.1:$logPort$path')))
+    final res = await (await HttpClient().getUrl(
+      Uri.parse('http://127.0.0.1:$logPort$path'),
+    ))
         .close();
     return (jsonDecode(await res.transform(utf8.decoder).join()) as Map)
         .cast<String, Object?>();
@@ -515,12 +550,14 @@ void main() {
   }
 
   Future<void> logReaches(Uint8List acct, int v) => waitFor(
-      () async => await logLatest(acct) >= v,
-      what: 'the log holding v$v');
+        () async => await logLatest(acct) >= v,
+        what: 'the log holding v$v',
+      );
 
   Future<void> holds(ChatService s, String rid, int v) => waitFor(
-      () async => await s.heldContactListVersion(rid) >= v,
-      what: '${s.displayName} holding v$v of $rid');
+        () async => await s.heldContactListVersion(rid) >= v,
+        what: '${s.displayName} holding v$v of $rid',
+      );
 
   /// Take a backup of [s]'s vault: the archive file and its code.
   Future<(File, RecoveryCode)> backup(ChatService s, String name) async {
@@ -544,8 +581,7 @@ void main() {
   }
 
   /// A fresh install restores [file] the way the onboarding screen does.
-  Future<Vault> restoreInto(
-      Directory dir, File file, RecoveryCode code) async {
+  Future<Vault> restoreInto(Directory dir, File file, RecoveryCode code) async {
     final vault = await Vault.open(rootOverride: dir);
     await Restore.run(
       vault: vault,
@@ -559,11 +595,16 @@ void main() {
 
   /// A linked device enrolled to [phone]'s account, its own service.
   Future<(ChatService, Directory, DeviceCertificate)> linkTo(
-      ChatService phone, String name) async {
+    ChatService phone,
+    String name,
+  ) async {
     final account = await phone.accountIdentity();
     final devId = await ZIdentity.generate();
     final cert = await account.signDeviceCert(
-        deviceEdPub: devId.edPub, deviceXPub: devId.xPub, deviceId: name);
+      deviceEdPub: devId.edPub,
+      deviceXPub: devId.xPub,
+      deviceId: name,
+    );
     final dir = await tempDir(name);
     final vault = await Vault.open(rootOverride: dir);
     await vault.kvPut('identity', jsonEncode(devId.toJson()));
@@ -576,8 +617,11 @@ void main() {
       deviceCert: cert,
     );
     await vault.kvPut('account', jsonEncode(enrolled.toJson()));
-    await vault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([account.deviceCert.toJson()]),
+      sensitive: false,
+    );
     final svc = await boot(vault, name);
     await waitUntil(() => up(svc) && up(phone), what: '$name and its root up');
     await phone.addMyDevice(cert);
@@ -586,34 +630,51 @@ void main() {
 
   Future<SignedDeviceList> ownList(ChatService s) async =>
       SignedDeviceList.fromJson(
-          (jsonDecode((await s.vault.kvGet('own_list_json'))!) as Map)
-              .cast<String, Object?>());
+        (jsonDecode((await s.vault.kvGet('own_list_json'))!) as Map)
+            .cast<String, Object?>(),
+      );
 
-  Set<String> edsOf(SignedDeviceList l) =>
-      {for (final d in l.devices) b64(d.deviceEdPub)};
+  Set<String> edsOf(SignedDeviceList l) => {
+        for (final d in l.devices) b64(d.deviceEdPub),
+      };
 
   /// Nothing alarming on [s] about its own account, from the gossip or from
   /// the log, after a full check against the log.
   Future<void> quietOwner(ChatService s, String why) async {
     await s.kt.check();
-    expect(s.kt.ownAlert, isNull,
-        reason: '$why: the log monitor found a list "you did not issue"');
-    expect(s.ownAccountAlert, isNull,
-        reason: '$why: the gossip raised an own-account alarm');
+    expect(
+      s.kt.ownAlert,
+      isNull,
+      reason: '$why: the log monitor found a list "you did not issue"',
+    );
+    expect(
+      s.ownAccountAlert,
+      isNull,
+      reason: '$why: the gossip raised an own-account alarm',
+    );
     expect(s.removedDeviceAlert, isNull, reason: '$why: "device removed"');
   }
 
   /// Nothing alarming on [contact] about [rid]'s account, and its sends to
   /// it are not held.
   Future<void> quietContact(ChatService contact, String rid, String why) async {
-    expect(contact.contactDevlistAlerts[rid], isNull,
-        reason: '$why: ${contact.displayName} raised a device-list alarm '
-            '(${contact.contactDevlistAlerts[rid]})');
+    expect(
+      contact.contactDevlistAlerts[rid],
+      isNull,
+      reason: '$why: ${contact.displayName} raised a device-list alarm '
+          '(${contact.contactDevlistAlerts[rid]})',
+    );
     await contact.kt.check();
-    expect(contact.kt.sendsHeld(rid), isFalse,
-        reason: '$why: ${contact.displayName} holds sends to $rid');
-    expect(contact.kt.statusOf(rid)?.state, isNot(KtContactState.conflict),
-        reason: '$why: the log check reads a conflict');
+    expect(
+      contact.kt.sendsHeld(rid),
+      isFalse,
+      reason: '$why: ${contact.displayName} holds sends to $rid',
+    );
+    expect(
+      contact.kt.statusOf(rid)?.state,
+      isNot(KtContactState.conflict),
+      reason: '$why: the log check reads a conflict',
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -630,15 +691,20 @@ void main() {
         Directory dir,
         Uint8List acct,
         _WatchedTransport watch,
-      })> linkedUnlinkedRestored(String tag,
-      {Future<File> Function(File file, RecoveryCode code)? rewrite}) async {
+      })> linkedUnlinkedRestored(
+    String tag, {
+    Future<File> Function(File file, RecoveryCode code)? rewrite,
+  }) async {
     final (alice, aliceDir) = await fresh('alice$tag');
     final (bob, _) = await fresh('bob$tag');
     await befriend(alice, bob);
     final account = await alice.accountIdentity();
     final laptop = await ZIdentity.generate();
     final cert = await account.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'lap');
+      deviceEdPub: laptop.edPub,
+      deviceXPub: laptop.xPub,
+      deviceId: 'lap',
+    );
     await alice.addMyDevice(cert);
     await alice.removeMyDevice(cert);
     expect(await alice.ownDeviceListVersion(), 3);
@@ -653,10 +719,14 @@ void main() {
     await lose(alice, aliceDir);
     final vault = await restoreInto(aliceDir, file, code);
     final id = await ZIdentity.fromJson(
-        (jsonDecode((await vault.kvGet('identity'))!) as Map)
-            .cast<String, Object?>());
-    final watch =
-        _WatchedTransport(identity: id, serverUrl: relayUrl(), vault: vault);
+      (jsonDecode((await vault.kvGet('identity'))!) as Map)
+          .cast<String, Object?>(),
+    );
+    final watch = _WatchedTransport(
+      identity: id,
+      serverUrl: relayUrl(),
+      vault: vault,
+    );
     final revived = await boot(vault, 'alice$tag', transport: watch);
     await waitUntil(() => up(revived), what: 'the restored device up');
     return (
@@ -664,7 +734,7 @@ void main() {
       bob: bob,
       dir: aliceDir,
       acct: account.accountEdPub,
-      watch: watch
+      watch: watch,
     );
   }
 
@@ -678,12 +748,16 @@ void main() {
     // about its own list rides on it.
     await r.revived.sendText(r.bob.myRid, 'back on a new phone');
     await waitUntil(
-        () => texts(r.bob, aliceRid).contains('back on a new phone'),
-        what: "Bob receiving the restored device's message");
+      () => texts(r.bob, aliceRid).contains('back on a new phone'),
+      what: "Bob receiving the restored device's message",
+    );
     await claimJudged(r.bob, aliceRid, 4);
-    expect(r.bob.contactDevlistAlerts[aliceRid], isNull,
-        reason: 'the restored device claimed a list version below one Bob '
-            'had seen from it: a rollback alarm');
+    expect(
+      r.bob.contactDevlistAlerts[aliceRid],
+      isNull,
+      reason: 'the restored device claimed a list version below one Bob '
+          'had seen from it: a rollback alarm',
+    );
 
     // What the owner sees: nothing.
     await quietOwner(r.revived, 'after the restore');
@@ -698,26 +772,34 @@ void main() {
     // one directly above it. (Whether the account's version-1 baseline made
     // it into the log before the first link is a race this test is not
     // about.)
-    expect((await logVersions(r.acct)).where((v) => v >= 3), [3, 4],
-        reason: 'one entry per version, the restored one directly above');
+    expect(
+      (await logVersions(r.acct)).where((v) => v >= 3),
+      [3, 4],
+      reason: 'one entry per version, the restored one directly above',
+    );
 
     // The ordering: v4 was signed and recorded before the transport started,
     // so the first envelope the restored device could send already carried
     // it — not a list at the old version, and not v1.
     final atStart = await r.watch.ownListAtStart;
-    expect(atStart, isNotNull,
-        reason: 'the transport started before the device held any list');
+    expect(
+      atStart,
+      isNotNull,
+      reason: 'the transport started before the device held any list',
+    );
     final listAtStart = SignedDeviceList.fromJson(
-        (jsonDecode(atStart!) as Map).cast<String, Object?>());
+      (jsonDecode(atStart!) as Map).cast<String, Object?>(),
+    );
     expect(listAtStart.version, 4);
     expect(edsOf(listAtStart), {b64(r.revived.identity.edPub)});
     expect(r.watch.sendsBeforeStart, 0);
     final atFirstSend = await r.watch.ownListAtFirstSend;
     expect(
-        SignedDeviceList.fromJson(
-                (jsonDecode(atFirstSend!) as Map).cast<String, Object?>())
-            .version,
-        4);
+      SignedDeviceList.fromJson(
+        (jsonDecode(atFirstSend!) as Map).cast<String, Object?>(),
+      ).version,
+      4,
+    );
     expect(await r.revived.ownDeviceListVersion(), 4);
 
     // And Bob's messages arrive.
@@ -726,84 +808,113 @@ void main() {
     await quietOwner(r.revived, 'after an exchange');
   });
 
-  test('2. restarted twice after the restore it stays quiet and in touch',
-      () async {
-    final r = await linkedUnlinkedRestored('2');
-    var current = r.revived;
-    await exchange(current, r.bob, 'first start');
-    await holds(r.bob, current.myRid, 4);
-    await logReaches(r.acct, 4);
-    for (var round = 1; round <= 2; round++) {
-      // A restart: the service and its vault close, and a new process opens
-      // them.
-      current.dispose();
-      await current.transport.stop();
-      services.remove(current);
-      await current.vault.db.close();
-      current = await boot(
-          await Vault.open(rootOverride: r.dir), 'alice2',
-          ktConfig: cfg());
-      await waitUntil(() => up(current), what: 'restart $round up');
-      expect(await current.ownDeviceListVersion(), 4,
-          reason: 'restart $round re-signed the list');
-      await quietOwner(current, 'restart $round');
-      await exchange(current, r.bob, 'restart $round');
-      await quietContact(r.bob, current.myRid, 'restart $round');
-      expect((await logVersions(r.acct)).where((v) => v >= 3), [3, 4],
-          reason: 'restart $round published another version');
-    }
-  });
+  test(
+    '2. restarted twice after the restore it stays quiet and in touch',
+    () async {
+      final r = await linkedUnlinkedRestored('2');
+      var current = r.revived;
+      await exchange(current, r.bob, 'first start');
+      await holds(r.bob, current.myRid, 4);
+      await logReaches(r.acct, 4);
+      for (var round = 1; round <= 2; round++) {
+        // A restart: the service and its vault close, and a new process opens
+        // them.
+        current.dispose();
+        await current.transport.stop();
+        services.remove(current);
+        await current.vault.db.close();
+        current = await boot(
+          await Vault.open(rootOverride: r.dir),
+          'alice2',
+          ktConfig: cfg(),
+        );
+        await waitUntil(() => up(current), what: 'restart $round up');
+        expect(
+          await current.ownDeviceListVersion(),
+          4,
+          reason: 'restart $round re-signed the list',
+        );
+        await quietOwner(current, 'restart $round');
+        await exchange(current, r.bob, 'restart $round');
+        await quietContact(r.bob, current.myRid, 'restart $round');
+        expect(
+          (await logVersions(r.acct)).where((v) => v >= 3),
+          [3, 4],
+          reason: 'restart $round published another version',
+        );
+      }
+    },
+  );
 
   test(
-      '3. a log ahead of the archive: signs above it, takes the lists in '
-      'between as its own, keeps a removal and does not adopt an addition',
-      () async {
-    final (alice, aliceDir) = await fresh('alice3');
-    final (bob, _) = await fresh('bob3');
-    await befriend(alice, bob);
-    final account = await alice.accountIdentity();
-    final a = await ZIdentity.generate();
-    final b = await ZIdentity.generate();
-    final certA = await account.signDeviceCert(
-        deviceEdPub: a.edPub, deviceXPub: a.xPub, deviceId: 'tab');
-    final certB = await account.signDeviceCert(
-        deviceEdPub: b.edPub, deviceXPub: b.xPub, deviceId: 'desk');
-    await alice.addMyDevice(certA); // v2 = {alice, A}
-    await holds(bob, alice.myRid, 2);
-    await logReaches(account.accountEdPub, 2);
-    await exchange(alice, bob, 'v2');
-    await settled([alice, bob]);
-    final (file, code) = await backup(alice, 'alice3'); // knows v2
+    '3. a log ahead of the archive: signs above it, takes the lists in '
+    'between as its own, keeps a removal and does not adopt an addition',
+    () async {
+      final (alice, aliceDir) = await fresh('alice3');
+      final (bob, _) = await fresh('bob3');
+      await befriend(alice, bob);
+      final account = await alice.accountIdentity();
+      final a = await ZIdentity.generate();
+      final b = await ZIdentity.generate();
+      final certA = await account.signDeviceCert(
+        deviceEdPub: a.edPub,
+        deviceXPub: a.xPub,
+        deviceId: 'tab',
+      );
+      final certB = await account.signDeviceCert(
+        deviceEdPub: b.edPub,
+        deviceXPub: b.xPub,
+        deviceId: 'desk',
+      );
+      await alice.addMyDevice(certA); // v2 = {alice, A}
+      await holds(bob, alice.myRid, 2);
+      await logReaches(account.accountEdPub, 2);
+      await exchange(alice, bob, 'v2');
+      await settled([alice, bob]);
+      final (file, code) = await backup(alice, 'alice3'); // knows v2
 
-    // After the backup: A is removed (lost, say) and B linked.
-    await alice.removeMyDevice(certA); // v3 = {alice}
-    await alice.addMyDevice(certB); // v4 = {alice, B}
-    await holds(bob, alice.myRid, 4);
-    await logReaches(account.accountEdPub, 4);
-    await exchange(alice, bob, 'v4');
-    await settled([alice, bob]);
+      // After the backup: A is removed (lost, say) and B linked.
+      await alice.removeMyDevice(certA); // v3 = {alice}
+      await alice.addMyDevice(certB); // v4 = {alice, B}
+      await holds(bob, alice.myRid, 4);
+      await logReaches(account.accountEdPub, 4);
+      await exchange(alice, bob, 'v4');
+      await settled([alice, bob]);
 
-    await lose(alice, aliceDir);
-    final revived =
-        await boot(await restoreInto(aliceDir, file, code), 'alice3');
-    await waitUntil(() => up(revived), what: 'the restored device up');
+      await lose(alice, aliceDir);
+      final revived = await boot(
+        await restoreInto(aliceDir, file, code),
+        'alice3',
+      );
+      await waitUntil(() => up(revived), what: 'the restored device up');
 
-    expect(await revived.ownDeviceListVersion(), 5,
-        reason: 'max(log v4, archive v2) + 1');
-    expect(edsOf(await ownList(revived)), {b64(revived.identity.edPub)},
+      expect(
+        await revived.ownDeviceListVersion(),
+        5,
+        reason: 'max(log v4, archive v2) + 1',
+      );
+      expect(
+        edsOf(await ownList(revived)),
+        {b64(revived.identity.edPub)},
         reason: 'A was removed after the backup and stays removed; B was '
-            'never in the archive and is not taken from the log');
-    await quietOwner(revived, 'v3 and v4 are this account\'s own history');
-    await exchange(revived, bob, 'restored');
-    await claimJudged(bob, revived.myRid, 5);
-    expect(bob.contactDevlistAlerts[revived.myRid], isNull);
-    await holds(bob, revived.myRid, 5);
-    await logReaches(account.accountEdPub, 5);
-    await quietContact(bob, revived.myRid, 'after the restore');
-    expect(bob.kt.statusOf(revived.myRid)?.state, KtContactState.confirmed);
-    expect((await logVersions(account.accountEdPub)).where((v) => v >= 2),
-        [2, 3, 4, 5]);
-  });
+            'never in the archive and is not taken from the log',
+      );
+      await quietOwner(revived, 'v3 and v4 are this account\'s own history');
+      await exchange(revived, bob, 'restored');
+      await claimJudged(bob, revived.myRid, 5);
+      expect(bob.contactDevlistAlerts[revived.myRid], isNull);
+      await holds(bob, revived.myRid, 5);
+      await logReaches(account.accountEdPub, 5);
+      await quietContact(bob, revived.myRid, 'after the restore');
+      expect(bob.kt.statusOf(revived.myRid)?.state, KtContactState.confirmed);
+      expect((await logVersions(account.accountEdPub)).where((v) => v >= 2), [
+        2,
+        3,
+        4,
+        5,
+      ]);
+    },
+  );
 
   test(
       '4. a linked device\'s backup restores as that linked device and '
@@ -811,15 +922,21 @@ void main() {
     final (phone, _) = await fresh('phone4');
     final (laptop, laptopDir, laptopCert) = await linkTo(phone, 'laptop4');
     final (carol, _) = await fresh('carol4');
-    await waitFor(() async => await laptop.ownDeviceListVersion() >= 2,
-        what: 'the laptop learning v2');
+    await waitFor(
+      () async => await laptop.ownDeviceListVersion() >= 2,
+      what: 'the laptop learning v2',
+    );
     await befriend(phone, carol);
-    await waitUntil(() => laptop.contacts.containsKey(carol.myRid),
-        what: 'the laptop learning Carol from its root');
+    await waitUntil(
+      () => laptop.contacts.containsKey(carol.myRid),
+      what: 'the laptop learning Carol from its root',
+    );
     await holds(carol, phone.myRid, 2);
     await exchange(carol, phone, 'warm');
-    await waitUntil(() => texts(laptop, carol.myRid).contains('warm a'),
-        what: "Carol's message fanned to the laptop");
+    await waitUntil(
+      () => texts(laptop, carol.myRid).contains('warm a'),
+      what: "Carol's message fanned to the laptop",
+    );
     await settled([phone, carol]);
     final account = await phone.accountIdentity();
     await logReaches(account.accountEdPub, 2);
@@ -827,36 +944,54 @@ void main() {
 
     final (file, code) = await backup(laptop, 'laptop4');
     await lose(laptop, laptopDir);
-    final revived =
-        await boot(await restoreInto(laptopDir, file, code), 'laptop4');
+    final revived = await boot(
+      await restoreInto(laptopDir, file, code),
+      'laptop4',
+    );
     await waitUntil(() => up(revived), what: 'the restored laptop up');
 
-    expect(await revived.holdsAccountRoot(), isFalse,
-        reason: 'a linked device came back as the root of an account of '
-            'its own');
+    expect(
+      await revived.holdsAccountRoot(),
+      isFalse,
+      reason: 'a linked device came back as the root of an account of '
+          'its own',
+    );
     expect(await revived.isLinkedDevice, isTrue);
-    expect(b64((await revived.accountIdentity()).accountEdPub),
-        b64(account.accountEdPub),
-        reason: 'the same account');
+    expect(
+      b64((await revived.accountIdentity()).accountEdPub),
+      b64(account.accountEdPub),
+      reason: 'the same account',
+    );
     await quietOwner(revived, 'the restored laptop');
-    expect(await logLatest(laptopCert.deviceEdPub), 0,
-        reason: 'a log entry was published for a key that is not an '
-            'account root');
-    expect(await logVersions(account.accountEdPub), accountVersions,
-        reason: 'the account\'s own log history changed');
+    expect(
+      await logLatest(laptopCert.deviceEdPub),
+      0,
+      reason: 'a log entry was published for a key that is not an '
+          'account root',
+    );
+    expect(
+      await logVersions(account.accountEdPub),
+      accountVersions,
+      reason: 'the account\'s own log history changed',
+    );
 
     // It is in touch: it speaks first (opening fresh sessions), and then
     // both its root and its contact reach it.
     await revived.sendText(carol.myRid, 'laptop back');
-    await waitUntil(() => texts(carol, phone.myRid).contains('laptop back'),
-        what: "Carol receiving the restored laptop's message");
+    await waitUntil(
+      () => texts(carol, phone.myRid).contains('laptop back'),
+      what: "Carol receiving the restored laptop's message",
+    );
     await phone.sendText(carol.myRid, 'from the phone');
     await waitUntil(
-        () => texts(revived, carol.myRid).contains('from the phone'),
-        what: "the phone's message mirrored to the restored laptop");
+      () => texts(revived, carol.myRid).contains('from the phone'),
+      what: "the phone's message mirrored to the restored laptop",
+    );
     await carol.sendText(phone.myRid, 'to both');
-    await waitUntil(() => texts(revived, carol.myRid).contains('to both'),
-        what: "Carol's message fanned to the restored laptop");
+    await waitUntil(
+      () => texts(revived, carol.myRid).contains('to both'),
+      what: "Carol's message fanned to the restored laptop",
+    );
     await quietOwner(phone, 'the root');
     await quietContact(carol, phone.myRid, 'Carol');
     expect(await logLatest(laptopCert.deviceEdPub), 0);
@@ -868,16 +1003,19 @@ void main() {
     final (alice, aliceDir) = await fresh('alice5');
     final (mallory, _) = await fresh('mallory5');
     final (carol, _) = await fresh('carol5');
-    await waitUntil(() => up(alice) && up(mallory) && up(carol),
-        what: 'everyone up');
+    await waitUntil(
+      () => up(alice) && up(mallory) && up(carol),
+      what: 'everyone up',
+    );
     // Mallory asks and is blocked; Carol asks and waits.
     await mallory.addContactFromCode(await alice.myContactCode());
     await carol.addContactFromCode(await alice.myContactCode());
     await waitUntil(
-        () =>
-            alice.requestsByRid.containsKey(mallory.myRid) &&
-            alice.requestsByRid.containsKey(carol.myRid),
-        what: 'both requests at Alice');
+      () =>
+          alice.requestsByRid.containsKey(mallory.myRid) &&
+          alice.requestsByRid.containsKey(carol.myRid),
+      what: 'both requests at Alice',
+    );
     await alice.blockRequest(mallory.myRid);
     expect(alice.isBlocked(mallory.myRid), isTrue);
     // Push off, and a log of her own (a self-hoster's).
@@ -889,17 +1027,31 @@ void main() {
     // Started with the build's defaults, as the app is: whatever log it uses
     // is what the vault says.
     final revived = await boot(
-        await restoreInto(aliceDir, file, code), 'alice5',
-        ktConfig: KtConfig.defaults);
-    expect(revived.isBlocked(mallory.myRid), isTrue,
-        reason: 'a blocked person could reach the restored device again');
+      await restoreInto(aliceDir, file, code),
+      'alice5',
+      ktConfig: KtConfig.defaults,
+    );
+    expect(
+      revived.isBlocked(mallory.myRid),
+      isTrue,
+      reason: 'a blocked person could reach the restored device again',
+    );
     expect(revived.requestsByRid.containsKey(mallory.myRid), isFalse);
-    expect(revived.requestsByRid[carol.myRid]?.name, 'carol5',
-        reason: 'the pending request was lost');
-    expect(await revived.vault.kvGet('push_enabled'), '0',
-        reason: 'push came back on');
-    expect(revived.kt.config.logUrl, cfg().logUrl,
-        reason: 'the restored device went back to the default log');
+    expect(
+      revived.requestsByRid[carol.myRid]?.name,
+      'carol5',
+      reason: 'the pending request was lost',
+    );
+    expect(
+      await revived.vault.kvGet('push_enabled'),
+      '0',
+      reason: 'push came back on',
+    );
+    expect(
+      revived.kt.config.logUrl,
+      cfg().logUrl,
+      reason: 'the restored device went back to the default log',
+    );
     expect(revived.kt.config.logPubB64, cfg().logPubB64);
 
     // The pending request is a real one: accepted, it becomes a contact who
@@ -925,8 +1077,9 @@ void main() {
     await bob.resetSecureSession(alice.myRid);
     await bob.sendText(alice.myRid, 'the plan');
     await waitFor(
-        () async => (await bob.vault.db.query('outbox', limit: 1)).isEmpty,
-        what: "Bob's first flight handed to the relay");
+      () async => (await bob.vault.db.query('outbox', limit: 1)).isEmpty,
+      what: "Bob's first flight handed to the relay",
+    );
 
     // Someone keeps a copy of everything delivered to Alice.
     final kept = <RelayInbound>[];
@@ -936,10 +1089,13 @@ void main() {
       deliver(m);
     };
     alice.transport.start();
-    await waitUntil(() => texts(alice, bob.myRid).contains('the plan'),
-        what: "'the plan' at Alice");
-    final plan = alice.messagesByChat[bob.myRid]!
-        .firstWhere((m) => m.body == 'the plan');
+    await waitUntil(
+      () => texts(alice, bob.myRid).contains('the plan'),
+      what: "'the plan' at Alice",
+    );
+    final plan = alice.messagesByChat[bob.myRid]!.firstWhere(
+      (m) => m.body == 'the plan',
+    );
     await alice.deleteMessage(bob.myRid, plan.mid);
     expect(texts(alice, bob.myRid), isNot(contains('the plan')));
     await exchange(alice, bob, 'after the plan');
@@ -950,9 +1106,10 @@ void main() {
     final firstFlight = <RelayInbound>[];
     for (final m in kept) {
       final opened = await SealedEnvelope.open(
-          myXSeed: alice.identity.xSeed,
-          myXPub: alice.identity.xPub,
-          blob: m.payload);
+        myXSeed: alice.identity.xSeed,
+        myXPub: alice.identity.xPub,
+        blob: m.payload,
+      );
       if (opened == null || opened.fromRid != bob.myRid) continue;
       final Map<String, Object?> body;
       try {
@@ -963,13 +1120,18 @@ void main() {
       }
       if (body['ek'] is String) firstFlight.add(m);
     }
-    expect(firstFlight.length, greaterThanOrEqualTo(2),
-        reason: 'the hello and the message both open the session');
+    expect(
+      firstFlight.length,
+      greaterThanOrEqualTo(2),
+      reason: 'the hello and the message both open the session',
+    );
 
     final (file, code) = await backup(alice, 'alice6');
     await lose(alice, aliceDir);
-    final revived =
-        await boot(await restoreInto(aliceDir, file, code), 'alice6');
+    final revived = await boot(
+      await restoreInto(aliceDir, file, code),
+      'alice6',
+    );
     await waitUntil(() => up(revived), what: 'the restored device up');
     await exchange(revived, bob, 'restored');
     await settled([revived, bob]);
@@ -981,8 +1143,11 @@ void main() {
     // read — and if one is read, the deleted message is back.
     Future<int> unreadable() async {
       var n = 0;
-      for (final row in await revived.vault.db.query('messages',
-          where: 'rid = ? AND kind = ?', whereArgs: [bob.myRid, 'system'])) {
+      for (final row in await revived.vault.db.query(
+        'messages',
+        where: 'rid = ? AND kind = ?',
+        whereArgs: [bob.myRid, 'system'],
+      )) {
         final body = await revived.vault.unseal(row['enc_body'] as String);
         if (!body.startsWith('{')) continue;
         final j = jsonDecode(body);
@@ -995,20 +1160,29 @@ void main() {
 
     final before = await unreadable();
     final replayer = await RelayClient.connectAnonymous(
-        relayUrl(), await ZIdentity.generate());
+      relayUrl(),
+      await ZIdentity.generate(),
+    );
     for (final m in firstFlight) {
       await replayer.send(
-          to: revived.myRid, id: newMessageId(), payload: m.payload);
+        to: revived.myRid,
+        id: newMessageId(),
+        payload: m.payload,
+      );
     }
     await replayer.close();
     await waitFor(
-        () async =>
-            texts(revived, bob.myRid).contains('the plan') ||
-            await unreadable() >= before + firstFlight.length,
-        what: 'the restored device handling every replayed envelope');
+      () async =>
+          texts(revived, bob.myRid).contains('the plan') ||
+          await unreadable() >= before + firstFlight.length,
+      what: 'the restored device handling every replayed envelope',
+    );
     await revived.loadMessages(bob.myRid);
-    expect(texts(revived, bob.myRid), isNot(contains('the plan')),
-        reason: 'a replayed opener brought a deleted message back');
+    expect(
+      texts(revived, bob.myRid),
+      isNot(contains('the plan')),
+      reason: 'a replayed opener brought a deleted message back',
+    );
     expect(await unreadable(), before + firstFlight.length);
 
     // And the session the replay belonged to was not re-created: the pair
@@ -1018,8 +1192,12 @@ void main() {
   });
 
   /// An archive with [header] and the given records, sealed under [code].
-  Future<File> handMade(RecoveryCode code, Map<String, Object?> header,
-      List<Map<String, Object?>> records, String name) async {
+  Future<File> handMade(
+    RecoveryCode code,
+    Map<String, Object?> header,
+    List<Map<String, Object?>> records,
+    String name,
+  ) async {
     final salt = unb64(header['salt'] as String);
     final np = unb64(header['np'] as String);
     final key = await ZArchive.deriveKey(await code.keyMaterial(), salt);
@@ -1029,20 +1207,22 @@ void main() {
     sink.add(head);
     sink.add(const [0x0a]);
     final bodies = [
-      for (final r in records) (ZArchive.kindRecord, utf8.encode(jsonEncode(r))),
+      for (final r in records)
+        (ZArchive.kindRecord, utf8.encode(jsonEncode(r))),
       (
         ZArchive.kindEnd,
-        utf8.encode(jsonEncode({'t': 'end', 'records': records.length}))
+        utf8.encode(jsonEncode({'t': 'end', 'records': records.length})),
       ),
     ];
     for (var i = 0; i < bodies.length; i++) {
       final sealed = await ZArchive.sealFrame(
-          key: key,
-          header: head,
-          noncePrefix: np,
-          index: i,
-          kind: bodies[i].$1,
-          payload: bodies[i].$2);
+        key: key,
+        header: head,
+        noncePrefix: np,
+        index: i,
+        kind: bodies[i].$1,
+        payload: bodies[i].$2,
+      );
       sink.add((ByteData(4)..setUint32(0, sealed.length)).buffer.asUint8List());
       sink.add(sealed);
     }
@@ -1057,7 +1237,9 @@ void main() {
     final head = Uint8List.fromList(bytes.sublist(0, nl));
     final h = (jsonDecode(utf8.decode(head)) as Map).cast<String, Object?>();
     final key = await ZArchive.deriveKey(
-        await code.keyMaterial(), unb64(h['salt'] as String));
+      await code.keyMaterial(),
+      unb64(h['salt'] as String),
+    );
     final np = unb64(h['np'] as String);
     final out = <String>[];
     var off = nl + 1;
@@ -1066,11 +1248,12 @@ void main() {
       final len = ByteData.sublistView(bytes, off, off + 4).getUint32(0);
       off += 4;
       final (kind, payload) = await ZArchive.openFrame(
-          key: key,
-          header: head,
-          noncePrefix: np,
-          index: i++,
-          sealed: Uint8List.fromList(bytes.sublist(off, off + len)));
+        key: key,
+        header: head,
+        noncePrefix: np,
+        index: i++,
+        sealed: Uint8List.fromList(bytes.sublist(off, off + len)),
+      );
       off += len;
       if (kind == ZArchive.kindRecord) out.add(utf8.decode(payload));
     }
@@ -1099,8 +1282,8 @@ void main() {
   Future<File> asFormat10(File file, RecoveryCode code, String name) async {
     final bytes = await file.readAsBytes();
     final header = Map<String, Object?>.from(
-        jsonDecode(utf8.decode(bytes.sublist(0, bytes.indexOf(0x0a)))) as Map)
-      ..remove('mv');
+      jsonDecode(utf8.decode(bytes.sublist(0, bytes.indexOf(0x0a)))) as Map,
+    )..remove('mv');
     final records = <Map<String, Object?>>[];
     for (final text in await recordsOf(file, code)) {
       final r = Map<String, Object?>.from(jsonDecode(text) as Map);
@@ -1135,22 +1318,35 @@ void main() {
     // On sight: the header is plaintext, so the app can say so before it
     // asks for a code it would then derive a key from for nothing.
     final preview = await Restore.identify(file);
-    expect(preview.kind.name, 'newerFormat',
-        reason: 'a newer archive was taken for one this build can read');
+    expect(
+      preview.kind.name,
+      'newerFormat',
+      reason: 'a newer archive was taken for one this build can read',
+    );
     expect(preview.carriesHistory, isFalse);
 
     // And on import, whatever the caller thought it was.
     final vault = await Vault.open(rootOverride: await tempDir('major2in'));
     await expectLater(
-        Restore.run(
-            vault: vault,
-            file: file,
-            secret: await code.format(),
-            kind: BackupKind.archive),
-        throwsA(isA<FormatException>().having((e) => e.message, 'message',
-            contains('newer version of Z'))));
-    expect(await vault.kvGet('identity'), isNull,
-        reason: 'a refused archive wrote an identity');
+      Restore.run(
+        vault: vault,
+        file: file,
+        secret: await code.format(),
+        kind: BackupKind.archive,
+      ),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('newer version of Z'),
+        ),
+      ),
+    );
+    expect(
+      await vault.kvGet('identity'),
+      isNull,
+      reason: 'a refused archive wrote an identity',
+    );
     expect(await vault.db.query('kv'), isEmpty);
     await vault.db.close();
   });
@@ -1168,12 +1364,17 @@ void main() {
     final raw = await databaseFactoryFfi.openDatabase(path);
     await raw.execute('PRAGMA user_version = ${Vault.schemaVersion + 1}');
     await raw.close();
-    await expectLater(Vault.open(rootOverride: ahead),
-        throwsA(predicate((e) => '$e'.contains('newer version of Z'))),
-        reason: 'this build opened a vault a newer one wrote');
+    await expectLater(
+      Vault.open(rootOverride: ahead),
+      throwsA(predicate((e) => '$e'.contains('newer version of Z'))),
+      reason: 'this build opened a vault a newer one wrote',
+    );
     final after = await databaseFactoryFfi.openDatabase(path);
-    expect(await after.getVersion(), Vault.schemaVersion + 1,
-        reason: 'the refused vault was marked as this build\'s schema');
+    expect(
+      await after.getVersion(),
+      Vault.schemaVersion + 1,
+      reason: 'the refused vault was marked as this build\'s schema',
+    );
     await after.close();
 
     // A vault an older build already opened: it set the version back
@@ -1193,15 +1394,18 @@ void main() {
     });
     await v2.db.close();
     final older = await databaseFactoryFfi.openDatabase(
-        p.join(behind.path, 'z.db'),
-        options: OpenDatabaseOptions(version: Vault.schemaVersion - 1));
+      p.join(behind.path, 'z.db'),
+      options: OpenDatabaseOptions(version: Vault.schemaVersion - 1),
+    );
     expect(await older.getVersion(), Vault.schemaVersion - 1);
     await older.close();
     final reopened = await Vault.open(rootOverride: behind);
     expect(await reopened.db.getVersion(), Vault.schemaVersion);
     final row = (await reopened.db.query('messages')).single;
-    expect(await reopened.unseal(row['enc_body'] as String),
-        'kept through it all');
+    expect(
+      await reopened.unseal(row['enc_body'] as String),
+      'kept through it all',
+    );
     await reopened.db.close();
   });
 
@@ -1215,7 +1419,7 @@ void main() {
       't': 'handlekey',
       'keep': 1,
       'k': 'aGFuZGxl',
-      'n': [3, 1, 4]
+      'n': [3, 1, 4],
     };
     final keepText = jsonEncode(keep);
     final file = await handMade(
@@ -1230,10 +1434,11 @@ void main() {
         'minor99');
     final vault = await Vault.open(rootOverride: await tempDir('minor99in'));
     await Restore.run(
-        vault: vault,
-        file: file,
-        secret: await code.format(),
-        kind: (await Restore.identify(file)).kind);
+      vault: vault,
+      file: file,
+      secret: await code.format(),
+      kind: (await Restore.identify(file)).kind,
+    );
     expect(await vault.kvGet('display_name'), 'K');
 
     final again = File(p.join((await tempDir('rebackup')).path, 'r.zbk'));
@@ -1241,45 +1446,64 @@ void main() {
     await BackupArchive.export(vault: vault, code: code, out: sink);
     await sink.close();
     final out = await recordsOf(again, code);
-    expect(out, contains(keepText),
-        reason: 'a record its writer marked safe to keep was dropped');
-    expect(out.where((r) => r.contains('"scratch"')), isEmpty,
-        reason: 'a record nobody marked was carried forward');
+    expect(
+      out,
+      contains(keepText),
+      reason: 'a record its writer marked safe to keep was dropped',
+    );
+    expect(
+      out.where((r) => r.contains('"scratch"')),
+      isEmpty,
+      reason: 'a record nobody marked was carried forward',
+    );
     await vault.db.close();
   });
 
   test(
       '10. an archive written before format 1.1 — no device-list state at '
       'all — restores as quietly, from what the log holds', () async {
-    final r = await linkedUnlinkedRestored('10',
-        rewrite: (file, code) => asFormat10(file, code, 'alice10_1_0'));
+    final r = await linkedUnlinkedRestored(
+      '10',
+      rewrite: (file, code) => asFormat10(file, code, 'alice10_1_0'),
+    );
     final aliceRid = r.revived.myRid;
     expect(await r.revived.vault.kvGet('own_list_json'), isNotNull);
 
     await r.revived.sendText(r.bob.myRid, 'back from an old backup');
     await waitUntil(
-        () => texts(r.bob, aliceRid).contains('back from an old backup'),
-        what: "Bob receiving the restored device's message");
+      () => texts(r.bob, aliceRid).contains('back from an old backup'),
+      what: "Bob receiving the restored device's message",
+    );
     await claimJudged(r.bob, aliceRid, 4);
-    expect(r.bob.contactDevlistAlerts[aliceRid], isNull,
-        reason: 'the restored device claimed a list version below one Bob '
-            'had seen from it: a rollback alarm');
+    expect(
+      r.bob.contactDevlistAlerts[aliceRid],
+      isNull,
+      reason: 'the restored device claimed a list version below one Bob '
+          'had seen from it: a rollback alarm',
+    );
     await quietOwner(r.revived, 'after restoring a 1.0 archive');
     await holds(r.bob, aliceRid, 4);
     await logReaches(r.acct, 4);
     await quietContact(r.bob, aliceRid, 'after restoring a 1.0 archive');
-    expect((await logVersions(r.acct)).where((v) => v >= 3), [3, 4],
-        reason: 'one entry per version, the restored one directly above');
+    expect(
+      (await logVersions(r.acct)).where((v) => v >= 3),
+      [3, 4],
+      reason: 'one entry per version, the restored one directly above',
+    );
 
     // Signed before the transport started, as from a 1.1 archive.
     final atStart = await r.watch.ownListAtStart;
-    expect(atStart, isNotNull,
-        reason: 'the transport started before the device held any list');
     expect(
-        SignedDeviceList.fromJson(
-                (jsonDecode(atStart!) as Map).cast<String, Object?>())
-            .version,
-        4);
+      atStart,
+      isNotNull,
+      reason: 'the transport started before the device held any list',
+    );
+    expect(
+      SignedDeviceList.fromJson(
+        (jsonDecode(atStart!) as Map).cast<String, Object?>(),
+      ).version,
+      4,
+    );
     expect(r.watch.sendsBeforeStart, 0);
 
     await exchange(r.bob, r.revived, 'after');
@@ -1288,65 +1512,83 @@ void main() {
   });
 
   test(
-      '11. an account moved to v2-only signing (ADR 0017 stage 2b) restores '
-      'as one: the list it signs next is v2-only too, and nobody is alarmed',
-      () async {
-    final (alice, aliceDir) = await fresh('alice11', v2Only: true);
-    final (bob, _) = await fresh('bob11');
-    final account = await alice.accountIdentity();
-    final moved = await ownList(alice);
-    expect(moved.isV2Only, isTrue, reason: 'the account did not move');
-    await befriend(alice, bob);
-    await holds(bob, alice.myRid, moved.version);
-    await logReaches(account.accountEdPub, moved.version);
-    await exchange(alice, bob, 'moved');
-    await settled([alice, bob]);
+    '11. an account moved to v2-only signing (ADR 0017 stage 2b) restores '
+    'as one: the list it signs next is v2-only too, and nobody is alarmed',
+    () async {
+      final (alice, aliceDir) = await fresh('alice11', v2Only: true);
+      final (bob, _) = await fresh('bob11');
+      final account = await alice.accountIdentity();
+      final moved = await ownList(alice);
+      expect(moved.isV2Only, isTrue, reason: 'the account did not move');
+      await befriend(alice, bob);
+      await holds(bob, alice.myRid, moved.version);
+      await logReaches(account.accountEdPub, moved.version);
+      await exchange(alice, bob, 'moved');
+      await settled([alice, bob]);
 
-    final (file, code) = await backup(alice, 'alice11');
-    await lose(alice, aliceDir);
-    final revived = await boot(
-        await restoreInto(aliceDir, file, code), 'alice11',
-        v2Only: true);
-    // What the restored device knows of what Bob's phone reads at the moment
-    // it owes Bob a receipt — read there and then, before anything else runs.
-    final knownAtOwe = <String, int?>{};
-    revived.debugOnReceiptOwed = (rid, mids) {
-      if (rid != bob.myRid) return;
-      for (final m in mids) {
-        knownAtOwe[m] = revived.debugReaderLevel(bob.myRid, bob.myRid);
-      }
-    };
-    await waitUntil(() => up(revived), what: 'the restored device up');
-    final next = await ownList(revived);
-    expect(next.version, moved.version + 1,
-        reason: 'max(log, archive) + 1, and only one version');
-    expect(next.isV2Only, isTrue,
-        reason: 'a moved account came back signing dual-signed lists');
-    await quietOwner(revived, 'after the restore');
+      final (file, code) = await backup(alice, 'alice11');
+      await lose(alice, aliceDir);
+      final revived = await boot(
+        await restoreInto(aliceDir, file, code),
+        'alice11',
+        v2Only: true,
+      );
+      // What the restored device knows of what Bob's phone reads at the moment
+      // it owes Bob a receipt — read there and then, before anything else runs.
+      final knownAtOwe = <String, int?>{};
+      revived.debugOnReceiptOwed = (rid, mids) {
+        if (rid != bob.myRid) return;
+        for (final m in mids) {
+          knownAtOwe[m] = revived.debugReaderLevel(bob.myRid, bob.myRid);
+        }
+      };
+      await waitUntil(() => up(revived), what: 'the restored device up');
+      final next = await ownList(revived);
+      expect(
+        next.version,
+        moved.version + 1,
+        reason: 'max(log, archive) + 1, and only one version',
+      );
+      expect(
+        next.isV2Only,
+        isTrue,
+        reason: 'a moved account came back signing dual-signed lists',
+      );
+      await quietOwner(revived, 'after the restore');
 
-    await exchange(revived, bob, 'restored');
-    // Bob's reply says what his phone reads, and the restored device, which
-    // withholds its claim from a contact none of whose devices has said so,
-    // has taken that in by the time it owes the reply a receipt — so the
-    // receipt carries the claim, and with nothing more said Bob still hears
-    // it. It used to be taken in last, after the receipt was owed.
-    final reply = revived.messagesByChat[bob.myRid]!
-        .firstWhere((m) => !m.outgoing && m.body == 'restored b');
-    await waitUntil(() => knownAtOwe.containsKey(reply.mid),
-        what: "the restored device owes Bob's reply a receipt");
-    expect(knownAtOwe[reply.mid], devlistReaderLevel,
+      await exchange(revived, bob, 'restored');
+      // Bob's reply says what his phone reads, and the restored device, which
+      // withholds its claim from a contact none of whose devices has said so,
+      // has taken that in by the time it owes the reply a receipt — so the
+      // receipt carries the claim, and with nothing more said Bob still hears
+      // it. It used to be taken in last, after the receipt was owed.
+      final reply = revived.messagesByChat[bob.myRid]!.firstWhere(
+        (m) => !m.outgoing && m.body == 'restored b',
+      );
+      await waitUntil(
+        () => knownAtOwe.containsKey(reply.mid),
+        what: "the restored device owes Bob's reply a receipt",
+      );
+      expect(
+        knownAtOwe[reply.mid],
+        devlistReaderLevel,
         reason: 'what the reply said Bob reads was known when its receipt '
-            'was owed');
-    await claimJudged(bob, revived.myRid, next.version);
-    expect(bob.contactDevlistAlerts[revived.myRid], isNull);
-    await holds(bob, revived.myRid, next.version);
-    await logReaches(account.accountEdPub, next.version);
-    await quietContact(bob, revived.myRid, 'after the restore');
-    expect(
-        (await logVersions(account.accountEdPub))
+            'was owed',
+      );
+      await claimJudged(bob, revived.myRid, next.version);
+      expect(bob.contactDevlistAlerts[revived.myRid], isNull);
+      await holds(bob, revived.myRid, next.version);
+      await logReaches(account.accountEdPub, next.version);
+      await quietContact(bob, revived.myRid, 'after the restore');
+      expect(
+        (await logVersions(
+          account.accountEdPub,
+        ))
             .where((v) => v >= moved.version),
-        [moved.version, next.version]);
-  });
+        [moved.version, next.version],
+      );
+    },
+  );
 
   test(
       "12. what the owner's alarms stand on survives the restore: a banner's "
@@ -1358,8 +1600,10 @@ void main() {
     // repair's window empty (ADR 0026): no head was held then, and the
     // repair can never apply to this account.
     const emptyWindow = {'size': 0, 'v': <int>[]};
-    expect(jsonDecode((await alice.vault.kvGet('kt_own_legacy'))!),
-        emptyWindow);
+    expect(
+      jsonDecode((await alice.vault.kvGet('kt_own_legacy'))!),
+      emptyWindow,
+    );
     // By the backup the log holds the account's first list under a head
     // this device has accepted: the head and versions a restore that
     // recorded the window again would take. (Accepted at a check: since
@@ -1367,40 +1611,60 @@ void main() {
     await alice.kt.check();
     await logReaches(account.accountEdPub, 1);
     await waitUntil(
-        () =>
-            (alice.kt.head?.size ?? 0) > 0 &&
-            alice.kt.knownOwnVersions.isNotEmpty,
-        what: 'a head and a recorded version of the account');
+      () =>
+          (alice.kt.head?.size ?? 0) > 0 &&
+          alice.kt.knownOwnVersions.isNotEmpty,
+      what: 'a head and a recorded version of the account',
+    );
     // A banner standing on its evidence, a dismissed one, and an entry the
     // repair reconciled.
     final shown = unissuedEvidence(9, b64(Uint8List(32)));
-    final dismissed =
-        logEntryEvidence(8, b64(Uint8List.fromList(List.filled(32, 1))));
+    final dismissed = logEntryEvidence(
+      8,
+      b64(Uint8List.fromList(List.filled(32, 1))),
+    );
     final reconciledFp = b64(Uint8List.fromList(List.filled(32, 2)));
     await alice.vault.kvPut(
-        'own_alert', ownAlertBody(OwnAlertKind.unissued),
-        sensitive: false);
+      'own_alert',
+      ownAlertBody(OwnAlertKind.unissued),
+      sensitive: false,
+    );
     await alice.vault.kvPut('own_alert_ev', jsonEncode([shown]));
     await alice.kt.dismissals.add(dismissed);
-    await alice.vault
-        .kvPut('kt_own_reconciled', jsonEncode({'7': reconciledFp}));
+    await alice.vault.kvPut(
+      'kt_own_reconciled',
+      jsonEncode({'7': reconciledFp}),
+    );
 
     final (file, code) = await backup(alice, 'alice12');
     await lose(alice, aliceDir);
     final revived = await boot(
-        await restoreInto(aliceDir, file, code), 'alice12');
-    expect(jsonDecode((await revived.vault.kvGet('kt_own_legacy'))!),
-        emptyWindow,
-        reason: "the restored vault recorded the repair's window again from "
-            "the archive's head, so the repair would now reconcile entries "
-            'the device it came from still reports');
-    expect(revived.kt.dismissals.contains(dismissed), isTrue,
-        reason: 'a dismissal did not survive the restore');
-    expect(jsonDecode((await revived.vault.kvGet('own_alert_ev'))!), [shown],
-        reason: "the banner came back without what it stands on");
+      await restoreInto(aliceDir, file, code),
+      'alice12',
+    );
+    expect(
+      jsonDecode((await revived.vault.kvGet('kt_own_legacy'))!),
+      emptyWindow,
+      reason: "the restored vault recorded the repair's window again from "
+          "the archive's head, so the repair would now reconcile entries "
+          'the device it came from still reports',
+    );
+    expect(
+      revived.kt.dismissals.contains(dismissed),
+      isTrue,
+      reason: 'a dismissal did not survive the restore',
+    );
+    expect(
+      jsonDecode((await revived.vault.kvGet('own_alert_ev'))!),
+      [shown],
+      reason: "the banner came back without what it stands on",
+    );
     expect(revived.ownAccountAlert, ownAlertBody(OwnAlertKind.unissued));
-    expect(revived.kt.ownListReconciled(7, reconciledFp), isTrue,
-        reason: "the repair's reconciled entries did not survive");
+    expect(
+      revived.kt.ownListReconciled(7, reconciledFp),
+      isTrue,
+      reason: "the repair's reconciled entries did not survive",
+    );
   });
 
   test(
@@ -1421,7 +1685,7 @@ void main() {
     final texts = await recordsOf(file, code);
     final sealTexts = [
       for (final t in texts)
-        if ((jsonDecode(t) as Map)['t'] == 'seal') t
+        if ((jsonDecode(t) as Map)['t'] == 'seal') t,
     ];
     expect(sealTexts, hasLength(1), reason: 'one record of its own');
     final carried = jsonDecode(sealTexts.single) as Map;
@@ -1433,68 +1697,95 @@ void main() {
     // because it is this key's.
     await lose(alice, aliceDir);
     final restored = await restoreInto(aliceDir, file, code);
-    expect(await restored.kvGet('seal_seed'), seed,
-        reason: 'the restore wrote another seed');
+    expect(
+      await restored.kvGet('seal_seed'),
+      seed,
+      reason: 'the restore wrote another seed',
+    );
     expect(await restored.kvGet('pqdc'), pqdc);
     final revived = await boot(restored, 'alice13');
-    expect(await revived.vault.kvGet('seal_seed'), seed,
-        reason: 'its first start drew a new key');
+    expect(
+      await revived.vault.kvGet('seal_seed'),
+      seed,
+      reason: 'its first start drew a new key',
+    );
     expect(revived.debugSealingKey, SealingKey.fromSeed(unb64(seed!)).ek);
-    expect(revived.debugOwnPqdc, unb64(pqdc!),
-        reason: 'the restored pqdc was not kept');
+    expect(
+      revived.debugOwnPqdc,
+      unb64(pqdc!),
+      reason: 'the restored pqdc was not kept',
+    );
 
     // Started elsewhere with the same identity, so on a relay nothing
     // listens on: one socket per routing id is the relay's rule.
     Future<ChatService> offline(Vault vault, String name) async {
       final id = await ZIdentity.fromJson(
-          (jsonDecode((await vault.kvGet('identity'))!) as Map)
-              .cast<String, Object?>());
-      return boot(vault, name,
-          transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:1'));
+        (jsonDecode((await vault.kvGet('identity'))!) as Map)
+            .cast<String, Object?>(),
+      );
+      return boot(
+        vault,
+        name,
+        transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:1'),
+      );
     }
 
     // An archive from before 44.3 carries no such record. It restores, and
     // the first start draws a key — once: a restart keeps it.
-    final head = jsonDecode(utf8.decode(
-            (await file.readAsBytes()).takeWhile((b) => b != 0x0a).toList()))
-        as Map;
+    final head = jsonDecode(
+      utf8.decode(
+        (await file.readAsBytes()).takeWhile((b) => b != 0x0a).toList(),
+      ),
+    ) as Map;
     final older = await handMade(
-        code,
-        Map<String, Object?>.from(head)
-          ..['salt'] = b64(randomBytes(16))
-          ..['np'] = b64(randomBytes(16)),
-        [
-          for (final t in texts)
-            if ((jsonDecode(t) as Map)['t'] != 'seal')
-              (jsonDecode(t) as Map).cast<String, Object?>()
-        ],
-        'alice13_old');
+      code,
+      Map<String, Object?>.from(head)
+        ..['salt'] = b64(randomBytes(16))
+        ..['np'] = b64(randomBytes(16)),
+      [
+        for (final t in texts)
+          if ((jsonDecode(t) as Map)['t'] != 'seal')
+            (jsonDecode(t) as Map).cast<String, Object?>(),
+      ],
+      'alice13_old',
+    );
     final oldDir = await tempDir('alice13old');
     final oldVault = await restoreInto(oldDir, older, code);
     expect(await oldVault.kvGet('seal_seed'), isNull);
     var fromOld = await offline(oldVault, 'alice13old');
     final drawn = await fromOld.vault.kvGet('seal_seed');
-    expect(drawn, isNotNull,
-        reason: 'no key after restoring an archive from before 44.3');
+    expect(
+      drawn,
+      isNotNull,
+      reason: 'no key after restoring an archive from before 44.3',
+    );
     expect(drawn, isNot(seed));
     final acct = await fromOld.accountIdentity();
     expect(
-        deviceAttestationValid(
-            accountMlPub: (await fromOld.pqAccountPublic())!,
-            accountEdPub: acct.accountEdPub,
-            deviceEdPub: acct.deviceEdPub,
-            deviceXPub: acct.deviceXPub,
-            sealEk: fromOld.debugSealingKey!,
-            pqdc: fromOld.debugOwnPqdc!),
-        isTrue,
-        reason: 'and the root signed a pqdc for the key it drew');
+      deviceAttestationValid(
+        accountMlPub: (await fromOld.pqAccountPublic())!,
+        accountEdPub: acct.accountEdPub,
+        deviceEdPub: acct.deviceEdPub,
+        deviceXPub: acct.deviceXPub,
+        sealEk: fromOld.debugSealingKey!,
+        pqdc: fromOld.debugOwnPqdc!,
+      ),
+      isTrue,
+      reason: 'and the root signed a pqdc for the key it drew',
+    );
     fromOld.dispose();
     await fromOld.transport.stop();
     services.remove(fromOld);
     await fromOld.vault.db.close();
-    fromOld = await offline(await Vault.open(rootOverride: oldDir), 'alice13old');
-    expect(await fromOld.vault.kvGet('seal_seed'), drawn,
-        reason: 'a second key drawn at the next start');
+    fromOld = await offline(
+      await Vault.open(rootOverride: oldDir),
+      'alice13old',
+    );
+    expect(
+      await fromOld.vault.kvGet('seal_seed'),
+      drawn,
+      reason: 'a second key drawn at the next start',
+    );
 
     // A build from before 44.3 that restored the archive kept the record,
     // unread, as the text it arrived as, to write back into its next
@@ -1504,11 +1795,17 @@ void main() {
     await keptVault.kvPut('pq_seed', pqSeed);
     await keptVault.kvPut(BackupArchive.keptKey, jsonEncode(sealTexts));
     final updated = await offline(keptVault, 'alice13k');
-    expect(await updated.vault.kvGet('seal_seed'), seed,
-        reason: 'drew a new key though the kept record held the old one');
+    expect(
+      await updated.vault.kvGet('seal_seed'),
+      seed,
+      reason: 'drew a new key though the kept record held the old one',
+    );
     expect(await updated.vault.kvGet('pqdc'), pqdc);
-    expect(await updated.vault.kvGet(BackupArchive.keptKey), isNull,
-        reason: 'the record went on being kept beside the key it carries');
+    expect(
+      await updated.vault.kvGet(BackupArchive.keptKey),
+      isNull,
+      reason: 'the record went on being kept beside the key it carries',
+    );
   });
 
   test(
@@ -1534,13 +1831,21 @@ void main() {
     // which may already have happened by the time it is up.
     final (file, code) = await backup(alice, 'alice14');
     await lose(alice, aliceDir);
-    final revived =
-        await boot(await restoreInto(aliceDir, file, code), 'alice14');
+    final revived = await boot(
+      await restoreInto(aliceDir, file, code),
+      'alice14',
+    );
     await waitUntil(() => up(revived), what: 'the restored device up');
-    expect(revived.debugSealingKey, aliceKey,
-        reason: 'the premise: the same key comes back (13)');
-    expect(revived.debugPqSealOf(bob.myRid), isNull,
-        reason: "the premise: no other device's key is in the archive");
+    expect(
+      revived.debugSealingKey,
+      aliceKey,
+      reason: 'the premise: the same key comes back (13)',
+    );
+    expect(
+      revived.debugPqSealOf(bob.myRid),
+      isNull,
+      reason: "the premise: no other device's key is in the archive",
+    );
     // §17.4's clock, which the announcement runs on, compressed on both
     // sides: what is owed goes at the first message that may carry it.
     revived.pqOfferRetry = 300;
@@ -1556,8 +1861,11 @@ void main() {
     }, what: "each holds the other's sealing key again, and has heard so");
     expect(revived.debugPqSealOf(bob.myRid), bobKey);
     expect(bob.debugPqSealOf(revived.myRid), aliceKey);
-    expect(bob.debugPqSealSends, greaterThan(bobBefore),
-        reason: 'bob announced his key again');
+    expect(
+      bob.debugPqSealSends,
+      greaterThan(bobBefore),
+      reason: 'bob announced his key again',
+    );
   });
 
   test(
@@ -1567,11 +1875,15 @@ void main() {
     final (phone, _) = await fresh('phone15');
     final (laptop, laptopDir, _) = await linkTo(phone, 'laptop15');
     final (carol, _) = await fresh('carol15');
-    await waitFor(() async => await laptop.ownDeviceListVersion() >= 2,
-        what: 'the laptop learning v2');
+    await waitFor(
+      () async => await laptop.ownDeviceListVersion() >= 2,
+      what: 'the laptop learning v2',
+    );
     await befriend(phone, carol);
-    await waitUntil(() => laptop.contacts.containsKey(carol.myRid),
-        what: 'the laptop learning Carol from its root');
+    await waitUntil(
+      () => laptop.contacts.containsKey(carol.myRid),
+      what: 'the laptop learning Carol from its root',
+    );
     await holds(carol, phone.myRid, 2);
 
     // [x] holds [y]'s key, and [y] has heard so, for every ordered pair of
@@ -1585,7 +1897,7 @@ void main() {
               if (!identical(x, y) &&
                   !(x.debugPqSealOf(y.myRid) != null &&
                       y.debugHoldsMySealKey(x.myRid)))
-                "${x.displayName} holding ${y.displayName}'s, and heard so"
+                "${x.displayName} holding ${y.displayName}'s, and heard so",
         ];
     bool everyHeld() => missing().isEmpty;
     // One text from each of the three, waited for where it cannot go
@@ -1598,11 +1910,12 @@ void main() {
       await carol.sendText(phone.myRid, '$tag c$i');
       await lap.sendText(carol.myRid, '$tag l$i');
       await waitUntil(
-          () =>
-              texts(carol, phone.myRid).contains('$tag p$i') &&
-              texts(carol, phone.myRid).contains('$tag l$i') &&
-              texts(phone, carol.myRid).contains('$tag c$i'),
-          what: '$tag round $i');
+        () =>
+            texts(carol, phone.myRid).contains('$tag p$i') &&
+            texts(carol, phone.myRid).contains('$tag l$i') &&
+            texts(phone, carol.myRid).contains('$tag c$i'),
+        what: '$tag round $i',
+      );
     }
 
     await waitFor(() async {
@@ -1613,13 +1926,21 @@ void main() {
 
     final (file, code) = await backup(laptop, 'laptop15');
     await lose(laptop, laptopDir);
-    final revived =
-        await boot(await restoreInto(laptopDir, file, code), 'laptop15');
+    final revived = await boot(
+      await restoreInto(laptopDir, file, code),
+      'laptop15',
+    );
     await waitUntil(() => up(revived), what: 'the restored laptop up');
-    expect(revived.debugSealingKey, laptopKey,
-        reason: 'the premise: the same key comes back (13)');
-    expect(revived.debugPqSealOf(phone.myRid), isNull,
-        reason: "the premise: no other device's key is in the archive");
+    expect(
+      revived.debugSealingKey,
+      laptopKey,
+      reason: 'the premise: the same key comes back (13)',
+    );
+    expect(
+      revived.debugPqSealOf(phone.myRid),
+      isNull,
+      reason: "the premise: no other device's key is in the archive",
+    );
     expect(revived.debugPqSealOf(carol.myRid), isNull);
     lap = revived;
     for (final s in [phone, revived, carol]) {
@@ -1639,10 +1960,16 @@ void main() {
     expect(revived.debugPqSealOf(carol.myRid), carol.debugSealingKey);
     expect(phone.debugPqSealOf(revived.myRid), laptopKey);
     expect(carol.debugPqSealOf(revived.myRid), laptopKey);
-    expect(phone.debugPqSealSends, greaterThan(phoneBefore),
-        reason: 'the root announced its key again, over self-sync');
-    expect(carol.debugPqSealSends, greaterThan(carolBefore),
-        reason: "Carol announced hers again, to her contact's other device");
+    expect(
+      phone.debugPqSealSends,
+      greaterThan(phoneBefore),
+      reason: 'the root announced its key again, over self-sync',
+    );
+    expect(
+      carol.debugPqSealSends,
+      greaterThan(carolBefore),
+      reason: "Carol announced hers again, to her contact's other device",
+    );
   });
 
   /// [a] and [b] each hold the other's sealing key, and have heard so.
@@ -1660,8 +1987,11 @@ void main() {
   /// [s]'s device lost, and restored from an archive with no sealing key in
   /// it, as every one from before 44.3: its first start draws a new key.
   Future<ChatService> restoredOntoNewKey(
-      ChatService s, Directory dir, String name,
-      {bool before481 = false}) async {
+    ChatService s,
+    Directory dir,
+    String name, {
+    bool before481 = false,
+  }) async {
     final (file, code) = await backup(s, name);
     await lose(s, dir);
     final vault = await restoreInto(dir, file, code);
@@ -1716,8 +2046,11 @@ void main() {
     await waitUntil(() => up(revived), what: 'the restored device up');
     final newKey = revived.debugSealingKey!;
     expect(newKey, isNot(oldKey), reason: 'the premise: a new key');
-    expect(bob.debugPqSealOf(revived.myRid), oldKey,
-        reason: 'the premise: Bob holds the old one, and has said so');
+    expect(
+      bob.debugPqSealOf(revived.myRid),
+      oldKey,
+      reason: 'the premise: Bob holds the old one, and has said so',
+    );
     revived.pqOfferRetry = 300;
     bob.pqOfferRetry = 300;
     var m = 0;
@@ -1737,11 +2070,15 @@ void main() {
     final (phone, phoneDir) = await fresh('phone17');
     final (laptop, _, _) = await linkTo(phone, 'laptop17');
     final (carol, _) = await fresh('carol17');
-    await waitFor(() async => await laptop.ownDeviceListVersion() >= 2,
-        what: 'the laptop learning v2');
+    await waitFor(
+      () async => await laptop.ownDeviceListVersion() >= 2,
+      what: 'the laptop learning v2',
+    );
     await befriend(phone, carol);
-    await waitUntil(() => laptop.contacts.containsKey(carol.myRid),
-        what: 'the laptop learning Carol from its root');
+    await waitUntil(
+      () => laptop.contacts.containsKey(carol.myRid),
+      what: 'the laptop learning Carol from its root',
+    );
     await holds(carol, phone.myRid, 2);
     var ph = phone;
     // [x] holds [y]'s key, and [y] has heard so, for every ordered pair of
@@ -1753,7 +2090,7 @@ void main() {
               if (!identical(x, y) &&
                   !(x.debugPqSealOf(y.myRid) != null &&
                       y.debugHoldsMySealKey(x.myRid)))
-                "${x.displayName} holding ${y.displayName}'s, and heard so"
+                "${x.displayName} holding ${y.displayName}'s, and heard so",
         ];
     var n = 0;
     Future<void> round(String tag) async {
@@ -1762,11 +2099,12 @@ void main() {
       await carol.sendText(ph.myRid, '$tag c$i');
       await laptop.sendText(carol.myRid, '$tag l$i');
       await waitUntil(
-          () =>
-              texts(carol, ph.myRid).contains('$tag p$i') &&
-              texts(carol, ph.myRid).contains('$tag l$i') &&
-              texts(ph, carol.myRid).contains('$tag c$i'),
-          what: '$tag round $i');
+        () =>
+            texts(carol, ph.myRid).contains('$tag p$i') &&
+            texts(carol, ph.myRid).contains('$tag l$i') &&
+            texts(ph, carol.myRid).contains('$tag c$i'),
+        what: '$tag round $i',
+      );
     }
 
     await waitFor(() async {
@@ -1778,10 +2116,12 @@ void main() {
     ph = await restoredOntoNewKey(phone, phoneDir, 'phone17');
     final newKey = ph.debugSealingKey!;
     expect(newKey, isNot(oldKey), reason: 'the premise: a new key');
-    expect(laptop.debugPqSealOf(ph.myRid), oldKey,
-        reason: 'the premise: the laptop holds the old one');
-    expect(carol.debugPqSealOf(ph.myRid), oldKey,
-        reason: 'and so does Carol');
+    expect(
+      laptop.debugPqSealOf(ph.myRid),
+      oldKey,
+      reason: 'the premise: the laptop holds the old one',
+    );
+    expect(carol.debugPqSealOf(ph.myRid), oldKey, reason: 'and so does Carol');
     for (final s in [ph, laptop, carol]) {
       s.pqOfferRetry = 300; // §17.4's clock, which the announcement runs on
     }
@@ -1793,16 +2133,17 @@ void main() {
             missing().isEmpty;
       }, what: "the laptop and Carol holding the root's new key, heard so");
     } on TimeoutException {
-      fail('after the restore: the laptop holds the new key: '
-          '${holdsKey(laptop, ph.myRid, newKey)}, Carol: '
-          '${holdsKey(carol, ph.myRid, newKey)}; ${missing()}');
+      fail(
+        'after the restore: the laptop holds the new key: '
+        '${holdsKey(laptop, ph.myRid, newKey)}, Carol: '
+        '${holdsKey(carol, ph.myRid, newKey)}; ${missing()}',
+      );
     }
   });
 
   test(
       "18. a device restored onto a new sealing key whose contact runs "
-      "4.8.0's rules is heard: the contact ends holding the new key",
-      () async {
+      "4.8.0's rules is heard: the contact ends holding the new key", () async {
     final (alice, aliceDir) = await fresh('alice18');
     final (bob, _) = await fresh('bob18', before481: true);
     await befriend(alice, bob);
@@ -1812,8 +2153,11 @@ void main() {
     final revived = await restoredOntoNewKey(alice, aliceDir, 'alice18');
     final newKey = revived.debugSealingKey!;
     expect(newKey, isNot(oldKey), reason: 'the premise: a new key');
-    expect(bob.debugPqSealOf(revived.myRid), oldKey,
-        reason: 'the premise: Bob holds the old one, and says so');
+    expect(
+      bob.debugPqSealOf(revived.myRid),
+      oldKey,
+      reason: 'the premise: Bob holds the old one, and says so',
+    );
     revived.pqOfferRetry = 300;
     bob.pqOfferRetry = 300;
     var m = 0;
@@ -1836,8 +2180,12 @@ void main() {
 
     // Restored under 4.8.0's rules: Bob's word for the old key, taken for
     // the new one.
-    var revived =
-        await restoredOntoNewKey(alice, aliceDir, 'alice19', before481: true);
+    var revived = await restoredOntoNewKey(
+      alice,
+      aliceDir,
+      'alice19',
+      before481: true,
+    );
     final newKey = revived.debugSealingKey!;
     expect(newKey, isNot(oldKey), reason: 'the premise: a new key');
     revived.pqOfferRetry = 300;
@@ -1852,15 +2200,24 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await exchange(revived, bob, 'still$i');
     }
-    expect(revived.debugPqSealSends, 0,
-        reason: 'the premise: the restored device announced nothing');
-    expect(bob.debugPqSealOf(revived.myRid), oldKey,
-        reason: 'the premise: Bob holds the old key');
+    expect(
+      revived.debugPqSealSends,
+      0,
+      reason: 'the premise: the restored device announced nothing',
+    );
+    expect(
+      bob.debugPqSealOf(revived.myRid),
+      oldKey,
+      reason: 'the premise: Bob holds the old key',
+    );
 
     // The restored device is updated, and starts on this build.
     revived = await restart(revived, 'alice19');
-    expect(revived.debugHoldsMySealKey(bob.myRid), isFalse,
-        reason: 'a word taken before any announcement is not kept');
+    expect(
+      revived.debugHoldsMySealKey(bob.myRid),
+      isFalse,
+      reason: 'a word taken before any announcement is not kept',
+    );
     revived.pqOfferRetry = 300;
     var k = 0;
     await waitFor(() async {
@@ -1888,23 +2245,30 @@ void main() {
     // session before his new one reaches her is not read (§4).
     var m = 0;
     try {
-      await waitFor(() async {
-        await exchange(bob, alice, 'after${m++}');
-        return alice.debugHoldsMySealKey(bob.myRid) &&
-            bob.debugHoldsMySealKey(alice.myRid);
-      },
-          timeout: const Duration(seconds: 20),
-          what: 'each hearing that the other holds its key again');
+      await waitFor(
+        () async {
+          await exchange(bob, alice, 'after${m++}');
+          return alice.debugHoldsMySealKey(bob.myRid) &&
+              bob.debugHoldsMySealKey(alice.myRid);
+        },
+        timeout: const Duration(seconds: 20),
+        what: 'each hearing that the other holds its key again',
+      );
     } on TimeoutException {
-      fail('after $m exchanges: Alice hears Bob holds hers: '
-          '${alice.debugHoldsMySealKey(bob.myRid)}, Bob hears Alice holds '
-          'his: ${bob.debugHoldsMySealKey(alice.myRid)}');
+      fail(
+        'after $m exchanges: Alice hears Bob holds hers: '
+        '${alice.debugHoldsMySealKey(bob.myRid)}, Bob hears Alice holds '
+        'his: ${bob.debugHoldsMySealKey(alice.myRid)}',
+      );
     }
     // 4.9.0: each side forgets what it announced there with the session —
     // Alice because Bob's device started over, Bob because he had her word —
     // so each announces once more, and the other's next stamp ends it.
-    expect(alice.debugPqSealSends, aliceSends + 1,
-        reason: 'one announcement from Alice');
+    expect(
+      alice.debugPqSealSends,
+      aliceSends + 1,
+      reason: 'one announcement from Alice',
+    );
     expect(bob.debugPqSealSends, bobSends + 1, reason: 'and one from Bob');
   });
 
@@ -1927,8 +2291,11 @@ void main() {
     await waitUntil(() => up(again), what: 'alice up again');
     final newKey = again.debugSealingKey!;
     expect(newKey, isNot(oldKey), reason: 'the premise: a new key drawn');
-    expect(again.debugHoldsMySealKey(bob.myRid), isFalse,
-        reason: "Bob's word was for the key that went");
+    expect(
+      again.debugHoldsMySealKey(bob.myRid),
+      isFalse,
+      reason: "Bob's word was for the key that went",
+    );
     again.pqOfferRetry = 300;
     bob.pqOfferRetry = 300;
     var m = 0;
@@ -1957,24 +2324,33 @@ void main() {
     alice.debugFailInboundStores = 1;
     final revived = await boot(await restoreInto(bobDir, file, code), 'bob22');
     await waitUntil(() => up(revived), what: 'the restored device up');
-    expect(revived.debugPqSealOf(alice.myRid), isNull,
-        reason: "the premise: no key of Alice's");
+    expect(
+      revived.debugPqSealOf(alice.myRid),
+      isNull,
+      reason: "the premise: no key of Alice's",
+    );
     await revived.sendText(alice.myRid, 'back');
-    await waitUntil(() => alice.debugFailInboundStores == 0,
-        what: 'the store failing once');
+    await waitUntil(
+      () => alice.debugFailInboundStores == 0,
+      what: 'the store failing once',
+    );
     // The envelope stayed with the relay, which hands it over again when
     // her link comes back.
     await alice.transport.stop();
-    await waitUntil(() => !alice.transport.isConnected,
-        what: 'alice offline');
+    await waitUntil(() => !alice.transport.isConnected, what: 'alice offline');
     alice.transport.start();
-    await waitUntil(() => texts(alice, revived.myRid).contains('back'),
-        what: "'back' delivered again");
+    await waitUntil(
+      () => texts(alice, revived.myRid).contains('back'),
+      what: "'back' delivered again",
+    );
 
     // Her app restarts at once, before anything else of Bob's is written.
     final again = await restart(alice, 'alice22');
-    expect(again.debugHoldsMySealKey(revived.myRid), isFalse,
-        reason: 'the new session forgot that he holds her key, on disk');
+    expect(
+      again.debugHoldsMySealKey(revived.myRid),
+      isFalse,
+      reason: 'the new session forgot that he holds her key, on disk',
+    );
     again.pqOfferRetry = 300;
     revived.pqOfferRetry = 300;
     var m = 0;
@@ -2015,20 +2391,29 @@ void main() {
       expect(newKey, isNot(oldKey), reason: 'the premise: a new key');
       revived.pqOfferRetry = 300;
       var m = 0;
-      await waitFor(() async {
-        await exchange(revived, bob, 'stuck$tag${m++}');
-        return dropped == 1 && revived.debugHoldsMySealKey(bob.myRid);
-      }, what: "[$tag] the restored device taking Bob's word, its "
-          'announcement lost');
+      await waitFor(
+        () async {
+          await exchange(revived, bob, 'stuck$tag${m++}');
+          return dropped == 1 && revived.debugHoldsMySealKey(bob.myRid);
+        },
+        what: "[$tag] the restored device taking Bob's word, its "
+            'announcement lost',
+      );
       // A negative check over a window: three more exchanges, and the pair
       // is as the lost announcement left it.
       for (var i = 0; i < 3; i++) {
         await exchange(revived, bob, 'still$tag$i');
       }
-      expect(holdsKey(bob, aRid, oldKey), isTrue,
-          reason: '[$tag] the premise: Bob holds the old key');
-      expect(revived.debugHoldsMySealKey(bob.myRid), isTrue,
-          reason: "[$tag] the premise: the restored device takes Bob's word");
+      expect(
+        holdsKey(bob, aRid, oldKey),
+        isTrue,
+        reason: '[$tag] the premise: Bob holds the old key',
+      );
+      expect(
+        revived.debugHoldsMySealKey(bob.myRid),
+        isTrue,
+        reason: "[$tag] the premise: the restored device takes Bob's word",
+      );
 
       // A new session: Bob's reset, or the restored device's own.
       if (bobResets) {
@@ -2038,21 +2423,26 @@ void main() {
       }
       var n = 0;
       try {
-        await waitFor(() async {
-          if (bobResets) {
-            await exchange(bob, revived, 'mend$tag${n++}');
-          } else {
-            await exchange(revived, bob, 'mend$tag${n++}');
-          }
-          return holdsKey(bob, aRid, newKey) &&
-              revived.debugHoldsMySealKey(bob.myRid);
-        }, timeout: const Duration(seconds: 30),
-            what: "[$tag] Bob holding the restored device's new key");
+        await waitFor(
+          () async {
+            if (bobResets) {
+              await exchange(bob, revived, 'mend$tag${n++}');
+            } else {
+              await exchange(revived, bob, 'mend$tag${n++}');
+            }
+            return holdsKey(bob, aRid, newKey) &&
+                revived.debugHoldsMySealKey(bob.myRid);
+          },
+          timeout: const Duration(seconds: 30),
+          what: "[$tag] Bob holding the restored device's new key",
+        );
       } on TimeoutException {
-        fail('[$tag] after $n exchanges: Bob holds the new key: '
-            '${holdsKey(bob, aRid, newKey)}, the old: '
-            '${holdsKey(bob, aRid, oldKey)}; the restored device sent '
-            '${revived.debugPqSealSends} announcements');
+        fail(
+          '[$tag] after $n exchanges: Bob holds the new key: '
+          '${holdsKey(bob, aRid, newKey)}, the old: '
+          '${holdsKey(bob, aRid, oldKey)}; the restored device sent '
+          '${revived.debugPqSealSends} announcements',
+        );
       }
     }
   });
@@ -2082,31 +2472,48 @@ void main() {
       await first.resetSecureSession(second.myRid);
       var m = 0;
       try {
-        await waitFor(() async {
-          await exchange(first, second, 'r$r ${m++}');
-          return alice.debugHoldsMySealKey(bob.myRid) &&
-              bob.debugHoldsMySealKey(alice.myRid);
-        },
-            timeout: const Duration(seconds: 20),
-            what: '[$r] each hearing that the other holds its key again');
+        await waitFor(
+          () async {
+            await exchange(first, second, 'r$r ${m++}');
+            return alice.debugHoldsMySealKey(bob.myRid) &&
+                bob.debugHoldsMySealKey(alice.myRid);
+          },
+          timeout: const Duration(seconds: 20),
+          what: '[$r] each hearing that the other holds its key again',
+        );
       } on TimeoutException {
-        fail('after reset $r by ${first.displayName} and $m exchanges: '
-            '${state()}');
+        fail(
+          'after reset $r by ${first.displayName} and $m exchanges: '
+          '${state()}',
+        );
       }
-      expect(alice.debugPqSealSends, aliceSends + 1,
-          reason: '[$r] one announcement from Alice: ${state()}');
-      expect(bob.debugPqSealSends, bobSends + 1,
-          reason: '[$r] and one from Bob: ${state()}');
+      expect(
+        alice.debugPqSealSends,
+        aliceSends + 1,
+        reason: '[$r] one announcement from Alice: ${state()}',
+      );
+      expect(
+        bob.debugPqSealSends,
+        bobSends + 1,
+        reason: '[$r] and one from Bob: ${state()}',
+      );
       // Nothing loops: the reset opened one session at each side, and no
       // announcement opened another.
-      expect(sessions(first, second), 1,
-          reason: '[$r] the side that reset holds the session it opened');
-      expect(sessions(second, first), theirs + 1,
-          reason: '[$r] and the other side one more than before');
+      expect(
+        sessions(first, second),
+        1,
+        reason: '[$r] the side that reset holds the session it opened',
+      );
+      expect(
+        sessions(second, first),
+        theirs + 1,
+        reason: '[$r] and the other side one more than before',
+      );
     }
     final aliceSends = alice.debugPqSealSends;
     final bobSends = bob.debugPqSealSends;
-    final aliceSessions = sessions(alice, bob), bobSessions = sessions(bob, alice);
+    final aliceSessions = sessions(alice, bob),
+        bobSessions = sessions(bob, alice);
     for (var i = 0; i < 4; i++) {
       await exchange(alice, bob, 'after $i');
     }
@@ -2134,13 +2541,15 @@ void main() {
       final before = alice.debugPqSealSends;
       await bob.resetSecureSession(alice.myRid);
       resets++;
-      await waitFor(() async {
-        await exchange(bob, alice, 's$resets ${m++}');
-        return alice.debugPqSealSends == before + 1 &&
-            alice.debugHoldsMySealKey(bob.myRid);
-      },
-          timeout: const Duration(seconds: 20),
-          what: "[$resets] Alice's announcement on Bob's new session");
+      await waitFor(
+        () async {
+          await exchange(bob, alice, 's$resets ${m++}');
+          return alice.debugPqSealSends == before + 1 &&
+              alice.debugHoldsMySealKey(bob.myRid);
+        },
+        timeout: const Duration(seconds: 20),
+        what: "[$resets] Alice's announcement on Bob's new session",
+      );
     }
     expect(resets, 11, reason: 'the first, and one for each of eleven');
     // Two sessions more within the hour: nothing more is announced. A
@@ -2151,22 +2560,34 @@ void main() {
       for (var i = 0; i < 6; i++) {
         await exchange(bob, alice, 'past${extra}_${m++}');
       }
-      expect(alice.debugPqSealSends, 12,
-          reason: 'twelve in the hour, and no more');
-      expect(alice.debugHoldsMySealKey(bob.myRid), isFalse,
-          reason: "Bob's word set aside until Alice has announced again");
+      expect(
+        alice.debugPqSealSends,
+        12,
+        reason: 'twelve in the hour, and no more',
+      );
+      expect(
+        alice.debugHoldsMySealKey(bob.myRid),
+        isFalse,
+        reason: "Bob's word set aside until Alice has announced again",
+      );
     }
     // The hour passes, shortened here: the announcement owed goes, and the
     // next word from Bob's device is taken.
     alice.pqSealHour = const Duration(milliseconds: 1);
     try {
-      await waitFor(() async {
-        await exchange(bob, alice, 'later ${m++}');
-        return alice.debugHoldsMySealKey(bob.myRid);
-      }, timeout: const Duration(seconds: 20), what: 'announced again');
+      await waitFor(
+        () async {
+          await exchange(bob, alice, 'later ${m++}');
+          return alice.debugHoldsMySealKey(bob.myRid);
+        },
+        timeout: const Duration(seconds: 20),
+        what: 'announced again',
+      );
     } on TimeoutException {
-      fail('after the hour: alice pqseals=${alice.debugPqSealSends} '
-          'hearsBobHoldsHers=${alice.debugHoldsMySealKey(bob.myRid)}');
+      fail(
+        'after the hour: alice pqseals=${alice.debugPqSealSends} '
+        'hearsBobHoldsHers=${alice.debugHoldsMySealKey(bob.myRid)}',
+      );
     }
     expect(alice.debugPqSealSends, 13);
   });
@@ -2177,12 +2598,16 @@ void main() {
       'more there, past the clock: the laptop keeps the old key', () async {
     final (phone, phoneDir) = await fresh('phone26');
     final (laptop, _, _) = await linkTo(phone, 'laptop26');
-    await waitFor(() async => await laptop.ownDeviceListVersion() >= 2,
-        what: 'the laptop learning v2');
+    await waitFor(
+      () async => await laptop.ownDeviceListVersion() >= 2,
+      what: 'the laptop learning v2',
+    );
     final (carol, _) = await fresh('carol26');
     await befriend(phone, carol);
-    await waitUntil(() => laptop.contacts.containsKey(carol.myRid),
-        what: 'the laptop learning Carol from its root');
+    await waitUntil(
+      () => laptop.contacts.containsKey(carol.myRid),
+      what: 'the laptop learning Carol from its root',
+    );
     var ph = phone;
     var n = 0;
     // Self-sync carries what each sends Carol to the other.
@@ -2191,10 +2616,11 @@ void main() {
       await ph.sendText(carol.myRid, '$tag p$i');
       await laptop.sendText(carol.myRid, '$tag l$i');
       await waitUntil(
-          () =>
-              texts(carol, ph.myRid).contains('$tag p$i') &&
-              texts(carol, ph.myRid).contains('$tag l$i'),
-          what: '$tag round $i');
+        () =>
+            texts(carol, ph.myRid).contains('$tag p$i') &&
+            texts(carol, ph.myRid).contains('$tag l$i'),
+        what: '$tag round $i',
+      );
     }
 
     await waitFor(() async {
@@ -2232,8 +2658,11 @@ void main() {
       await round('lost');
       return dropped == 1 && ph.debugHoldsMySealKey(laptop.myRid);
     }, what: "the root taking the laptop's word, its announcement lost");
-    expect(holdsKey(laptop, ph.myRid, oldKey), isTrue,
-        reason: 'the premise: the laptop holds the old key');
+    expect(
+      holdsKey(laptop, ph.myRid, oldKey),
+      isTrue,
+      reason: 'the premise: the laptop holds the old key',
+    );
     // A negative check over a window — six rounds, each past the clock: the
     // root announces nothing more to the laptop, which keeps the old key,
     // and the root goes on taking its word for the new one. This is the
@@ -2245,11 +2674,20 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 350));
     }
     expect(heard, 0, reason: 'the root announced to its laptop again');
-    expect(holdsKey(laptop, ph.myRid, oldKey), isTrue,
-        reason: 'the laptop keeps the old key');
-    expect(holdsKey(laptop, ph.myRid, newKey), isFalse,
-        reason: 'and never hears the new one');
-    expect(ph.debugHoldsMySealKey(laptop.myRid), isTrue,
-        reason: "the root still takes the laptop's word for its new key");
+    expect(
+      holdsKey(laptop, ph.myRid, oldKey),
+      isTrue,
+      reason: 'the laptop keeps the old key',
+    );
+    expect(
+      holdsKey(laptop, ph.myRid, newKey),
+      isFalse,
+      reason: 'and never hears the new one',
+    );
+    expect(
+      ph.debugHoldsMySealKey(laptop.myRid),
+      isTrue,
+      reason: "the root still takes the laptop's word for its new key",
+    );
   });
 }

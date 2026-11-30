@@ -47,8 +47,9 @@ class _LockScreenState extends State<LockScreen> {
     super.dispose();
   }
 
-  Future<void> _prompt() => widget.lock
-      .requestUnlock(passphraseFallback: widget.verifyPassphrase != null);
+  Future<void> _prompt() => widget.lock.requestUnlock(
+        passphraseFallback: widget.verifyPassphrase != null,
+      );
 
   Future<void> _submitPassphrase() async {
     final verify = widget.verifyPassphrase;
@@ -77,16 +78,16 @@ class _LockScreenState extends State<LockScreen> {
     return switch (lock.lastResult) {
       null || GateResult.ok => null,
       GateResult.cancelled => l.lockCancelled,
-      GateResult.failed =>
-        l.lockCouldNotVerify,
-      GateResult.unavailable =>
-        l.lockNoBiometrics,
+      GateResult.failed => l.lockCouldNotVerify,
+      GateResult.unavailable => l.lockNoBiometrics,
     };
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-      listenable: widget.lock, builder: (context, _) => _build(context));
+        listenable: widget.lock,
+        builder: (context, _) => _build(context),
+      );
 
   Widget _build(BuildContext context) {
     final lock = widget.lock;
@@ -96,90 +97,106 @@ class _LockScreenState extends State<LockScreen> {
     return Scaffold(
       backgroundColor: context.z.bg,
       body: SafeArea(
-          child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Icon(Icons.fingerprint, size: 64, color: context.z.accent),
-                const SizedBox(height: 16),
-                Text('Z',
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Icon(Icons.fingerprint, size: 64, color: context.z.accent),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Z',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                        fontSize: 56,
-                        fontWeight: FontWeight.w900,
-                        color: context.z.accent,
-                        height: 1)),
-                const SizedBox(height: 8),
-                Text(
-                  l.lockedTitle,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: context.z.textSecondary),
-                ),
-                if (status != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: Text(status,
+                      fontSize: 56,
+                      fontWeight: FontWeight.w900,
+                      color: context.z.accent,
+                      height: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    l.lockedTitle,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: context.z.textSecondary),
+                  ),
+                  if (status != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Text(
+                        status,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: context.z.warn)),
-                  ),
-                const SizedBox(height: 28),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.z.accent,
-                    foregroundColor: context.z.onAccent,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                  onPressed: lock.authInFlight ? null : _prompt,
-                  icon: const Icon(Icons.lock_open),
-                  label: Text(lock.authInFlight ? l.lockWaiting : l.lockUnlock),
-                ),
-                if (canFallback) ...[
-                  const SizedBox(height: 12),
-                  if (!_showPassphrase)
-                    TextButton(
-                      onPressed: () => setState(() => _showPassphrase = true),
-                      child: Text(l.lockUsePassphraseInstead,
-                          style: TextStyle(color: context.z.textSecondary)),
-                    )
-                  else ...[
-                    TextField(
-                      controller: _ctrl,
-                      autofocus: true,
-                      obscureText: true,
-                      enableIMEPersonalizedLearning: false,
-                      enabled: !_checking,
-                      onSubmitted: (_) => _submitPassphrase(),
-                      decoration: InputDecoration(
-                          labelText: l.unlockPassphraseLabel,
-                          border: const OutlineInputBorder()),
-                    ),
-                    if (_passError != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(_passError!,
-                            style: TextStyle(color: context.z.danger)),
+                        style: TextStyle(color: context.z.warn),
                       ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: _checking ? null : _submitPassphrase,
-                      child: _checking
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2))
-                          : Text(l.lockUnlockWithPassphrase),
                     ),
+                  const SizedBox(height: 28),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: context.z.accent,
+                      foregroundColor: context.z.onAccent,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                    onPressed: lock.authInFlight ? null : _prompt,
+                    icon: const Icon(Icons.lock_open),
+                    label: Text(
+                      lock.authInFlight ? l.lockWaiting : l.lockUnlock,
+                    ),
+                  ),
+                  if (canFallback) ...[
+                    const SizedBox(height: 12),
+                    if (!_showPassphrase)
+                      TextButton(
+                        onPressed: () => setState(() => _showPassphrase = true),
+                        child: Text(
+                          l.lockUsePassphraseInstead,
+                          style: TextStyle(color: context.z.textSecondary),
+                        ),
+                      )
+                    else ...[
+                      TextField(
+                        controller: _ctrl,
+                        autofocus: true,
+                        obscureText: true,
+                        enableIMEPersonalizedLearning: false,
+                        enabled: !_checking,
+                        onSubmitted: (_) => _submitPassphrase(),
+                        decoration: InputDecoration(
+                          labelText: l.unlockPassphraseLabel,
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                      if (_passError != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(
+                            _passError!,
+                            style: TextStyle(color: context.z.danger),
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: _checking ? null : _submitPassphrase,
+                        child: _checking
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(l.lockUnlockWithPassphrase),
+                      ),
+                    ],
                   ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
-      )),
+      ),
     );
   }
 }

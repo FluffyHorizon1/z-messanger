@@ -122,11 +122,12 @@ class GroupListRefused implements Exception {
 /// [recipients] × [chunks] × [ChatService.chunkEnvelopeChars].
 @immutable
 class GroupFileCost {
-  const GroupFileCost(
-      {required this.recipients,
-      required this.chunks,
-      required this.noticeFrom,
-      required this.limit});
+  const GroupFileCost({
+    required this.recipients,
+    required this.chunks,
+    required this.noticeFrom,
+    required this.limit,
+  });
 
   /// Who is sent every chunk: each member this device holds as a contact —
   /// their main device; a member's own phone passes a file on to their
@@ -213,8 +214,19 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// says, not what the protocol says on their behalf — receipts, hellos,
   /// key offers and device lists still flow, so the conflict can resolve.
   static const Set<String> _ktHeldKinds = {
-    'text', 'file', 'timer', 'react', 'edit', 'del',
-    'gmsg', 'gfile', 'ginvite', 'gleave', 'greact', 'gedit', 'gdel',
+    'text',
+    'file',
+    'timer',
+    'react',
+    'edit',
+    'del',
+    'gmsg',
+    'gfile',
+    'ginvite',
+    'gleave',
+    'greact',
+    'gedit',
+    'gdel',
   };
 
   /// 7.5b: the post-quantum re-key interval applied to conversations. Defaults
@@ -368,8 +380,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// would otherwise refuse every window whole, every pass, and take the
   /// first few of each as duplicates while the outbox never drained.
   int _outboxWindow = outboxMaxInFlight;
-  final _Pace _outboxPace =
-      _Pace(perSecond: outboxPacePerSecond, burst: outboxPaceBurst);
+  final _Pace _outboxPace = _Pace(
+    perSecond: outboxPacePerSecond,
+    burst: outboxPaceBurst,
+  );
 
   /// Self-sync across my own linked devices. Null until built; inert when I
   /// have no linked devices, so single-device behaviour is unchanged.
@@ -451,8 +465,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// most [_maxOwnListAsks] questions per contact per [ownEvidenceWindow],
   /// and never the same echo twice in one, so a contact who echoes nonsense
   /// with every message buys a handful of questions, not one per message.
-  final Map<String, ({int atMs, Set<(int, String)> asked})> _ownListAsked =
-      {};
+  final Map<String, ({int atMs, Set<(int, String)> asked})> _ownListAsked = {};
 
   /// How long a question about an echo stays open, and the window the
   /// per-contact limits are counted over. Tests shorten it.
@@ -581,7 +594,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       get debugOnDecrypted => _debugOnDecrypted;
   @visibleForTesting
   set debugOnDecrypted(
-      bool Function(String path, String fromRid, DecryptResult dec)? f) {
+    bool Function(String path, String fromRid, DecryptResult dec)? f,
+  ) {
     _debugOnDecrypted = f;
     _wireSyncProbe();
   }
@@ -599,10 +613,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// ratchet — yields. False when the copy does not decrypt: the real
   /// attempt that follows reports that, as it always has.
   Future<bool> _debugPeek(
-      bool Function(String path, String fromRid, DecryptResult dec) probe,
-      String path,
-      String fromRid,
-      Future<DecryptResult> Function() decryptCopy) async {
+    bool Function(String path, String fromRid, DecryptResult dec) probe,
+    String path,
+    String fromRid,
+    Future<DecryptResult> Function() decryptCopy,
+  ) async {
     try {
       return probe(path, fromRid, await decryptCopy());
     } catch (_) {
@@ -780,8 +795,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     svc._schedulePqdcResends(); // 44.3, §18.11: on the same kind of clock
     // 44.5 (ADR 0033 §2): the links an older build held the evidence for
     // and never judged, in the background.
-    svc.debugHeldLinksJudged =
-        svc._judgeHeldDeviceLinks().then((_) {}, onError: (_) {});
+    svc.debugHeldLinksJudged = svc._judgeHeldDeviceLinks().then(
+          (_) {},
+          onError: (_) {},
+        );
     unawaited(svc.debugHeldLinksJudged);
     // ADR 0022: a linked device whose account's list does not carry its
     // proof of possession hands it to its root — the first start of this
@@ -921,8 +938,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final rows = await vault.db.query('contacts');
     for (final r in rows) {
       final bundle = ContactBundle.fromJson(
-          (jsonDecode(await vault.unseal(r['enc_bundle'] as String)) as Map)
-              .cast<String, Object?>());
+        (jsonDecode(await vault.unseal(r['enc_bundle'] as String)) as Map)
+            .cast<String, Object?>(),
+      );
       final commit = r['pq_commit'] as String?;
       final sealedPq = r['enc_pq_pub'] as String?;
       final sealedCand = r['enc_pq_cand'] as String?;
@@ -949,7 +967,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             ? null
             : DeviceCertificate.fromJson(
                 (jsonDecode(r['dev_cert'] as String) as Map)
-                    .cast<String, Object?>()),
+                    .cast<String, Object?>(),
+              ),
       );
       _sealKeys[r['rid'] as String] = bundle.xPub;
     }
@@ -960,8 +979,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // added them, whether this vault added them on 44.5 or later, and what
     // was found of the device they were added from. One query each, for
     // every contact.
-    final kv = await vault.kvScanMany(
-        ['pqcs_', 'vpqc_', 'pqcc_', 'cvia_', 'dlreq_', 'dlink_']);
+    final kv = await vault.kvScanMany([
+      'pqcs_',
+      'vpqc_',
+      'pqcc_',
+      'cvia_',
+      'dlreq_',
+      'dlink_',
+    ]);
     for (final c in contacts.values) {
       c.linkRequired = kv['dlreq_${c.rid}'] == '1';
       c.deviceLinkVerdict = DeviceLinkVerdict.decode(kv['dlink_${c.rid}']);
@@ -1034,11 +1059,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<void> _backfillVerifiedSn(String rid) async {
     final c = contacts[rid];
     if (c == null || !c.verified || c.verifiedSn != null) return;
-    final sn =
-        await safetyNumber((await accountIdentity()).accountEdPub, c.accountEd);
+    final sn = await safetyNumber(
+      (await accountIdentity()).accountEdPub,
+      c.accountEd,
+    );
     try {
-      await vault.db.update('contacts', {'verified_sn': sn},
-          where: 'rid = ?', whereArgs: [rid]);
+      await vault.db.update(
+        'contacts',
+        {'verified_sn': sn},
+        where: 'rid = ?',
+        whereArgs: [rid],
+      );
     } catch (_) {
       return; // read-only or shutting down; next start tries again
     }
@@ -1069,8 +1100,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final stateJson =
           (jsonDecode(await vault.unseal(r['enc_state'] as String)) as Map)
               .cast<String, Object?>();
-      final conv = await Conversation.fromJson(identity, stateJson,
-          intervals: _pqIntervals);
+      final conv = await Conversation.fromJson(
+        identity,
+        stateJson,
+        intervals: _pqIntervals,
+      );
       await _restoreSkipped(conv, r['enc_skipped']);
       _convs[rid] = conv;
       // A row from before schema 9 carries its cache inside `enc_state`,
@@ -1099,14 +1133,15 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// chat was open, carries `receipt_sent` and is not counted: the time the
   /// chat was last opened here does not cover either.
   Future<void> _computeUnread() async {
-    final rows = await vault.db
-        .rawQuery("SELECT m.rid AS rid, COUNT(*) AS n FROM messages m "
-            "WHERE m.outgoing = 0 AND m.kind != 'system' "
-            "AND m.receipt_sent = 0 "
-            "AND m.ts_ms > COALESCE((SELECT CAST(v AS INTEGER) FROM kv "
-            "WHERE k = 'p:last_open_' || m.rid), 0) GROUP BY m.rid");
+    final rows = await vault.db.rawQuery(
+      "SELECT m.rid AS rid, COUNT(*) AS n FROM messages m "
+      "WHERE m.outgoing = 0 AND m.kind != 'system' "
+      "AND m.receipt_sent = 0 "
+      "AND m.ts_ms > COALESCE((SELECT CAST(v AS INTEGER) FROM kv "
+      "WHERE k = 'p:last_open_' || m.rid), 0) GROUP BY m.rid",
+    );
     final counts = {
-      for (final r in rows) r['rid'] as String: (r['n'] as num).toInt()
+      for (final r in rows) r['rid'] as String: (r['n'] as num).toInt(),
     };
     for (final rid in [...contacts.keys, ...groups.keys]) {
       unread[rid] = counts[rid] ?? 0;
@@ -1116,8 +1151,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<Conversation> _convFor(Contact contact) async {
     var conv = _convs[contact.rid];
     if (conv == null) {
-      conv = await Conversation.create(identity, contact.bundle,
-          intervals: _pqIntervals);
+      conv = await Conversation.create(
+        identity,
+        contact.bundle,
+        intervals: _pqIntervals,
+      );
       _convs[contact.rid] = conv;
     }
     return conv;
@@ -1130,8 +1168,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// restarted — and one garbage envelope from anyone holding the code is a
   /// rollback.
   Future<Conversation> _convFromSnapshot(String snapshot) =>
-      Conversation.fromJson(identity, jsonDecode(snapshot),
-          intervals: _pqIntervals);
+      Conversation.fromJson(
+        identity,
+        jsonDecode(snapshot),
+        intervals: _pqIntervals,
+      );
 
   /// Persist a conversation's hot ratchet state — **without** the
   /// out-of-order key cache, which lives in its own cell (see
@@ -1144,8 +1185,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<void> _saveConv(String rid, {DatabaseExecutor? txn}) async {
     final conv = _convs[rid];
     if (conv == null) return;
-    final sealed =
-        await vault.seal(jsonEncode(conv.toJson(includeSkipped: false)));
+    final sealed = await vault.seal(
+      jsonEncode(conv.toJson(includeSkipped: false)),
+    );
     // An upsert that names the columns it sets, NOT insert-or-replace.
     //
     // REPLACE deletes the conflicting row and inserts a new one, so every
@@ -1155,11 +1197,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // that will not decrypt. The test for this exists because the first
     // version of this change had exactly that bug.
     await (txn ?? vault.db).rawInsert(
-        'INSERT INTO conversations (rid, enc_state, updated_ms) '
-        'VALUES (?, ?, ?) '
-        'ON CONFLICT(rid) DO UPDATE SET enc_state = excluded.enc_state, '
-        'updated_ms = excluded.updated_ms',
-        [rid, sealed, DateTime.now().millisecondsSinceEpoch]);
+      'INSERT INTO conversations (rid, enc_state, updated_ms) '
+      'VALUES (?, ?, ?) '
+      'ON CONFLICT(rid) DO UPDATE SET enc_state = excluded.enc_state, '
+      'updated_ms = excluded.updated_ms',
+      [rid, sealed, DateTime.now().millisecondsSinceEpoch],
+    );
   }
 
   /// Persist the out-of-order key cache. Receive path only.
@@ -1177,13 +1220,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           e.key: Map<String, String>.from(e.value.ratchet.skipped),
     };
     await (txn ?? vault.db).update(
-        'conversations',
-        {
-          'enc_skipped':
-              skipped.isEmpty ? null : await vault.seal(jsonEncode(skipped))
-        },
-        where: 'rid = ?',
-        whereArgs: [rid]);
+      'conversations',
+      {
+        'enc_skipped':
+            skipped.isEmpty ? null : await vault.seal(jsonEncode(skipped)),
+      },
+      where: 'rid = ?',
+      whereArgs: [rid],
+    );
   }
 
   /// A cheap fingerprint of the out-of-order key cache: per session, how
@@ -1195,7 +1239,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   String _skippedShape(Conversation conv) => [
         for (final e in conv.sessions.entries)
           '${e.key}:${e.value.ratchet.skipped.length}:'
-              '${e.value.ratchet.skipped.isEmpty ? '' : e.value.ratchet.skipped.keys.last}'
+              '${e.value.ratchet.skipped.isEmpty ? '' : e.value.ratchet.skipped.keys.last}',
       ].join('|');
 
   /// Put the cache back into a freshly-loaded conversation.
@@ -1296,8 +1340,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<HybridKeyPair?> pqIdentity() {
     final cached = _pq;
     if (cached != null) return Future<HybridKeyPair?>.value(cached);
-    return _pqLoading ??=
-        _loadPqIdentity().whenComplete(() => _pqLoading = null);
+    return _pqLoading ??= _loadPqIdentity().whenComplete(
+      () => _pqLoading = null,
+    );
   }
 
   Future<HybridKeyPair?> _loadPqIdentity() async {
@@ -1308,8 +1353,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       seedB64 = b64(randomBytes(32));
       await vault.kvPut('pq_seed', seedB64);
     }
-    final kp =
-        await HybridKeyPair.fromSeeds(edSeed: rootSeed, mlSeed: unb64(seedB64));
+    final kp = await HybridKeyPair.fromSeeds(
+      edSeed: rootSeed,
+      mlSeed: unb64(seedB64),
+    );
     _pq = kp;
     return kp;
   }
@@ -1334,16 +1381,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<String?> myContactCodeStrictV3() async {
     final mine = await pqIdentity();
     if (mine == null) return null;
-    return (await ContactBundleV3.forIdentity(identity, mine.publicKey,
-            displayName: displayName))
+    return (await ContactBundleV3.forIdentity(
+      identity,
+      mine.publicKey,
+      displayName: displayName,
+    ))
         .encodeStrict();
   }
 
-  Future<Contact> addContactFromCode(String code,
-      {String? alias,
-      bool requested = true,
-      bool upgradeExisting = true,
-      CeremonyKeys? ceremony}) async {
+  Future<Contact> addContactFromCode(
+    String code, {
+    String? alias,
+    bool requested = true,
+    bool upgradeExisting = true,
+    CeremonyKeys? ceremony,
+  }) async {
     // Accepts zc1. and zc3.; a v3 code yields the same classical bundle plus
     // the commitment its post-quantum key must later match. (zc2. account
     // codes are for device linking, not contact exchange, and never reached
@@ -1380,7 +1432,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // scanning the account's own code would otherwise add the account to
       // its own contact list.
       throw const ContactCodeRefused(
-          ContactCodeRefusal.ownCode, '', 'that is your own contact code');
+        ContactCodeRefusal.ownCode,
+        '',
+        'that is your own contact code',
+      );
     }
     if (contacts.containsKey(rid)) {
       // ADR 0021: scanning a contact's CURRENT code again is the other way to
@@ -1415,10 +1470,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         provenFor != null &&
         provenFor != base64Encode(declared)) {
       throw ContactCodeRefused(
-          ContactCodeRefusal.provenElsewhere,
-          name,
-          'this code names a device that has proved it belongs to another '
-          'account');
+        ContactCodeRefusal.provenElsewhere,
+        name,
+        'this code names a device that has proved it belongs to another '
+        'account',
+      );
     }
     // §18.7: the routing id is the DEVICE's, because that is the mailbox that
     // can be reached, while the identity is the ACCOUNT's. For a code that
@@ -1447,8 +1503,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final commit = contact.pqCommit;
       final pqKey = ceremony.pqKey;
       if ((commit == null) != (pqKey == null)) {
-        throw ArgumentError.value(pqKey?.length, 'ceremony.pqKey',
-            'a post-quantum key exactly when the code commits to one');
+        throw ArgumentError.value(
+          pqKey?.length,
+          'ceremony.pqKey',
+          'a post-quantum key exactly when the code commits to one',
+        );
       }
       if (pqKey != null) {
         final scannedV3 = ContactBundleV3(
@@ -1458,27 +1517,37 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           pqCommit: commit!,
         );
         if (!await scannedV3.acceptsPqKey(
-            HybridPublicKey(edPub: contact.accountEd, mlPub: pqKey))) {
+          HybridPublicKey(edPub: contact.accountEd, mlPub: pqKey),
+        )) {
           throw ArgumentError.value(
-              'pqKey', 'ceremony.pqKey', 'not the key the code commits to');
+            'pqKey',
+            'ceremony.pqKey',
+            'not the key the code commits to',
+          );
         }
         contact.pqPub = Uint8List.fromList(pqKey);
         contact.pqFromConnect = true;
       }
       if (!mlKemEncapsulationKeyValid(ceremony.sealKey)) {
-        throw ArgumentError.value(ceremony.sealKey.length, 'ceremony.sealKey',
-            'not an ML-KEM-768 encapsulation key');
+        throw ArgumentError.value(
+          ceremony.sealKey.length,
+          'ceremony.sealKey',
+          'not an ML-KEM-768 encapsulation key',
+        );
       }
       contact.connectV3 = true;
       // 4.8.1: and this device's own key went to theirs in this side's
       // reveal, as an announcement would have taken it, so the stamp their
       // first message carries is taken for it ([_keepSeal]) and nothing is
       // announced either way.
-      ceremonySeals = SealRecord(devices: {
-        rid: DeviceSeal(
+      ceremonySeals = SealRecord(
+        devices: {
+          rid: DeviceSeal(
             ek: Uint8List.fromList(ceremony.sealKey),
-            announcedMs: debugBuildBefore481 ? 0 : _now()),
-      });
+            announcedMs: debugBuildBefore481 ? 0 : _now(),
+          ),
+        },
+      );
     }
     // 13.7 put a second writer on this table: the same contact can arrive from
     // one of my own devices while the user is scanning it here. The check
@@ -1503,8 +1572,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         if (contact.addedByDevice != null) 'added_by': contact.addedByDevice,
       };
       await vault.db.transaction((txn) async {
-        await txn.insert('contacts', row,
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await txn.insert(
+          'contacts',
+          row,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
         await _markAddedOnThisBuild(contact, txn);
       });
       // 44.6: what a version-3 ceremony gave, written before the contact is
@@ -1512,8 +1584,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // then says `pqs:1`, and their device never announces its key here.
       final seals = ceremonySeals;
       if (seals != null) {
-        await vault.kvPut('cvia_$rid',
-            jsonEncode({'v': 3, if (contact.pqFromConnect) 'pk': 1}));
+        await vault.kvPut(
+          'cvia_$rid',
+          jsonEncode({'v': 3, if (contact.pqFromConnect) 'pk': 1}),
+        );
         await vault.kvPut('cseal_$rid', seals.encode());
         _contactSeals[rid] = seals;
       }
@@ -1548,9 +1622,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// The refusal of a code for someone already held as [name] (42.3: a
   /// kind, for the screen to word; the English is for logs).
   static ContactCodeRefused _alreadyContact(String name) => ContactCodeRefused(
-      ContactCodeRefusal.alreadyContact,
-      name,
-      'already in your contacts as "$name"');
+        ContactCodeRefusal.alreadyContact,
+        name,
+        'already in your contacts as "$name"',
+      );
 
   /// ADR 0021: a contact's code scanned again. If it carries a post-quantum
   /// commitment the record lacks, the record takes it — and a key already
@@ -1575,7 +1650,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// once a contact's codes are known to sign ([Contact.pqcSigned]), a code
   /// for them that does not is refused as one somebody may have stripped.
   Future<Contact> _upgradeContactFromCode(
-      Contact c, ScannedIdentity scanned) async {
+    Contact c,
+    ScannedIdentity scanned,
+  ) async {
     final already = _alreadyContact(c.name);
     final signed = scanned.commitSigned;
     if (c.pqcSigned && !signed) {
@@ -1584,11 +1661,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // the commitment or its signature taken out. Either way it is not read
       // as less than what is held, and nothing is changed by it.
       throw ContactCodeRefused(
-          ContactCodeRefusal.commitStripped,
-          c.name,
-          'this code does not carry the signed post-quantum commitment that '
-          '"${c.name}"\'s codes carry: it may be an old code of theirs, or '
-          'someone removed it. Nothing was changed.');
+        ContactCodeRefusal.commitStripped,
+        c.name,
+        'this code does not carry the signed post-quantum commitment that '
+        '"${c.name}"\'s codes carry: it may be an old code of theirs, or '
+        'someone removed it. Nothing was changed.',
+      );
     }
     final v3 = scanned.v3;
     if (v3 == null) throw already; // a classical code: nothing to upgrade
@@ -1597,10 +1675,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         constantTimeEquals(scanned.accountEdPub, c.accountEd);
     if (!same) {
       throw ContactCodeRefused(
-          ContactCodeRefusal.otherIdentity,
-          c.name,
-          'this code is for a different identity than the one you hold for '
-          '"${c.name}"');
+        ContactCodeRefusal.otherIdentity,
+        c.name,
+        'this code is for a different identity than the one you hold for '
+        '"${c.name}"',
+      );
     }
     final held = c.pqCommit;
     if (held != null) {
@@ -1610,11 +1689,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         throw already;
       }
       throw ContactCodeRefused(
-          ContactCodeRefusal.commitChanged,
-          c.name,
-          'the post-quantum commitment in this code is not the one you hold '
-          'for "${c.name}". If they reset their identity, delete the contact '
-          'and add them again; otherwise do not trust this code.');
+        ContactCodeRefusal.commitChanged,
+        c.name,
+        'the post-quantum commitment in this code is not the one you hold '
+        'for "${c.name}". If they reset their identity, delete the contact '
+        'and add them again; otherwise do not trust this code.',
+      );
     }
     final commitFor = ContactBundleV3(
       edPub: c.accountEd,
@@ -1627,15 +1707,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // Confirmed by comparison earlier. The code must agree with it, or the
       // code is the thing that is wrong.
       if (!await commitFor.acceptsPqKey(
-          HybridPublicKey(edPub: c.accountEd, mlPub: established))) {
+        HybridPublicKey(edPub: c.accountEd, mlPub: established),
+      )) {
         throw ContactCodeRefused(
-            ContactCodeRefusal.commitMissesConfirmedKey,
-            c.name,
-            'the post-quantum commitment in this code does not match the key '
-            'you confirmed for "${c.name}". Do not trust this code.');
+          ContactCodeRefusal.commitMissesConfirmedKey,
+          c.name,
+          'the post-quantum commitment in this code does not match the key '
+          'you confirmed for "${c.name}". Do not trust this code.',
+        );
       }
-      await vault.db.update('contacts', {'pq_commit': b64(v3.pqCommit)},
-          where: 'rid = ?', whereArgs: [c.rid]);
+      await vault.db.update(
+        'contacts',
+        {'pq_commit': b64(v3.pqCommit)},
+        where: 'rid = ?',
+        whereArgs: [c.rid],
+      );
       c.pqCommit = v3.pqCommit;
       if (signed) await _markPqcSigned(c);
       await _setPqcHint(c, null);
@@ -1655,8 +1741,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       }
       // Nothing held yet: the commitment waits for the key, as after any v3
       // scan, and we ask for it now rather than on their next message.
-      await vault.db.update('contacts', {'pq_commit': b64(v3.pqCommit)},
-          where: 'rid = ?', whereArgs: [c.rid]);
+      await vault.db.update(
+        'contacts',
+        {'pq_commit': b64(v3.pqCommit)},
+        where: 'rid = ?',
+        whereArgs: [c.rid],
+      );
       c.pqCommit = v3.pqCommit;
       await _markPqcSigned(c);
       await _setPqcHint(c, null);
@@ -1670,15 +1760,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final tick =
           c.showsPostQuantumNumber ? null : await _tickAfterMove(c, key);
       await vault.db.update(
-          'contacts',
-          {
-            'pq_commit': b64(v3.pqCommit),
-            'enc_pq_pub': await vault.seal(b64(cand)),
-            'enc_pq_cand': null,
-            if (tick?.moveTo != null) 'verified_sn': tick!.moveTo,
-          },
-          where: 'rid = ?',
-          whereArgs: [c.rid]);
+        'contacts',
+        {
+          'pq_commit': b64(v3.pqCommit),
+          'enc_pq_pub': await vault.seal(b64(cand)),
+          'enc_pq_cand': null,
+          if (tick?.moveTo != null) 'verified_sn': tick!.moveTo,
+        },
+        where: 'rid = ?',
+        whereArgs: [c.rid],
+      );
       await _forgetCovered(c, tick);
       c.pqCommit = v3.pqCommit;
       c.pqPub = cand;
@@ -1695,25 +1786,23 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // refused; the contact, its key and its number stay exactly as they
       // were — no flag, no line in the chat.
       throw ContactCodeRefused(
-          ContactCodeRefusal.unsignedCommitMismatch,
-          c.name,
-          'the post-quantum commitment in this code does not match the key '
-          '"${c.name}"\'s app sent, and nothing in the code signs it, so it '
-          'may have been altered. Nothing was changed: compare the safety '
-          'number with them instead.');
+        ContactCodeRefusal.unsignedCommitMismatch,
+        c.name,
+        'the post-quantum commitment in this code does not match the key '
+        '"${c.name}"\'s app sent, and nothing in the code signs it, so it '
+        'may have been altered. Nothing was changed: compare the safety '
+        'number with them instead.',
+      );
     } else {
       // The key that arrived in-band is not the one this code commits to — a
       // commitment its owner signed: the same refusal an in-band mismatch
       // gets, and it takes the candidate's number off the screen with it.
       await vault.db.update(
-          'contacts',
-          {
-            'pq_commit': b64(v3.pqCommit),
-            'enc_pq_cand': null,
-            'pq_mismatch': 1,
-          },
-          where: 'rid = ?',
-          whereArgs: [c.rid]);
+        'contacts',
+        {'pq_commit': b64(v3.pqCommit), 'enc_pq_cand': null, 'pq_mismatch': 1},
+        where: 'rid = ?',
+        whereArgs: [c.rid],
+      );
       c.pqCommit = v3.pqCommit;
       c.pqCandidate = null;
       c.pqMismatch = true;
@@ -1721,7 +1810,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       await _setPqcHint(c, null);
       await _refreshVerification(c.rid, notify: false);
       await _insertSystemMessage(
-          c.rid, systemBody(SystemKind.pqMismatch, {'name': c.name}));
+        c.rid,
+        systemBody(SystemKind.pqMismatch, {'name': c.name}),
+      );
       notifyListeners();
       // Everything above is recorded and durable; this throws so that the
       // screen says what happened. Returning normally here would pop a
@@ -1729,12 +1820,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // moment the app holds hard evidence of a substituted key — the state
       // is the warning, and the user has to see it.
       throw ContactCodeRefused(
-          ContactCodeRefusal.keyMismatch,
-          c.name,
-          'the post-quantum key held for "${c.name}" does not match the '
-          'commitment in this code. It has been refused and the contact is '
-          'flagged. Do not rely on this chat until you have spoken to them '
-          'on another channel.');
+        ContactCodeRefusal.keyMismatch,
+        c.name,
+        'the post-quantum key held for "${c.name}" does not match the '
+        'commitment in this code. It has been refused and the contact is '
+        'flagged. Do not rely on this chat until you have spoken to them '
+        'on another channel.',
+      );
     }
     notifyListeners();
     return c;
@@ -1928,8 +2020,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     for (final r in await vault.db.query('requests')) {
       try {
         final bundle = ContactBundle.fromJson(
-            (jsonDecode(await vault.unseal(r['enc_bundle'] as String)) as Map)
-                .cast<String, Object?>());
+          (jsonDecode(await vault.unseal(r['enc_bundle'] as String)) as Map)
+              .cast<String, Object?>(),
+        );
         final rid = r['rid'] as String;
         requestsByRid[rid] = PendingRequest(
           rid: rid,
@@ -1966,14 +2059,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<void> _saveRequestMeta() async {
     final now = _now();
     _requestMarks.removeWhere(
-        (_, ts) => now - ts > requestMaxAge.inMilliseconds);
+      (_, ts) => now - ts > requestMaxAge.inMilliseconds,
+    );
     _requestsSeen.removeWhere((rid) => !requestsByRid.containsKey(rid));
     await vault.kvPut(
-        'requests_meta',
-        jsonEncode({
-          'marks': _requestMarks,
-          'seen': _requestsSeen.toList(),
-        }));
+      'requests_meta',
+      jsonEncode({'marks': _requestMarks, 'seen': _requestsSeen.toList()}),
+    );
   }
 
   /// The person has the Requests screen in front of them: every request on
@@ -1985,7 +2077,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     await _handles?.markInboundSeen();
     final unseen = [
       for (final rid in requestsByRid.keys)
-        if (!_requestsSeen.contains(rid)) rid
+        if (!_requestsSeen.contains(rid)) rid,
     ];
     if (unseen.isEmpty) return;
     _requestsSeen.addAll(unseen);
@@ -2011,7 +2103,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       while (true) {
         final door = [
           for (final r in requestsByRid.values)
-            if (r.viaIntro == viaIntro) r
+            if (r.viaIntro == viaIntro) r,
         ];
         if (door.length <= cap) break;
         PendingRequest? out;
@@ -2038,14 +2130,18 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (key == null) return;
     final anchor = await _requestAnchor();
     final req = await ContactRequest.create(
-        me: identity,
-        toRid: contact.rid,
-        displayName: displayName,
-        root: anchor?.root,
-        cert: anchor?.cert,
-        ia: ia);
+      me: identity,
+      toRid: contact.rid,
+      displayName: displayName,
+      root: anchor?.root,
+      cert: anchor?.cert,
+      ia: ia,
+    );
     final sealed = await SealedEnvelope.seal(
-        toXPub: key, fromRid: myRid, payload: req.encode());
+      toXPub: key,
+      fromRid: myRid,
+      payload: req.encode(),
+    );
     await vault.db.insert('outbox', {
       'id': newMessageId(),
       'rid': contact.rid,
@@ -2077,7 +2173,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (stored == null) return null;
     try {
       final root = ContactBundle.fromJson(
-          (jsonDecode(stored) as Map).cast<String, Object?>());
+        (jsonDecode(stored) as Map).cast<String, Object?>(),
+      );
       return (root: root, cert: me.deviceCert);
     } catch (_) {
       return null;
@@ -2107,8 +2204,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// always was. And a request is the account's, not this device's: it is
   /// passed to this account's other devices ([mirroredBy] is the device that
   /// passed it here), which hold it as pending too (§18.8).
-  Future<void> _onContactRequest(String from, ContactRequest req,
-      {String? mirroredBy}) async {
+  Future<void> _onContactRequest(
+    String from,
+    ContactRequest req, {
+    String? mirroredBy,
+  }) async {
     if (mirroredBy == null) {
       if (!await req.verify(expectedTo: myRid, sealedFrom: from)) return;
     } else {
@@ -2139,7 +2239,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final answered = mirroredBy != null || ia == null || handles == null
         ? null
         : await handles.matchAcknowledgement(
-            ia: ia, ownerAccountEdPub: req.bundle.edPub);
+            ia: ia,
+            ownerAccountEdPub: req.bundle.edPub,
+          );
     final known = contacts[rid] ??
         contacts[sender] ??
         _contactOfAccount(anchor?.accountEdPub ?? req.bundle.edPub);
@@ -2197,8 +2299,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // The newest request from them is this one, and it did not come through
     // the handle: accepting it is today's accept, with no acknowledgement.
     await handles?.forgetInbound(rid);
-    requestsByRid[rid] =
-        PendingRequest(rid: rid, name: name, bundle: bundle, createdMs: now);
+    requestsByRid[rid] = PendingRequest(
+      rid: rid,
+      name: name,
+      bundle: bundle,
+      createdMs: now,
+    );
     _requestMarks[rid] = req.ts;
     // A newer request from someone already on the list is new to look at.
     _requestsSeen.remove(rid);
@@ -2206,17 +2312,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     await _saveRequestMeta();
     notifyListeners();
     if (mirroredBy == null) {
-      unawaited(_sync
-              ?.mirror(
+      unawaited(
+        _sync
+                ?.mirror(
                   threadRid: '',
                   dir: 'contact',
                   inner: InnerMessage(
-                      kind: 'creq',
-                      mid: newMessageId(),
-                      ts: now,
-                      data: {'req': req.encode()}))
-              .then((_) {}, onError: (_) {}) ??
-          Future<void>.value());
+                    kind: 'creq',
+                    mid: newMessageId(),
+                    ts: now,
+                    data: {'req': req.encode()},
+                  ),
+                )
+                .then((_) {}, onError: (_) {}) ??
+            Future<void>.value(),
+      );
     }
   }
 
@@ -2254,14 +2364,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// `cdecl` or `cblock`, naming the routing id it was held under. Accepting
   /// is told by the contact itself (`cadd`, [_mirrorContact]).
   void _mirrorRequestOutcome(String kind, String rid) {
-    unawaited(_sync
-            ?.mirror(
+    unawaited(
+      _sync
+              ?.mirror(
                 threadRid: '',
                 dir: 'contact',
                 inner: InnerMessage(
-                    kind: kind, mid: newMessageId(), ts: _now(), data: {'rid': rid}))
-            .then((_) {}, onError: (_) {}) ??
-        Future<void>.value());
+                  kind: kind,
+                  mid: newMessageId(),
+                  ts: _now(),
+                  data: {'rid': rid},
+                ),
+              )
+              .then((_) {}, onError: (_) {}) ??
+          Future<void>.value(),
+    );
   }
 
   /// Phase 38: the owner of a handle this device asked accepted, and said so
@@ -2275,12 +2392,19 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// link's own introduction key — and no handle is recorded: a link has
   /// none.
   Future<void> _addFromHandleAcceptance(
-      String rid, ContactRequest req, OutgoingHandleRequest answered) async {
+    String rid,
+    ContactRequest req,
+    OutgoingHandleRequest answered,
+  ) async {
     final name = (req.bundle.displayName?.trim().isNotEmpty ?? false)
         ? req.bundle.displayName!.trim()
         : 'Unknown';
-    final contact =
-        Contact(rid: rid, bundle: req.bundle, name: name, createdMs: _now());
+    final contact = Contact(
+      rid: rid,
+      bundle: req.bundle,
+      name: name,
+      createdMs: _now(),
+    );
     final claimed = await _withLock<bool>(rid, () async {
       if (contacts.containsKey(rid)) return false;
       final row = {
@@ -2293,8 +2417,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         'requested': 0, // they accepted us; nobody is waiting
       };
       await vault.db.transaction((txn) async {
-        await txn.insert('contacts', row,
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await txn.insert(
+          'contacts',
+          row,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
         await _markAddedOnThisBuild(contact, txn);
       });
       await vault.db.delete('blocked', where: 'rid = ?', whereArgs: [rid]);
@@ -2318,17 +2445,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// through a public link, "accepted through their public link" (ADR 0032
   /// §3), and no handle to remember.
   Future<void> _noteHandleAccepted(
-      String rid, OutgoingHandleRequest answered) async {
+    String rid,
+    OutgoingHandleRequest answered,
+  ) async {
     if (answered.viaLink) {
-      await _insertSystemMessage(
-          rid, systemBody(SystemKind.introLinkAccepted));
+      await _insertSystemMessage(rid, systemBody(SystemKind.introLinkAccepted));
     } else {
       await vault.kvPut('hvia_$rid', answered.handle);
       // §21.8: what the witness check keeps for the request is the contact's
       // now — before the request is forgotten, which would take it along.
       await handles.contactAddedThrough(rid, answered);
       await _insertSystemMessage(
-          rid, systemBody(SystemKind.handleAccepted, {'h': answered.handle}));
+        rid,
+        systemBody(SystemKind.handleAccepted, {'h': answered.handle}),
+      );
     }
     await handles.completeOutgoing(answered);
     notifyListeners();
@@ -2364,8 +2494,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // public link (ADR 0032 §4).
     final ia = !pending.viaIntro
         ? null
-        : await _handles?.acknowledgement(rid,
-            ownerAccountEdPub: identity.edPub);
+        : await _handles?.acknowledgement(
+            rid,
+            ownerAccountEdPub: identity.edPub,
+          );
     final contact = Contact(
       rid: rid,
       bundle: pending.bundle,
@@ -2384,8 +2516,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         'requested': 0, // we accepted; we are not the one waiting
       };
       await vault.db.transaction((txn) async {
-        await txn.insert('contacts', row,
-            conflictAlgorithm: ConflictAlgorithm.replace);
+        await txn.insert(
+          'contacts',
+          row,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
         await _markAddedOnThisBuild(contact, txn);
       });
       await vault.db.delete('blocked', where: 'rid = ?', whereArgs: [rid]);
@@ -2418,11 +2553,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   bool get holdsRoot => _holdsRoot;
 
   @override
-  Future<void> sendStamped(
-          {required String to,
-          required String id,
-          required String payload,
-          required String pow}) =>
+  Future<void> sendStamped({
+    required String to,
+    required String id,
+    required String payload,
+    required String pow,
+  }) =>
       transport.sendStamped(to: to, id: id, payload: payload, pow: pow);
 
   @override
@@ -2445,10 +2581,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// (ADR 0032 §4), and is filed "via your public link". False when it was
   /// not filed, or the cap pushed it straight out again.
   @override
-  Future<bool> addHandleRequest(ContactRequest request,
-      {required String requesterRid,
-      required String handle,
-      bool viaLink = false}) async {
+  Future<bool> addHandleRequest(
+    ContactRequest request, {
+    required String requesterRid,
+    required String handle,
+    bool viaLink = false,
+  }) async {
     final rid = requesterRid;
     if (_blocked.contains(rid) || _myAccountRids.contains(rid)) return false;
     final known = contacts[rid];
@@ -2480,12 +2618,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         conflictAlgorithm: ConflictAlgorithm.replace);
     await vault.kvDelete('reqto_$rid');
     requestsByRid[rid] = PendingRequest(
-        rid: rid,
-        name: name,
-        bundle: request.bundle,
-        createdMs: now,
-        via: viaLink ? null : handle,
-        viaLink: viaLink);
+      rid: rid,
+      name: name,
+      bundle: request.bundle,
+      createdMs: now,
+      via: viaLink ? null : handle,
+      viaLink: viaLink,
+    );
     _requestMarks[rid] = request.ts;
     _requestsSeen.remove(rid);
     await _capRequests();
@@ -2511,7 +2650,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// held on one device only let the person reach another: the laptop,
   /// whose code they could scan as easily as the phone's.
   Future<void> blockRequest(String rid) async {
-    await vault.db.insert('blocked', {'rid': rid, 'created_ms': _now()},
+    await vault.db.insert(
+        'blocked',
+        {
+          'rid': rid,
+          'created_ms': _now(),
+        },
         conflictAlgorithm: ConflictAlgorithm.replace);
     _blocked.add(rid);
     await _removeRequest(rid);
@@ -2540,8 +2684,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final c = contacts[rid];
     if (c == null || !c.requested) return;
     c.requested = false;
-    await vault.db
-        .update('contacts', {'requested': 0}, where: 'rid = ?', whereArgs: [rid]);
+    await vault.db.update(
+      'contacts',
+      {'requested': 0},
+      where: 'rid = ?',
+      whereArgs: [rid],
+    );
     notifyListeners();
   }
 
@@ -2633,7 +2781,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// a build from before them, which took any record with one for a
   /// contact, passes them by.
   Future<void> _applyMirroredContact(
-      String fromDeviceRid, InnerMessage inner) async {
+    String fromDeviceRid,
+    InnerMessage inner,
+  ) async {
     switch (inner.kind) {
       case 'creq':
         final raw = inner.data['req'];
@@ -2667,7 +2817,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // `contacts` and `blocked` never name one id (ADR 0011): a person
         // held here as a contact is not blocked by another device's word.
         if (contacts.containsKey(r) || _myAccountRids.contains(r)) return;
-        await vault.db.insert('blocked', {'rid': r, 'created_ms': _now()},
+        await vault.db.insert(
+            'blocked',
+            {
+              'rid': r,
+              'created_ms': _now(),
+            },
             conflictAlgorithm: ConflictAlgorithm.replace);
         _blocked.add(r);
         await _removeRequest(r);
@@ -2744,7 +2899,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (pqk is String && commit != null) {
       try {
         final candidate = HybridPublicKey(
-            edPub: acct ?? bundle.edPub, mlPub: unb64(pqk));
+          edPub: acct ?? bundle.edPub,
+          mlPub: unb64(pqk),
+        );
         final scanned = ContactBundleV3(
           edPub: acct ?? bundle.edPub,
           xPub: bundle.xPub,
@@ -2798,8 +2955,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // off the `cadd`: what another device asserts here cannot make a
       // contact's screen ask less of the link.
       await vault.db.transaction((txn) async {
-        await txn.insert('contacts', row,
-            conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.insert(
+          'contacts',
+          row,
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
         await _markAddedOnThisBuild(contact, txn);
       });
       contacts[rid] = contact;
@@ -2814,8 +2974,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // (ADR 0011). A request that was sent to THIS device is answered from
     // it: this is the device its sender holds.
     final wasPending = requestsByRid.containsKey(rid);
-    final addressedHere =
-        wasPending && await vault.kvGet('reqto_$rid') == null;
+    final addressedHere = wasPending && await vault.kvGet('reqto_$rid') == null;
     await vault.db.delete('blocked', where: 'rid = ?', whereArgs: [rid]);
     _blocked.remove(rid);
     await vault.kvDelete('reqdecl_$rid');
@@ -2840,28 +2999,30 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// Assert a contact record to my own devices. Exists so a test can send the
   /// records an honest client never would; nothing in the app calls it.
   @visibleForTesting
-  Future<void> debugAssertContactToMyDevices(
-      {required String rid,
-      required ContactBundle bundle,
-      Uint8List? pqCommit,
-      Uint8List? pqPub}) async {
+  Future<void> debugAssertContactToMyDevices({
+    required String rid,
+    required ContactBundle bundle,
+    Uint8List? pqCommit,
+    Uint8List? pqPub,
+  }) async {
     await _sync?.mirror(
-        threadRid: '',
-        dir: 'contact',
-        inner: InnerMessage(
-          kind: 'cadd',
-          mid: newMessageId(),
-          ts: _now(),
-          data: {
-            'rid': rid,
-            'bundle': bundle.toJson(),
-            'name': 'asserted',
-            // What a compromised linked device would choose: the receiving
-            // side must not take either on trust.
-            if (pqCommit != null) 'pqc': b64(pqCommit),
-            if (pqPub != null) 'pqk': b64(pqPub),
-          },
-        ));
+      threadRid: '',
+      dir: 'contact',
+      inner: InnerMessage(
+        kind: 'cadd',
+        mid: newMessageId(),
+        ts: _now(),
+        data: {
+          'rid': rid,
+          'bundle': bundle.toJson(),
+          'name': 'asserted',
+          // What a compromised linked device would choose: the receiving
+          // side must not take either on trust.
+          if (pqCommit != null) 'pqc': b64(pqCommit),
+          if (pqPub != null) 'pqk': b64(pqPub),
+        },
+      ),
+    );
   }
 
   /// Mirror [inner] to my own other devices exactly as given, as thread
@@ -2869,10 +3030,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// modified linked device could — a mirror an honest client never builds;
   /// nothing in the app calls it.
   @visibleForTesting
-  Future<void> debugMirrorToMyDevices(
-      {required String threadRid,
-      required String dir,
-      required InnerMessage inner}) async {
+  Future<void> debugMirrorToMyDevices({
+    required String threadRid,
+    required String dir,
+    required InnerMessage inner,
+  }) async {
     await _sync?.mirror(threadRid: threadRid, dir: dir, inner: inner);
   }
 
@@ -2891,8 +3053,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// tick moves onto the post-quantum number with it instead of asking for a
   /// comparison that was made minutes ago. Any other confirmation, and any
   /// withdrawal, clears it.
-  Future<void> setVerified(String rid, bool v,
-      {Uint8List? ceremonyCommit}) async {
+  Future<void> setVerified(
+    String rid,
+    bool v, {
+    Uint8List? ceremonyCommit,
+  }) async {
     final c = contacts[rid];
     if (c == null) return;
     // ADR 0021: confirming the post-quantum number confirms the candidate it
@@ -2937,15 +3102,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
     c.verifiedPqc = covered;
     await vault.db.update(
-        'contacts',
-        {
-          'verified': v ? 1 : 0,
-          'verified_sn': sn,
-          if (promoted != null) 'enc_pq_pub': await vault.seal(b64(promoted)),
-          if (promoted != null) 'enc_pq_cand': null,
-        },
-        where: 'rid = ?',
-        whereArgs: [rid]);
+      'contacts',
+      {
+        'verified': v ? 1 : 0,
+        'verified_sn': sn,
+        if (promoted != null) 'enc_pq_pub': await vault.seal(b64(promoted)),
+        if (promoted != null) 'enc_pq_cand': null,
+      },
+      where: 'rid = ?',
+      whereArgs: [rid],
+    );
     c.verified = v;
     c.verifiedSn = sn;
     if (promoted != null) {
@@ -2987,8 +3153,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       return VerificationState.unverified;
     }
     final current = await safetyNumberWith(rid);
-    final state = _classifyVerification(c, current,
-        await safetyNumber((await accountIdentity()).accountEdPub, c.accountEd));
+    final state = _classifyVerification(
+      c,
+      current,
+      await safetyNumber((await accountIdentity()).accountEdPub, c.accountEd),
+    );
     // 26.3: the same rule `_tickAfterMove` applies as a key lands, applied
     // here too, so the outcome does not depend on order — a key that landed
     // while a connect ceremony's tick was still being written (the two sides
@@ -3016,7 +3185,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// reclassified. A window there is a window in which the UI shows a green
   /// tick against a number the user never compared.
   VerificationState _classifyVerification(
-      Contact c, String current, String classical) {
+    Contact c,
+    String current,
+    String classical,
+  ) {
     final was = c.verifiedSn;
     if (!c.verified || was == null) return VerificationState.unverified;
     if (was == current) return VerificationState.verified;
@@ -3041,8 +3213,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final c = contacts[rid];
     if (c == null) return;
     c.name = name;
-    await vault.db.update('contacts', {'enc_name': await vault.seal(name)},
-        where: 'rid = ?', whereArgs: [rid]);
+    await vault.db.update(
+      'contacts',
+      {'enc_name': await vault.seal(name)},
+      where: 'rid = ?',
+      whereArgs: [rid],
+    );
     notifyListeners();
   }
 
@@ -3155,8 +3331,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       }
     }
     if (changed) await _saveGroups();
-    final fids = (await vault.db.query('files',
-            columns: ['fid'], where: 'rid = ?', whereArgs: [rid]))
+    final fids = (await vault.db.query(
+      'files',
+      columns: ['fid'],
+      where: 'rid = ?',
+      whereArgs: [rid],
+    ))
         .map((r) => r['fid'] as String)
         .toList();
     for (final fid in fids) {
@@ -3167,13 +3347,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // holds beside the contact's, and a dedupe row per envelope from it.
     final extraRids = [
       for (final e in _extraRidToContact.entries)
-        if (e.value == rid) e.key
+        if (e.value == rid) e.key,
     ];
     await vault.db.delete('files', where: 'rid = ?', whereArgs: [rid]);
     await vault.db.delete('messages', where: 'rid = ?', whereArgs: [rid]);
     await vault.db.delete('reactions', where: 'rid = ?', whereArgs: [rid]);
-    await vault.db
-        .delete('delivery', where: 'thread_rid = ?', whereArgs: [rid]);
+    await vault.db.delete(
+      'delivery',
+      where: 'thread_rid = ?',
+      whereArgs: [rid],
+    );
     await vault.db.delete('outbox', where: 'rid = ?', whereArgs: [rid]);
     // Group copies still queued for them: never sendable now (the drain
     // drops a row whose contact is gone), and until it ran each one named
@@ -3181,8 +3364,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     await vault.db.delete('group_fanout', where: 'rid = ?', whereArgs: [rid]);
     for (final r in [rid, ...extraRids]) {
       await vault.db.delete('outbox', where: 'rid = ?', whereArgs: [r]);
-      await vault.db
-          .delete('inbox_dedupe', where: 'from_rid = ?', whereArgs: [r]);
+      await vault.db.delete(
+        'inbox_dedupe',
+        where: 'from_rid = ?',
+        whereArgs: [r],
+      );
     }
     await vault.db.delete('conversations', where: 'rid = ?', whereArgs: [rid]);
     await vault.db.delete('contacts', where: 'rid = ?', whereArgs: [rid]);
@@ -3322,19 +3508,22 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (stored != null) {
         try {
           held = SignedDeviceList.fromJson(
-              (jsonDecode(stored) as Map).cast<String, Object?>());
+            (jsonDecode(stored) as Map).cast<String, Object?>(),
+          );
         } catch (_) {}
       }
       final (hv, hf) = await _heldClaimFor(c);
-      out.add(KtContactInput(
-        rid: c.rid,
-        accountEdPub: c.accountEd,
-        held: held,
-        heldAtMs: int.tryParse(await vault.kvGet('cdev_at_${c.rid}') ?? ''),
-        heldVersion: hv,
-        heldFpB64: hf,
-        primaryDeviceEdPub: c.bundle.edPub,
-      ));
+      out.add(
+        KtContactInput(
+          rid: c.rid,
+          accountEdPub: c.accountEd,
+          held: held,
+          heldAtMs: int.tryParse(await vault.kvGet('cdev_at_${c.rid}') ?? ''),
+          heldVersion: hv,
+          heldFpB64: hf,
+          primaryDeviceEdPub: c.bundle.edPub,
+        ),
+      );
     }
     return out;
   }
@@ -3362,7 +3551,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (listJson != null) {
       try {
         final own = SignedDeviceList.fromJson(
-            (jsonDecode(listJson) as Map).cast<String, Object?>());
+          (jsonDecode(listJson) as Map).cast<String, Object?>(),
+        );
         for (final d in own.devices) {
           held.add(b64(d.deviceEdPub));
         }
@@ -3447,7 +3637,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final mine = _myDevicesPq();
     final notYet = <String>[
       for (final rid in g?.memberRids ?? const <String>{})
-        if (contacts[rid] != null && !messagePqWith(rid).theirs) rid
+        if (contacts[rid] != null && !messagePqWith(rid).theirs) rid,
     ];
     return GroupMessagePq(notYet: notYet, mine: mine.$1, minePq: mine.$2);
   }
@@ -3514,7 +3704,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // Our own ACCOUNT key, never a per-device one, or two devices of one
       // account would show different numbers for the same contact.
       final mine = HybridPublicKey(
-          edPub: (await accountIdentity()).accountEdPub, mlPub: myMl);
+        edPub: (await accountIdentity()).accountEdPub,
+        mlPub: myMl,
+      );
       return safetyNumberV3(mine, theirs);
     }
     return safetyNumber((await accountIdentity()).accountEdPub, c.accountEd);
@@ -3710,9 +3902,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // lets THEIR candidate's number be shown, so it must not wait for a
       // commitment we may never hold. A client from before this ADR could
       // only ever mean the established case.
-      final ack = debugPreAdr0021
-          ? contact.pqPub != null
-          : contact.numberKey != null;
+      final ack =
+          debugPreAdr0021 ? contact.pqPub != null : contact.numberKey != null;
       // 44.3 (§18.11): this device's own `pqdc`, when it holds one, rides in
       // the `pqid` as its optional member — 3 309 bytes inside the 16 384
       // bucket the `pqid` already is, so no new envelope and no new size.
@@ -3722,10 +3913,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           ? null
           : (debugPqidAttestation ?? _ownPqdc);
       await _sendInner(
-          contact,
-          InnerMessage.pqIdentity(newMessageId(), _now(), mlPub,
-              ack: ack, pqdc: pqdc),
-          devices: devices);
+        contact,
+        InnerMessage.pqIdentity(
+          newMessageId(),
+          _now(),
+          mlPub,
+          ack: ack,
+          pqdc: pqdc,
+        ),
+        devices: devices,
+      );
       if (ack) await _markPqTold(contact);
     } catch (_) {
       // The next reason re-offers it; see _onInbound.
@@ -3806,8 +4003,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<void> _markPqTold(Contact contact) async {
     if (contact.pqTold || _disposed) return;
     try {
-      await vault.db.update('contacts', {'pq_told': 1},
-          where: 'rid = ?', whereArgs: [contact.rid]);
+      await vault.db.update(
+        'contacts',
+        {'pq_told': 1},
+        where: 'rid = ?',
+        whereArgs: [contact.rid],
+      );
     } catch (_) {
       return; // shutting down; their next message earns another
     }
@@ -3822,8 +4023,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (contact.pqAcked) return false;
     try {
       if (_disposed) return false;
-      await vault.db.update('contacts', {'pq_acked': 1},
-          where: 'rid = ?', whereArgs: [contact.rid]);
+      await vault.db.update(
+        'contacts',
+        {'pq_acked': 1},
+        where: 'rid = ?',
+        whereArgs: [contact.rid],
+      );
     } catch (_) {
       return false;
     }
@@ -3831,7 +4036,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final cand = contact.pqCandidate;
     if (cand != null && contact.pqPub == null && !contact.pqMismatch) {
       tick = await _tickAfterMove(
-          contact, HybridPublicKey(edPub: contact.accountEd, mlPub: cand));
+        contact,
+        HybridPublicKey(edPub: contact.accountEd, mlPub: cand),
+      );
     }
     if (tick?.moveTo != null && !await _writeMovedTick(contact, tick!)) {
       tick = null; // not written: leave the tick where disk has it
@@ -3867,7 +4074,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final after = myMl == null
         ? classical
         : await safetyNumberV3(
-            HybridPublicKey(edPub: acctEd, mlPub: myMl), key);
+            HybridPublicKey(edPub: acctEd, mlPub: myMl),
+            key,
+          );
     final state = _classifyVerification(contact, after, classical);
     final covered = contact.verifiedPqc;
     if (state == VerificationState.upgradedReverify &&
@@ -3905,8 +4114,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<bool> _writeMovedTick(Contact c, _Tick tick) async {
     try {
       if (_disposed) return false;
-      await vault.db.update('contacts', {'verified_sn': tick.moveTo},
-          where: 'rid = ?', whereArgs: [c.rid]);
+      await vault.db.update(
+        'contacts',
+        {'verified_sn': tick.moveTo},
+        where: 'rid = ?',
+        whereArgs: [c.rid],
+      );
       return true;
     } catch (_) {
       return false;
@@ -3948,7 +4161,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
     final commit = contact.pqCommit;
     if (commit == null) {
-      if (debugPreAdr0021) return changed; // the old rule: no commitment, no key
+      if (debugPreAdr0021)
+        return changed; // the old rule: no commitment, no key
       // Nothing was promised, so nothing can be checked — and nothing is.
       // The first key to arrive is the candidate; a later, different one is
       // not evidence of anything (the ratchet authenticated both as this
@@ -3984,13 +4198,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       try {
         if (_disposed) return changed;
         await vault.db.update(
-            'contacts',
-            {
-              'enc_pq_cand': await vault.seal(b64(candidate.mlPub)),
-              if (tick?.moveTo != null) 'verified_sn': tick!.moveTo,
-            },
-            where: 'rid = ?',
-            whereArgs: [contact.rid]);
+          'contacts',
+          {
+            'enc_pq_cand': await vault.seal(b64(candidate.mlPub)),
+            if (tick?.moveTo != null) 'verified_sn': tick!.moveTo,
+          },
+          where: 'rid = ?',
+          whereArgs: [contact.rid],
+        );
       } catch (_) {
         return changed; // shutting down; the key arrives again on traffic
       }
@@ -4013,14 +4228,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (contact.pqMismatch) return changed;
       try {
         if (_disposed) return changed;
-        await vault.db.update('contacts', {'pq_mismatch': 1},
-            where: 'rid = ?', whereArgs: [contact.rid]);
+        await vault.db.update(
+          'contacts',
+          {'pq_mismatch': 1},
+          where: 'rid = ?',
+          whereArgs: [contact.rid],
+        );
       } catch (_) {
         return changed; // shutting down; the next arrival records it
       }
       contact.pqMismatch = true;
-      await _insertSystemMessage(contact.rid,
-          systemBody(SystemKind.pqMismatch, {'name': contact.name}));
+      await _insertSystemMessage(
+        contact.rid,
+        systemBody(SystemKind.pqMismatch, {'name': contact.name}),
+      );
       return true;
     }
     return await _establishPqKey(contact, candidate) || changed;
@@ -4030,8 +4251,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// the commitment held, or ([commit]) an unsigned commitment held as a
   /// candidate (ADR 0027), which becomes the commitment with it. False if
   /// nothing could be written.
-  Future<bool> _establishPqKey(Contact contact, HybridPublicKey key,
-      {Uint8List? commit}) async {
+  Future<bool> _establishPqKey(
+    Contact contact,
+    HybridPublicKey key, {
+    Uint8List? commit,
+  }) async {
     // The number is about to move, which is the one moment in a contact's
     // life when a tick can go stale (13.3). Work out what it becomes BEFORE
     // installing the key, so the key and the reclassification land together
@@ -4046,14 +4270,15 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     try {
       if (_disposed) return false;
       await vault.db.update(
-          'contacts',
-          {
-            'enc_pq_pub': await vault.seal(b64(key.mlPub)),
-            if (commit != null) 'pq_commit': b64(commit),
-            if (tick?.moveTo != null) 'verified_sn': tick!.moveTo,
-          },
-          where: 'rid = ?',
-          whereArgs: [contact.rid]);
+        'contacts',
+        {
+          'enc_pq_pub': await vault.seal(b64(key.mlPub)),
+          if (commit != null) 'pq_commit': b64(commit),
+          if (tick?.moveTo != null) 'verified_sn': tick!.moveTo,
+        },
+        where: 'rid = ?',
+        whereArgs: [contact.rid],
+      );
     } catch (_) {
       // Shutting down, or the vault is gone. Best-effort: the nudge re-runs
       // the exchange next time.
@@ -4077,7 +4302,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // §18.9: a device-list signature that arrived before this key was held
     // rather than discarded. It can be checked now.
     unawaited(
-        _refreshDeviceAssurance(contact.rid).then((_) {}, onError: (_) {}));
+      _refreshDeviceAssurance(contact.rid).then((_) {}, onError: (_) {}),
+    );
     // 44.5: and the `pqdc` of the device they were added from, held until
     // this key was established ([_judgeDeviceLink]).
     await _rejudgeDeviceLink(contact);
@@ -4221,7 +4447,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final c = contacts[rid];
     if (c != null && !debugBuildBefore445) {
       final verdict = DeviceLinkVerdict(
-          DeviceLinkFinding.ceremony, await sha256Bytes(sealKey));
+        DeviceLinkFinding.ceremony,
+        await sha256Bytes(sealKey),
+      );
       await _withLock(rid, () async {
         if (!identical(contacts[rid], c) ||
             c.deviceLinkVerdict?.finding == DeviceLinkFinding.refused) {
@@ -4312,8 +4540,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         await vault.db.transaction((txn) async {
           await vault.kvPut(sealSeedKey, b64(fresh.seed), txn: txn);
           for (final p in const ['s:', 'p:']) {
-            await txn
-                .delete('kv', where: 'k = ?', whereArgs: ['$p$ownPqdcKey']);
+            await txn.delete(
+              'kv',
+              where: 'k = ?',
+              whereArgs: ['$p$ownPqdcKey'],
+            );
           }
           for (final e in held.entries) {
             final rec = SealRecord.decode(e.value);
@@ -4410,10 +4641,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final pq = await pqIdentity();
       if (pq == null) return;
       final pqdc = await signDeviceAttestation(
-          accountKey: pq,
-          deviceEdPub: me.deviceEdPub,
-          deviceXPub: me.deviceXPub,
-          sealEk: key.ek);
+        accountKey: pq,
+        deviceEdPub: me.deviceEdPub,
+        deviceXPub: me.deviceXPub,
+        sealEk: key.ek,
+      );
       await vault.kvPut(ownPqdcKey, b64(pqdc));
       _ownPqdc = pqdc;
     } catch (_) {
@@ -4424,14 +4656,19 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// Whether [pqdc] is the account's attestation, under [ml], of [key] as
   /// this device's sealing key ([deviceAttestationValid]).
   bool _attestsMe(
-          AccountIdentity me, Uint8List ml, SealingKey key, Uint8List pqdc) =>
+    AccountIdentity me,
+    Uint8List ml,
+    SealingKey key,
+    Uint8List pqdc,
+  ) =>
       deviceAttestationValid(
-          accountMlPub: ml,
-          accountEdPub: me.accountEdPub,
-          deviceEdPub: me.deviceEdPub,
-          deviceXPub: me.deviceXPub,
-          sealEk: key.ek,
-          pqdc: pqdc);
+        accountMlPub: ml,
+        accountEdPub: me.accountEdPub,
+        deviceEdPub: me.deviceEdPub,
+        deviceXPub: me.deviceXPub,
+        sealEk: key.ek,
+        pqdc: pqdc,
+      );
 
   /// Whether this device owes [deviceRid] — one of [owner]'s devices, or
   /// (null) one of mine — its `pqseal` on the next message there (§18.11):
@@ -4455,8 +4692,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// message at hand is the channel's to say ([pqSealMayRide]).
   bool _owesPqSeal(String? owner, String deviceRid) {
     if (debugBuildBeforeSealingKeys || _sealingKey == null) return false;
-    final held = (owner == null ? _ownSeals : _contactSeals[owner])
-        ?.devices[deviceRid];
+    final held =
+        (owner == null ? _ownSeals : _contactSeals[owner])?.devices[deviceRid];
     final asking = owner == null &&
         deviceRid == _rootRid &&
         !_holdsRoot &&
@@ -4616,12 +4853,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// account key the carrying `pqid` named, is kept with the `pqdc`. As a
   /// build from before 44.5 nothing is bound and the `pqdc` goes.
   static bool _keepSeal(
-      DeviceSeal d, Uint8List? ek, Uint8List? pqdc, bool stamped,
-      {String? sid,
-      bool inOrder = true,
-      Uint8List? account,
-      bool anyStamp = false,
-      bool epochs = true}) {
+    DeviceSeal d,
+    Uint8List? ek,
+    Uint8List? pqdc,
+    bool stamped, {
+    String? sid,
+    bool inOrder = true,
+    Uint8List? account,
+    bool anyStamp = false,
+    bool epochs = true,
+  }) {
     var changed = false;
     if (ek != null) {
       if (!(d.ek != null && constantTimeEquals(d.ek!, ek))) {
@@ -4716,8 +4957,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// left to forget, so a restart brought back the stamp of a device that
   /// no longer held the key.
   bool _forgetHeldMine(String? owner, String deviceRid) {
-    final d = (owner == null ? _ownSeals : _contactSeals[owner])
-        ?.devices[deviceRid];
+    final d =
+        (owner == null ? _ownSeals : _contactSeals[owner])?.devices[deviceRid];
     if (d == null || !d.holdsMine) return false;
     d.holdsMine = false;
     return true;
@@ -4748,16 +4989,18 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// with that session or before it, as 4.8.1 writes the forgetting.
   /// Whether anything changed. Nothing of 44.5's or 4.9.0's as a build from
   /// before.
-  bool _newSessionWith(String? owner, String deviceRid,
-      {bool theirs = true, bool startedOver = false}) {
+  bool _newSessionWith(
+    String? owner,
+    String deviceRid, {
+    bool theirs = true,
+    bool startedOver = false,
+  }) {
     final forgot = _forgetHeldMine(owner, deviceRid);
     if (owner == null || debugBuildBefore445) return forgot;
     final d = _contactSeals[owner]?.devices[deviceRid];
     if (d == null) return forgot;
     var changed = forgot;
-    if ((forgot || startedOver) &&
-        !debugBuildBefore481 &&
-        d.announcedMs != 0) {
+    if ((forgot || startedOver) && !debugBuildBefore481 && d.announcedMs != 0) {
       d.announcedMs = 0;
       _pqSealsThisRun.remove(deviceRid);
       changed = true;
@@ -4795,7 +5038,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// a key it skips is kept last. A message read out of order fills such a
   /// gap, and opens none.
   static bool _skippedOver(
-      Conversation conv, DecryptResult dec, Map<String, String?> before) {
+    Conversation conv,
+    DecryptResult dec,
+    Map<String, String?> before,
+  ) {
     if (dec.outOfOrder) return false;
     final skipped = conv.sessions[dec.sid]?.ratchet.skipped;
     final last = skipped == null || skipped.isEmpty ? null : skipped.keys.last;
@@ -4843,8 +5089,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// of the device a contact was added from verifies under their established
   /// key is [_judgeDeviceLink]'s (44.5). Whether anything changed, for the
   /// caller to write ([_saveSeals]).
-  bool _sealNews(String owner, String deviceRid, InnerMessage inner,
-      {bool newSession = false, String? sid, bool inOrder = true}) {
+  bool _sealNews(
+    String owner,
+    String deviceRid,
+    InnerMessage inner, {
+    bool newSession = false,
+    String? sid,
+    bool inOrder = true,
+  }) {
     if (debugBuildBeforeSealingKeys) return false;
     final forgot = newSession && _newSessionWith(owner, deviceRid);
     final ek = _announcedSealKey(inner);
@@ -4853,12 +5105,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (ek == null && pqdc == null && !stamped) return forgot;
     final rec = _sealRecordFor(owner);
     if (rec == null) return forgot;
-    return _keepSeal(rec.device(deviceRid), ek, pqdc, stamped,
-            sid: sid,
-            inOrder: inOrder,
-            account: pqdc == null ? null : _namedAccountKey(inner),
-            anyStamp: debugBuildBefore481,
-            epochs: !debugBuildBefore445) ||
+    return _keepSeal(
+          rec.device(deviceRid),
+          ek,
+          pqdc,
+          stamped,
+          sid: sid,
+          inOrder: inOrder,
+          account: pqdc == null ? null : _namedAccountKey(inner),
+          anyStamp: debugBuildBefore481,
+          epochs: !debugBuildBefore445,
+        ) ||
         forgot;
   }
 
@@ -4883,8 +5140,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// device that has just shown it reads a `pqdc`, or opened a new session,
   /// can be owed the one more `pqid` now ([_schedulePqdcResends]).
   Future<void> _takeSealNews(
-      Contact contact, String deviceRid, InnerMessage inner,
-      {bool newSession = false}) async {
+    Contact contact,
+    String deviceRid,
+    InnerMessage inner, {
+    bool newSession = false,
+  }) async {
     if (_sealNews(contact.rid, deviceRid, inner, newSession: newSession)) {
       await _saveSeals(contact.rid);
       _schedulePqdcResends();
@@ -4898,16 +5158,26 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// wrapper, or `pqs:1` on the `pqseal` itself). In memory; whether
   /// anything changed. On the root the `pqseal` is also that device's ask
   /// for its `pqdc`, answered once the envelope is taken ([_answerPqdcAsk]).
-  bool _ownSealNews(String deviceRid, InnerMessage? seal, bool stamped,
-      {bool newSession = false}) {
+  bool _ownSealNews(
+    String deviceRid,
+    InnerMessage? seal,
+    bool stamped, {
+    bool newSession = false,
+  }) {
     if (debugBuildBeforeSealingKeys) return false;
     final forgot = newSession && _forgetHeldMine(null, deviceRid);
     final ek = seal == null ? null : _announcedSealKey(seal);
     final says = stamped || (seal?.saysHoldsSealKey ?? false);
     if (ek == null && !says) return forgot;
     // No `pqdc` is kept for one of mine, and none is judged: no epochs.
-    return _keepSeal(_ownSeals.device(deviceRid), ek, null, says,
-            anyStamp: debugBuildBefore481, epochs: false) ||
+    return _keepSeal(
+          _ownSeals.device(deviceRid),
+          ek,
+          null,
+          says,
+          anyStamp: debugBuildBefore481,
+          epochs: false,
+        ) ||
         forgot;
   }
 
@@ -4944,29 +5214,33 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final enrolled = _enrolledPqdc.remove(deviceRid);
     if (enrolled != null &&
         deviceAttestationValid(
-            accountMlPub: pq.publicKey.mlPub,
-            accountEdPub: pq.publicKey.edPub,
-            deviceEdPub: cert.deviceEdPub,
-            deviceXPub: cert.deviceXPub,
-            sealEk: ek,
-            pqdc: enrolled)) {
+          accountMlPub: pq.publicKey.mlPub,
+          accountEdPub: pq.publicKey.edPub,
+          deviceEdPub: cert.deviceEdPub,
+          deviceXPub: cert.deviceXPub,
+          sealEk: ek,
+          pqdc: enrolled,
+        )) {
       return;
     }
     _pqdcAnswers[deviceRid] = n + 1;
     final pqdc = await signDeviceAttestation(
-        accountKey: pq,
-        deviceEdPub: cert.deviceEdPub,
-        deviceXPub: cert.deviceXPub,
-        sealEk: ek);
+      accountKey: pq,
+      deviceEdPub: cert.deviceEdPub,
+      deviceXPub: cert.deviceXPub,
+      sealEk: ek,
+    );
     await _sync?.mirrorTo(
-        deviceRid: deviceRid,
-        threadRid: '',
-        dir: 'pqdc',
-        inner: InnerMessage(
-            kind: 'devpqdc',
-            mid: newMessageId(),
-            ts: _now(),
-            data: {'pqdc': b64(pqdc)}));
+      deviceRid: deviceRid,
+      threadRid: '',
+      dir: 'pqdc',
+      inner: InnerMessage(
+        kind: 'devpqdc',
+        mid: newMessageId(),
+        ts: _now(),
+        data: {'pqdc': b64(pqdc)},
+      ),
+    );
   }
 
   /// 44.3 (§9): a linked device keeps the `pqdc` its root sent over
@@ -5040,7 +5314,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final extras = _contactExtras[c.rid]?.targetRoutingIds ?? const <String>[];
     return {
       for (final r in {c.rid, ...extras})
-        if (rec.devices[r] case final d? when d.readsPqdc && !d.pqdcSent) r
+        if (rec.devices[r] case final d? when d.readsPqdc && !d.pqdcSent) r,
     };
   }
 
@@ -5054,9 +5328,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
     if (!contacts.values.any(_owesPqdcResend)) return;
     final jitter = Duration(
-        milliseconds:
-            (_pqdcResendDelay.inMilliseconds * 0.4 * _rand.nextDouble())
-                .round());
+      milliseconds:
+          (_pqdcResendDelay.inMilliseconds * 0.4 * _rand.nextDouble()).round(),
+    );
     _pqdcTimer = Timer(_pqdcResendDelay + jitter, () {
       _pqdcTimer = null;
       unawaited(_deliverPqdcResends().then((_) {}, onError: (_) {}));
@@ -5078,7 +5352,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// This device's `pqdc` has been queued, in a `pqid`, for [deviceRids] —
   /// [contact]'s devices: each that had shown it reads one has had it
   /// ([DeviceSeal.pqdcSent]), and a device that had not is still owed it.
-  Future<void> _notePqdcSent(Contact contact, Iterable<String> deviceRids) async {
+  Future<void> _notePqdcSent(
+    Contact contact,
+    Iterable<String> deviceRids,
+  ) async {
     if (debugBuildBefore445) return;
     final rec = _contactSeals[contact.rid];
     if (rec == null) return;
@@ -5133,7 +5410,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       return DeviceLink.classical;
     }
     final verdict = c.deviceLinkVerdict;
-    if (verdict?.finding == DeviceLinkFinding.refused) return DeviceLink.refused;
+    if (verdict?.finding == DeviceLinkFinding.refused)
+      return DeviceLink.refused;
     if (deviceLinkedByCeremony(rid)) return DeviceLink.ceremony;
     final d = _contactSeals[rid]?.devices[rid];
     if (verdict != null && _verdictIsOfHeldKey(verdict, d)) {
@@ -5261,22 +5539,26 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // a compared number covers it too. A linked device's honest `pqdc`
       // failing here needs a code no build makes.
       final attested = deviceAttestationValid(
-          accountMlPub: ml,
-          accountEdPub: c.accountEd,
-          deviceEdPub: c.bundle.edPub,
-          deviceXPub: c.bundle.xPub,
-          sealEk: ek,
-          pqdc: pqdc);
+        accountMlPub: ml,
+        accountEdPub: c.accountEd,
+        deviceEdPub: c.bundle.edPub,
+        deviceXPub: c.bundle.xPub,
+        sealEk: ek,
+        pqdc: pqdc,
+      );
       if (!attested && !(d.pqdcBound && account != null)) return changed;
       final verdict = DeviceLinkVerdict(
-          attested ? DeviceLinkFinding.attested : DeviceLinkFinding.refused,
-          sk);
+        attested ? DeviceLinkFinding.attested : DeviceLinkFinding.refused,
+        sk,
+      );
       await vault.db.transaction((txn) async {
         await vault.kvPut('dlink_${c.rid}', verdict.encode(), txn: txn);
         if (!attested) {
-          await _insertSystemMessage(rid,
-              systemBody(SystemKind.deviceLinkRefused, {'name': c.name}),
-              txn: txn);
+          await _insertSystemMessage(
+            rid,
+            systemBody(SystemKind.deviceLinkRefused, {'name': c.name}),
+            txn: txn,
+          );
         }
       });
       c.deviceLinkVerdict = verdict;
@@ -5363,10 +5645,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// the one they were added from only if it is among them, and the fan to
   /// the rest narrowed to them (44.5: the one more `pqid`, to the devices
   /// owed it). Nothing else passes it.
-  Future<String> _sendInner(Contact contact, InnerMessage inner,
-      {Future<void> Function(Transaction txn)? also,
-      String? threadRid,
-      Set<String>? devices}) async {
+  Future<String> _sendInner(
+    Contact contact,
+    InnerMessage inner, {
+    Future<void> Function(Transaction txn)? also,
+    String? threadRid,
+    Set<String>? devices,
+  }) async {
     // ADR 0006: a conflict between the log and this contact's devices holds
     // what the user says to them until the next check agrees or the user
     // chooses to send anyway. The screen disables the composer first; this
@@ -5429,9 +5714,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           if (gate != null) await gate(contact.rid);
           final seal = _pqSealAhead(inner);
           sealPayload = await _sealFor(
-              contact.rid,
-              await conv.encrypt(
-                  _bytesForDevice(seal, contact.rid, contact.rid)));
+            contact.rid,
+            await conv.encrypt(_bytesForDevice(seal, contact.rid, contact.rid)),
+          );
         }
         // ADR 0029, per device: if the recipient's own (root) device is
         // behind — a mix where a linked device is capable but this one is
@@ -5441,8 +5726,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // key. The common case keeps the inner as decorated. The shared
         // `inner` is not mutated: the fan reads it too.
         final rootBytes = _bytesForDevice(inner, contact.rid, contact.rid);
-        final payload =
-            await _sealFor(contact.rid, await conv.encrypt(rootBytes));
+        final payload = await _sealFor(
+          contact.rid,
+          await conv.encrypt(rootBytes),
+        );
         // Read once and call only if set: `await gate?.call(...)` would await
         // a null and so yield a microtask on EVERY send, which is enough to
         // move the debounce-versus-settle races the PQ exchange tests count
@@ -5505,8 +5792,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // the ability to decrypt messages already in flight — a silent
         // message-loss bug hiding inside an error path.
         for (final e in conv.sessions.entries) {
-          restored.sessions[e.key]?.ratchet.skipped
-              .addAll(e.value.ratchet.skipped);
+          restored.sessions[e.key]?.ratchet.skipped.addAll(
+            e.value.ratchet.skipped,
+          );
         }
         _convs[contact.rid] = restored;
         rethrow;
@@ -5532,8 +5820,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       await _releaseReceipts(contact.rid, riding: true);
     }
     unawaited(flushOutbox());
-    unawaited(_fanToContactExtras(contact.rid, inner,
-        devices: devices)); // M4: to their extra devices
+    unawaited(
+      _fanToContactExtras(contact.rid, inner, devices: devices),
+    ); // M4: to their extra devices
     return inner.mid;
   }
 
@@ -5573,85 +5862,115 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// drain, which skips it while the hold stands and sends it once it lifts.
   Future<void> _queueHeldInner(Contact contact, InnerMessage inner) async {
     await vault.db.insert(
-      'group_fanout',
-      {
-        'mid': inner.mid,
-        'gid': contact.rid, // a 1:1: the thread IS the contact
-        'rid': contact.rid,
-        'payload': await vault.seal(utf8.decode(inner.toBytes())),
-        'created_ms': _now(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.ignore,
-    );
+        'group_fanout',
+        {
+          'mid': inner.mid,
+          'gid': contact.rid, // a 1:1: the thread IS the contact
+          'rid': contact.rid,
+          'payload': await vault.seal(utf8.decode(inner.toBytes())),
+          'created_ms': _now(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore);
     unawaited(_drainGroupFanout());
   }
 
   /// [replyTo] (8.1) is the `mid` of a message in this same conversation;
   /// only the id is sent, and it is dropped if it names nothing we hold.
-  Future<void> sendText(String rid, String body,
-      {String? replyTo, bool forwarded = false}) async {
+  Future<void> sendText(
+    String rid,
+    String body, {
+    String? replyTo,
+    bool forwarded = false,
+  }) async {
     final contact = contacts[rid]!;
     final ttl = contact.ttlSec;
     final ts = _now();
     final quoted = await _resolveQuote(rid, replyTo);
-    final inner = InnerMessage.text(newMessageId(), ts, body,
-        ttlSec: ttl, replyTo: quoted?.mid);
+    final inner = InnerMessage.text(
+      newMessageId(),
+      ts,
+      body,
+      ttlSec: ttl,
+      replyTo: quoted?.mid,
+    );
     if (forwarded) inner.data['fw'] = true;
     final expireAt = ttl > 0 ? ts + ttl * 1000 : 0;
 
-    await _sendInner(contact, inner, also: (txn) async {
-      await txn.insert('messages', {
-        'mid': inner.mid,
-        'rid': rid,
-        'outgoing': 1,
-        'kind': 'text',
-        'enc_body': await vault.seal(body),
-        'ts_ms': ts,
-        'status': MsgStatus.pending,
-        'expire_at_ms': expireAt,
-        'reply_to': quoted?.mid,
-        'forwarded': forwarded ? 1 : 0,
-      });
-    });
+    await _sendInner(
+      contact,
+      inner,
+      also: (txn) async {
+        await txn.insert('messages', {
+          'mid': inner.mid,
+          'rid': rid,
+          'outgoing': 1,
+          'kind': 'text',
+          'enc_body': await vault.seal(body),
+          'ts_ms': ts,
+          'status': MsgStatus.pending,
+          'expire_at_ms': expireAt,
+          'reply_to': quoted?.mid,
+          'forwarded': forwarded ? 1 : 0,
+        });
+      },
+    );
 
     _appendLoaded(
-        rid,
-        ChatMessage(
-          mid: inner.mid,
-          rid: rid,
-          outgoing: true,
-          kind: 'text',
-          body: body,
-          ts: ts,
-          status: MsgStatus.pending,
-          expireAtMs: expireAt,
-          replyTo: quoted?.mid,
-          quote: quoted,
-          forwarded: forwarded,
-        ));
+      rid,
+      ChatMessage(
+        mid: inner.mid,
+        rid: rid,
+        outgoing: true,
+        kind: 'text',
+        body: body,
+        ts: ts,
+        status: MsgStatus.pending,
+        expireAtMs: expireAt,
+        replyTo: quoted?.mid,
+        quote: quoted,
+        forwarded: forwarded,
+      ),
+    );
     notifyListeners();
     // Mirror to my own other devices (no-op if none linked).
-    unawaited(_sync?.mirror(threadRid: rid, dir: 'out', inner: inner) ??
-        Future<void>.value());
+    unawaited(
+      _sync?.mirror(threadRid: rid, dir: 'out', inner: inner) ??
+          Future<void>.value(),
+    );
   }
 
   /// 7.4: record-and-send convenience — a voice note is an ordinary encrypted
   /// attachment (same keys, chunks, mirroring) whose offer carries `voice` and
   /// `dur`, so receivers render a player instead of a file card.
-  Future<void> sendVoiceNote(String rid, Uint8List bytes, int durSec,
-          {String mime = 'audio/mp4'}) =>
-      sendFile(rid, _voiceNoteName(mime), bytes, mime,
-          voice: true, durSec: durSec);
+  Future<void> sendVoiceNote(
+    String rid,
+    Uint8List bytes,
+    int durSec, {
+    String mime = 'audio/mp4',
+  }) =>
+      sendFile(
+        rid,
+        _voiceNoteName(mime),
+        bytes,
+        mime,
+        voice: true,
+        durSec: durSec,
+      );
 
   Future<void> sendFile(
-      String rid, String fileName, Uint8List bytes, String mime,
-      {bool voice = false,
-      int durSec = 0,
-      String? replyTo,
-      bool forwarded = false}) async {
+    String rid,
+    String fileName,
+    Uint8List bytes,
+    String mime, {
+    bool voice = false,
+    int durSec = 0,
+    String? replyTo,
+    bool forwarded = false,
+  }) async {
     if (bytes.length > maxAttachmentBytes) {
       throw const FormatException(
-          'attachment too large (max 24 MB in this build)');
+        'attachment too large (max 24 MB in this build)',
+      );
     }
     final contact = contacts[rid]!;
     final ttl = contact.ttlSec;
@@ -5704,65 +6023,72 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       chunkPayloads.add(await encryptChunk(km, i, chunks[i]));
     }
 
-    await _sendInner(contact, inner, also: (txn) async {
-      await txn.insert('files', {
-        'fid': km.fid,
-        'rid': rid,
-        'mid': inner.mid,
-        'enc_meta': await vault.seal(jsonEncode({
-          'name': fileName,
-          'size': bytes.length,
-          'mime': mime,
-          'sha256': sha,
-          'local': keyInfo,
-          if (voice) 'voice': true,
-          if (durSec > 0) 'dur': durSec,
-        })),
-        'complete': 1,
-        'got_chunks': chunks.length,
-        'total_chunks': chunks.length,
-      });
-      await txn.insert('messages', {
-        'mid': inner.mid,
-        'rid': rid,
-        'outgoing': 1,
-        'kind': 'file',
-        'enc_body': await vault.seal(jsonEncode({'fid': km.fid})),
-        'fid': km.fid,
-        'ts_ms': ts,
-        'status': MsgStatus.pending,
-        'expire_at_ms': expireAt,
-        'reply_to': quoted?.mid,
-        'forwarded': forwarded ? 1 : 0,
-      });
-      for (final p in chunkPayloads) {
-        await txn.insert('outbox', {
-          'id': newMessageId(),
+    await _sendInner(
+      contact,
+      inner,
+      also: (txn) async {
+        await txn.insert('files', {
+          'fid': km.fid,
           'rid': rid,
-          // Sealed per recipient; the raw chunk list is reused for the
-          // own-device mirror, which seals per device in _syncSend.
-          'payload': await _sealFor(rid, p),
-          'created_ms': _now(),
+          'mid': inner.mid,
+          'enc_meta': await vault.seal(
+            jsonEncode({
+              'name': fileName,
+              'size': bytes.length,
+              'mime': mime,
+              'sha256': sha,
+              'local': keyInfo,
+              if (voice) 'voice': true,
+              if (durSec > 0) 'dur': durSec,
+            }),
+          ),
+          'complete': 1,
+          'got_chunks': chunks.length,
+          'total_chunks': chunks.length,
         });
-      }
-    });
+        await txn.insert('messages', {
+          'mid': inner.mid,
+          'rid': rid,
+          'outgoing': 1,
+          'kind': 'file',
+          'enc_body': await vault.seal(jsonEncode({'fid': km.fid})),
+          'fid': km.fid,
+          'ts_ms': ts,
+          'status': MsgStatus.pending,
+          'expire_at_ms': expireAt,
+          'reply_to': quoted?.mid,
+          'forwarded': forwarded ? 1 : 0,
+        });
+        for (final p in chunkPayloads) {
+          await txn.insert('outbox', {
+            'id': newMessageId(),
+            'rid': rid,
+            // Sealed per recipient; the raw chunk list is reused for the
+            // own-device mirror, which seals per device in _syncSend.
+            'payload': await _sealFor(rid, p),
+            'created_ms': _now(),
+          });
+        }
+      },
+    );
 
     _appendLoaded(
-        rid,
-        ChatMessage(
-          mid: inner.mid,
-          rid: rid,
-          outgoing: true,
-          kind: 'file',
-          body: fileName,
-          fid: km.fid,
-          ts: ts,
-          status: MsgStatus.pending,
-          expireAtMs: expireAt,
-          file: meta,
-          replyTo: quoted?.mid,
-          quote: quoted,
-        ));
+      rid,
+      ChatMessage(
+        mid: inner.mid,
+        rid: rid,
+        outgoing: true,
+        kind: 'file',
+        body: fileName,
+        fid: km.fid,
+        ts: ts,
+        status: MsgStatus.pending,
+        expireAtMs: expireAt,
+        file: meta,
+        replyTo: quoted?.mid,
+        quote: quoted,
+      ),
+    );
     notifyListeners();
     // Mirror to my own other devices: the offer (carrying the file key) over
     // the sync ratchet, then the sealed chunks as sidecar payloads they
@@ -5781,20 +6107,27 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<void> setDisappearingTimer(String rid, int seconds) async {
     final contact = contacts[rid]!;
     contact.ttlSec = seconds;
-    await vault.db.update('contacts', {'ttl_seconds': seconds},
-        where: 'rid = ?', whereArgs: [rid]);
+    await vault.db.update(
+      'contacts',
+      {'ttl_seconds': seconds},
+      where: 'rid = ?',
+      whereArgs: [rid],
+    );
     await _insertSystemMessage(
-        rid,
-        seconds == 0
-            ? systemBody(SystemKind.ttlOffYou)
-            : systemBody(SystemKind.ttlSetYou, {'sec': seconds}));
+      rid,
+      seconds == 0
+          ? systemBody(SystemKind.ttlOffYou)
+          : systemBody(SystemKind.ttlSetYou, {'sec': seconds}),
+    );
     final inner = InnerMessage.timer(newMessageId(), _now(), seconds);
     await _sendInnerOrHold(contact, inner);
     // 30.3: and on my other devices, so what they send from now on carries
     // it too. It used to stay on the device it was set on: a timer set on
     // the phone did not govern what the laptop sent.
-    unawaited(_sync?.mirror(threadRid: rid, dir: 'out', inner: inner) ??
-        Future<void>.value());
+    unawaited(
+      _sync?.mirror(threadRid: rid, dir: 'out', inner: inner) ??
+          Future<void>.value(),
+    );
     notifyListeners();
   }
 
@@ -5896,7 +6229,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // Two columns only: a file chunk's payload is a third of a megabyte,
     // and only a row that goes is read whole.
     final heads = await vault.db.rawQuery(
-        'SELECT MIN(seq) AS seq, rid FROM outbox GROUP BY rid ORDER BY 1');
+      'SELECT MIN(seq) AS seq, rid FROM outbox GROUP BY rid ORDER BY 1',
+    );
     for (final h in heads) {
       if (p.stop != null || _disposed) return null;
       if (p.inFlight.length >= _outboxWindow) return null;
@@ -5904,8 +6238,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (p.mailboxes.contains(rid) || p.held.contains(rid)) continue;
       final wait = _outboxPace.wait;
       if (wait > Duration.zero) return wait;
-      final rows = await vault.db
-          .query('outbox', where: 'seq = ?', whereArgs: [h['seq']]);
+      final rows = await vault.db.query(
+        'outbox',
+        where: 'seq = ?',
+        whereArgs: [h['seq']],
+      );
       // Gone meanwhile (its contact deleted), or the pass stopped while
       // this read.
       if (rows.isEmpty) continue;
@@ -5940,13 +6277,18 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     p.mailboxes.add(rid);
     p.chars += out.chars;
     // `sync`: a link that is down throws before there is a future to fail.
-    final sending = Future<void>.sync(() =>
-        transport.send(to: rid, id: row['id'] as String, payload: payload));
+    final sending = Future<void>.sync(
+      () => transport.send(to: rid, id: row['id'] as String, payload: payload),
+    );
     unawaited(_settleOutboxRow(p, row, out, sending));
   }
 
-  Future<void> _settleOutboxRow(_OutboxPass p, Map<String, Object?> row,
-      _OutboxSend out, Future<void> sending) async {
+  Future<void> _settleOutboxRow(
+    _OutboxPass p,
+    Map<String, Object?> row,
+    _OutboxSend out,
+    Future<void> sending,
+  ) async {
     try {
       Object? refusal;
       try {
@@ -6020,8 +6362,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
   }
 
-  Future<void> _outboxRefused(_OutboxPass p, Map<String, Object?> row,
-      _OutboxSend out, Object e) async {
+  Future<void> _outboxRefused(
+    _OutboxPass p,
+    Map<String, Object?> row,
+    _OutboxSend out,
+    Object e,
+  ) async {
     final rid = row['rid'] as String;
     // The relay's own refusal is read from the code its error frame named
     // ([RelayException.code], PROTOCOL §12.2), whole; the message stands in
@@ -6038,12 +6384,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // separated from it, and this line was the one place that still read
       // them as one.
       _timeAnswer(out);
-      await vault.db.delete('outbox', where: 'seq = ?', whereArgs: [row['seq']]);
+      await vault.db.delete(
+        'outbox',
+        where: 'seq = ?',
+        whereArgs: [row['seq']],
+      );
       final failedMid = row['mid'] as String?;
       if (failedMid != null) {
         final thread = row['thread_rid'] as String? ?? rid;
-        await vault.db.update('messages', {'status': -1},
-            where: 'mid = ? AND rid = ?', whereArgs: [failedMid, thread]);
+        await vault.db.update(
+          'messages',
+          {'status': -1},
+          where: 'mid = ? AND rid = ?',
+          whereArgs: [failedMid, thread],
+        );
         _updateLoadedStatus(thread, failedMid, -1);
         p.failedAny = true;
       }
@@ -6101,7 +6455,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       _outboxWindow = 1;
       if (code == 'send timeout') _uplinkRate = null;
     } else {
-      p.stop ??= _OutboxStop.linkDown; // the link dropped: the reconnect flushes
+      p.stop ??=
+          _OutboxStop.linkDown; // the link dropped: the reconnect flushes
     }
   }
 
@@ -6124,8 +6479,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       case _OutboxStop.rateLimited || _OutboxStop.refused:
         final delay = _otherRetryBackoff;
         // Double for next time, capped at the full/store retry delay.
-        final nextMs =
-            min(delay.inMilliseconds * 2, outboxRetryDelay.inMilliseconds);
+        final nextMs = min(
+          delay.inMilliseconds * 2,
+          outboxRetryDelay.inMilliseconds,
+        );
         _otherRetryBackoff = Duration(milliseconds: nextMs);
         _scheduleOutboxRetry(delay);
       case _OutboxStop.storeFull:
@@ -6174,9 +6531,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final sync = _sync;
     if (sync != null && !_holdsRoot && !_announcedReader) {
       _announcedReader = true;
-      unawaited(sync.announce().then((_) {}, onError: (Object _) {
-        _announcedReader = false; // said with the next connection instead
-      }));
+      unawaited(
+        sync.announce().then(
+          (_) {},
+          onError: (Object _) {
+            _announcedReader = false; // said with the next connection instead
+          },
+        ),
+      );
     }
     if (_historyDue.isNotEmpty) unawaited(_runHistoryReplays());
     // 7.7a hardening: on every (re)connect a root re-asserts its newest signed
@@ -6261,7 +6623,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     var payload = m.payload;
     if (from.isEmpty) {
       final opened = await SealedEnvelope.open(
-          myXSeed: identity.xSeed, myXPub: identity.xPub, blob: payload);
+        myXSeed: identity.xSeed,
+        myXPub: identity.xPub,
+        blob: payload,
+      );
       if (opened == null) {
         transport.ackReceived(id: m.id, from: m.from); // not ours: free RAM
         return;
@@ -6319,15 +6684,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
               // ADR 0022: the sending device's own proof of possession, held
               // to the certificate the root holds for that device.
               await _applyDevicePop(from, mirrored.inner);
-            } else if (mirrored.dir == 'pqdc' &&
-                !debugBuildBeforeSealingKeys) {
+            } else if (mirrored.dir == 'pqdc' && !debugBuildBeforeSealingKeys) {
               // 44.3 (§9): the root's attestation of this device's sealing
               // key, answering the `pqseal` this device sent it; held to the
               // key and to this account before it is kept.
               await _applyOwnPqdc(mirrored.inner);
             } else {
               await _insertMirrored(
-                  mirrored.thread, mirrored.dir, mirrored.inner);
+                mirrored.thread,
+                mirrored.dir,
+                mirrored.inner,
+              );
             }
           });
         } catch (e) {
@@ -6398,8 +6765,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     var sealsChanged = false;
 
     try {
-      final (s, parsedInner) =
-          await _withLock<(int, InnerMessage?)>(contact.rid, () async {
+      final (
+        s,
+        parsedInner,
+      ) = await _withLock<(int, InnerMessage?)>(contact.rid, () async {
         final conv = await _convFor(contact);
         final snapshot = jsonEncode(conv.toJson()); // for rollback
         final cacheBefore = _skippedShape(conv);
@@ -6407,11 +6776,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         final probe = _debugOnDecrypted;
         if (probe != null &&
             await _debugPeek(
-                probe,
-                'primary',
-                from,
-                () async =>
-                    (await _convFromSnapshot(snapshot)).decrypt(payload))) {
+              probe,
+              'primary',
+              from,
+              () async => (await _convFromSnapshot(snapshot)).decrypt(payload),
+            )) {
           return (kWithheld, null);
         }
         final DecryptResult dec;
@@ -6447,8 +6816,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // this device's `pqdc` is owed to it again ([_newSessionWith]).
         if (dec.createdNewSession &&
             !debugBuildBeforeSealingKeys &&
-            _newSessionWith(contact.rid, contact.rid,
-                startedOver: _peerStartedOver(conv, dec))) {
+            _newSessionWith(
+              contact.rid,
+              contact.rid,
+              startedOver: _peerStartedOver(conv, dec),
+            )) {
           sealsChanged = true;
         }
         // 4.9.0 (§18.11): read past a message their device sent before it on
@@ -6504,7 +6876,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             if (debugFailInboundStores > 0) {
               debugFailInboundStores--;
               throw StateError(
-                  "debugFailInboundStores: the contact door's store");
+                "debugFailInboundStores: the contact door's store",
+              );
             }
             // Persist the advanced ratchet before acting on content — and
             // its skipped-key cache in the SAME transaction, because `nr`
@@ -6534,8 +6907,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
                 'created_ms': now,
               });
             }
-            final inserted = await txn.insert('inbox_dedupe',
-                {'from_rid': from, 'mid': parsed.mid, 'seen_ms': now},
+            final inserted = await txn.insert(
+                'inbox_dedupe',
+                {
+                  'from_rid': from,
+                  'mid': parsed.mid,
+                  'seen_ms': now,
+                },
                 conflictAlgorithm: ConflictAlgorithm.ignore);
             if (inserted == 0) {
               // A duplicate resend, already processed: an offer in it is
@@ -6561,15 +6939,24 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         }
         // 44.3 (§18.11): what it says of sealing keys, taken under the same
         // lock as the decrypt ([_sealNews]).
-        if (_sealNews(contact.rid, contact.rid, parsed,
-            sid: dec.sid, inOrder: !dec.outOfOrder)) {
+        if (_sealNews(
+          contact.rid,
+          contact.rid,
+          parsed,
+          sid: dec.sid,
+          inOrder: !dec.outOfOrder,
+        )) {
           sealsChanged = true;
         }
         // 7.7a (§3.6): its device-list claim, recorded as the ratchet reads
         // it, in the order its device sent it, and judged once it has been
         // acted on ([_recordClaim]).
-        _recordClaim(contact.rid, contact.rid, parsed,
-            outOfOrder: dec.outOfOrder);
+        _recordClaim(
+          contact.rid,
+          contact.rid,
+          parsed,
+          outOfOrder: dec.outOfOrder,
+        );
         return (kOk, parsed);
       });
       status = s;
@@ -6650,8 +7037,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // The move to v2-only it may open is weighed at the end, as before,
       // once any list this message installs is held.
       final opensMove = await _noteReaderLevel(
-          contact.rid, contact.rid, inner,
-          moveNow: false);
+        contact.rid,
+        contact.rid,
+        inner,
+        moveNow: false,
+      );
       // An offer §7 refused is not this device's to confirm, to pass on to
       // its own other devices, or to assemble chunks for: it was not stored.
       final refused = offerFate == _OfferFate.refused;
@@ -6692,8 +7082,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // separately in _onChunk as they arrive. Group traffic mirrors too so
         // linked devices track membership and history.
         unawaited(
-            _sync?.mirror(threadRid: contact.rid, dir: 'in', inner: inner) ??
-                Future<void>.value());
+          _sync?.mirror(threadRid: contact.rid, dir: 'in', inner: inner) ??
+              Future<void>.value(),
+        );
       }
       if (inner.kind == 'pqid') {
         // This whole path is best-effort and runs unawaited from the
@@ -6797,14 +7188,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// Runs inside the inbound transaction (and thus the conversation lock).
   /// Returns what became of an attachment offer, and null for anything else.
   Future<_OfferFate?> _persistInboundKind(
-      Transaction txn, Contact contact, InnerMessage inner, int now) async {
+    Transaction txn,
+    Contact contact,
+    InnerMessage inner,
+    int now,
+  ) async {
     switch (inner.kind) {
       case 'text':
         final expireAt = inner.ttlSec > 0 ? now + inner.ttlSec * 1000 : 0;
         // 8.1: resolve the quote against THIS conversation only, so a reply
         // can neither quote another chat nor probe for ids outside it.
-        final quoted =
-            await _resolveQuote(contact.rid, inner.replyTo, txn: txn);
+        final quoted = await _resolveQuote(
+          contact.rid,
+          inner.replyTo,
+          txn: txn,
+        );
         await txn.insert(
             'messages',
             {
@@ -6821,28 +7219,34 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             },
             conflictAlgorithm: ConflictAlgorithm.ignore);
         _appendLoaded(
-            contact.rid,
-            ChatMessage(
-              mid: inner.mid,
-              rid: contact.rid,
-              outgoing: false,
-              kind: 'text',
-              forwarded: inner.data['fw'] == true,
-              body: inner.data['body'] as String? ?? '',
-              ts: now,
-              status: MsgStatus.delivered,
-              expireAtMs: expireAt,
-              replyTo: quoted?.mid,
-              quote: quoted,
-            ));
+          contact.rid,
+          ChatMessage(
+            mid: inner.mid,
+            rid: contact.rid,
+            outgoing: false,
+            kind: 'text',
+            forwarded: inner.data['fw'] == true,
+            body: inner.data['body'] as String? ?? '',
+            ts: now,
+            status: MsgStatus.delivered,
+            expireAtMs: expireAt,
+            replyTo: quoted?.mid,
+            quote: quoted,
+          ),
+        );
         if (openChatRid != contact.rid) {
           unread[contact.rid] = (unread[contact.rid] ?? 0) + 1;
         }
         break;
 
       case 'file':
-        return _persistFileOffer(txn, contact.rid, inner, now,
-            expireAt: inner.ttlSec > 0 ? now + inner.ttlSec * 1000 : 0);
+        return _persistFileOffer(
+          txn,
+          contact.rid,
+          inner,
+          now,
+          expireAt: inner.ttlSec > 0 ? now + inner.ttlSec * 1000 : 0,
+        );
 
       case 'gfile':
         return _persistGroupFile(contact, inner, now, txn: txn);
@@ -6850,15 +7254,22 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       case 'timer':
         final sec = (inner.data['sec'] as num?)?.toInt() ?? 0;
         contact.ttlSec = sec;
-        await txn.update('contacts', {'ttl_seconds': sec},
-            where: 'rid = ?', whereArgs: [contact.rid]);
+        await txn.update(
+          'contacts',
+          {'ttl_seconds': sec},
+          where: 'rid = ?',
+          whereArgs: [contact.rid],
+        );
         await _insertSystemMessage(
-            contact.rid,
-            sec == 0
-                ? systemBody(SystemKind.ttlOffThem, {'name': contact.name})
-                : systemBody(
-                    SystemKind.ttlSetThem, {'name': contact.name, 'sec': sec}),
-            txn: txn);
+          contact.rid,
+          sec == 0
+              ? systemBody(SystemKind.ttlOffThem, {'name': contact.name})
+              : systemBody(SystemKind.ttlSetThem, {
+                  'name': contact.name,
+                  'sec': sec,
+                }),
+          txn: txn,
+        );
         break;
 
       case 'read':
@@ -6926,8 +7337,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           // One fewer person the tick is waiting for. Outside the
           // transaction is wrong for atomicity and right for deadlock: this
           // reads and writes `messages` on its own connection.
-          unawaited(Future<void>.microtask(
-              () => _reevaluateGroupDelivery(leftGid)));
+          unawaited(
+            Future<void>.microtask(() => _reevaluateGroupDelivery(leftGid)),
+          );
         }
         break;
 
@@ -6945,8 +7357,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// offer, and everything that reads or removes it, is bound to the message
   /// it arrived as ([_offerFate]).
   Future<_OfferFate> _persistFileOffer(
-      DatabaseExecutor txn, String threadRid, InnerMessage inner, int now,
-      {int expireAt = 0, String? senderName, String? senderRid}) async {
+    DatabaseExecutor txn,
+    String threadRid,
+    InnerMessage inner,
+    int now, {
+    int expireAt = 0,
+    String? senderName,
+    String? senderRid,
+  }) async {
     // §7 says a file id is `b64url(12 random bytes)`. The SENDER picks it, so
     // that is a rule this side has to enforce rather than assume: it names
     // the blob's file on disk, and `../..`, a leading `/` and `C:` are all
@@ -6959,7 +7377,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final fid = offer.fid;
     // A group offer names its sender; a 1:1 conversation is its sender.
     final fate = await _offerFate(
-        txn, threadRid, inner.mid, fid, senderRid ?? threadRid);
+      txn,
+      threadRid,
+      inner.mid,
+      fid,
+      senderRid ?? threadRid,
+    );
     if (fate != _OfferFate.fresh) return fate;
     final name = offer.name;
     final quoted = await _resolveQuote(threadRid, inner.replyTo, txn: txn);
@@ -6979,11 +7402,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           'rid': threadRid,
           'outgoing': 0,
           'kind': 'file',
-          'enc_body': await vault.seal(jsonEncode({
-            'fid': fid,
-            if (senderName != null) 'sn': senderName,
-            if (senderRid != null) 'sr': senderRid,
-          })),
+          'enc_body': await vault.seal(
+            jsonEncode({
+              'fid': fid,
+              if (senderName != null) 'sn': senderName,
+              if (senderRid != null) 'sr': senderRid,
+            }),
+          ),
           'fid': fid,
           'ts_ms': now,
           'status': MsgStatus.delivered,
@@ -6993,23 +7418,24 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         },
         conflictAlgorithm: ConflictAlgorithm.ignore);
     _appendLoaded(
-        threadRid,
-        ChatMessage(
-          mid: inner.mid,
-          rid: threadRid,
-          outgoing: false,
-          kind: 'file',
-          forwarded: inner.data['fw'] == true,
-          body: name,
-          fid: fid,
-          ts: now,
-          status: MsgStatus.delivered,
-          expireAtMs: expireAt,
-          senderName: senderName,
-          replyTo: quoted?.mid,
-          quote: quoted,
-          file: offer.fileMeta,
-        ));
+      threadRid,
+      ChatMessage(
+        mid: inner.mid,
+        rid: threadRid,
+        outgoing: false,
+        kind: 'file',
+        forwarded: inner.data['fw'] == true,
+        body: name,
+        fid: fid,
+        ts: now,
+        status: MsgStatus.delivered,
+        expireAtMs: expireAt,
+        senderName: senderName,
+        replyTo: quoted?.mid,
+        quote: quoted,
+        file: offer.fileMeta,
+      ),
+    );
     if (openChatRid != threadRid) {
       unread[threadRid] = (unread[threadRid] ?? 0) + 1;
     }
@@ -7024,17 +7450,25 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// with it — the one §6.6's rule later holds a delete to — is the person,
   /// whichever of their devices sent it.
   Future<_OfferFate> _persistGroupFile(
-      Contact contact, InnerMessage inner, int now,
-      {DatabaseExecutor? txn}) async {
+    Contact contact,
+    InnerMessage inner,
+    int now, {
+    DatabaseExecutor? txn,
+  }) async {
     final gid = inner.data['gid'];
     final g = gid is String ? groups[gid] : null;
     if (g == null || g.left || !g.memberRids.contains(contact.rid)) {
       return _OfferFate.refused;
     }
-    return _persistFileOffer(txn ?? vault.db, g.gid, inner, now,
-        expireAt: _groupExpiry(inner),
-        senderName: contact.name,
-        senderRid: contact.rid);
+    return _persistFileOffer(
+      txn ?? vault.db,
+      g.gid,
+      inner,
+      now,
+      expireAt: _groupExpiry(inner),
+      senderName: contact.name,
+      senderRid: contact.rid,
+    );
   }
 
   /// When a group message from someone else goes here (ADR 0030): its `ttl`
@@ -7068,10 +7502,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// the same [sender] (`''` for me, the contact's routing id otherwise): in
   /// a group, a member replaying another member's offer word for word names
   /// the same conversation, message and id, and is still not its sender.
-  Future<_OfferFate> _offerFate(DatabaseExecutor db, String thread, String mid,
-      String fid, String sender) async {
-    final held = await db.query('files',
-        columns: ['rid', 'mid'], where: 'fid = ?', whereArgs: [fid], limit: 1);
+  Future<_OfferFate> _offerFate(
+    DatabaseExecutor db,
+    String thread,
+    String mid,
+    String fid,
+    String sender,
+  ) async {
+    final held = await db.query(
+      'files',
+      columns: ['rid', 'mid'],
+      where: 'fid = ?',
+      whereArgs: [fid],
+      limit: 1,
+    );
     if (held.isNotEmpty) {
       if (held.first['rid'] != thread || held.first['mid'] != mid) {
         return _OfferFate.refused;
@@ -7080,11 +7524,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           ? _OfferFate.again
           : _OfferFate.refused;
     }
-    final taken = await db.query('messages',
-        columns: ['mid'],
-        where: 'rid = ? AND mid = ?',
-        whereArgs: [thread, mid],
-        limit: 1);
+    final taken = await db.query(
+      'messages',
+      columns: ['mid'],
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [thread, mid],
+      limit: 1,
+    );
     return taken.isEmpty ? _OfferFate.fresh : _OfferFate.refused;
   }
 
@@ -7092,12 +7538,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// contact for a 1:1 chat, the routing id a group message recorded (`sr`);
   /// null when there is no such message or it does not say.
   Future<String?> _heldSender(
-      DatabaseExecutor db, String thread, String mid) async {
-    final rows = await db.query('messages',
-        columns: ['outgoing', 'enc_body'],
-        where: 'rid = ? AND mid = ?',
-        whereArgs: [thread, mid],
-        limit: 1);
+    DatabaseExecutor db,
+    String thread,
+    String mid,
+  ) async {
+    final rows = await db.query(
+      'messages',
+      columns: ['outgoing', 'enc_body'],
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [thread, mid],
+      limit: 1,
+    );
     if (rows.isEmpty) return null;
     if ((rows.first['outgoing'] as int) == 1) return '';
     return _storedSenderRid(thread, rows.first);
@@ -7107,16 +7558,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// processed — read back for a duplicate resend, which is not processed
   /// again. Null when [inner] is not an offer.
   Future<_OfferFate?> _heldOfferFate(
-      DatabaseExecutor db, String rid, InnerMessage inner) async {
+    DatabaseExecutor db,
+    String rid,
+    InnerMessage inner,
+  ) async {
     if (inner.kind != 'file' && inner.kind != 'gfile') return null;
     final fid = inner.data['fid'];
     final thread = inner.kind == 'gfile' ? inner.data['gid'] : rid;
     if (fid is! String || thread is! String) return _OfferFate.refused;
-    final held = await db.query('files',
-        columns: ['fid'],
-        where: 'fid = ? AND rid = ? AND mid = ?',
-        whereArgs: [fid, thread, inner.mid],
-        limit: 1);
+    final held = await db.query(
+      'files',
+      columns: ['fid'],
+      where: 'fid = ? AND rid = ? AND mid = ?',
+      whereArgs: [fid, thread, inner.mid],
+      limit: 1,
+    );
     return held.isEmpty || await _heldSender(db, thread, inner.mid) != rid
         ? _OfferFate.refused
         : _OfferFate.again;
@@ -7139,7 +7595,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   static const int maxHeldChunks = 256;
 
   Future<void> _onChunk(
-      RelayInbound m, FileChunk chunk, String from, String payload) async {
+    RelayInbound m,
+    FileChunk chunk,
+    String from,
+    String payload,
+  ) async {
     // A chunk names its own fid, from outside the ratchet, so this is the
     // least trustworthy string the client handles. One that is not a file id
     // (§7) can belong to no offer this device will ever accept, so holding
@@ -7148,10 +7608,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       transport.ackReceived(id: m.id, from: m.from);
       return;
     }
-    final offer = await vault.db.query('files',
-        columns: ['total_chunks', 'complete', 'enc_meta'],
-        where: 'fid = ?',
-        whereArgs: [chunk.fid]);
+    final offer = await vault.db.query(
+      'files',
+      columns: ['total_chunks', 'complete', 'enc_meta'],
+      where: 'fid = ?',
+      whereArgs: [chunk.fid],
+    );
     final known = offer.isNotEmpty;
 
     if (known) {
@@ -7187,7 +7649,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
 
     await vault.db.insert(
-        'chunks', {'fid': chunk.fid, 'idx': chunk.index, 'payload': payload},
+        'chunks',
+        {
+          'fid': chunk.fid,
+          'idx': chunk.index,
+          'payload': payload,
+        },
         conflictAlgorithm: ConflictAlgorithm.ignore);
     transport.ackReceived(id: m.id, from: m.from);
 
@@ -7206,10 +7673,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // explains it (see [_fanHeldChunks]).
       await _withLock('held-chunks', () async {
         await vault.db.rawDelete(
-            'DELETE FROM chunks WHERE rowid IN (SELECT rowid FROM chunks '
-            'WHERE fid NOT IN (SELECT fid FROM files) '
-            'ORDER BY rowid DESC LIMIT -1 OFFSET ?)',
-            [maxHeldChunks]);
+          'DELETE FROM chunks WHERE rowid IN (SELECT rowid FROM chunks '
+          'WHERE fid NOT IN (SELECT fid FROM files) '
+          'ORDER BY rowid DESC LIMIT -1 OFFSET ?)',
+          [maxHeldChunks],
+        );
       });
       return; // nothing to assemble and nothing to relay yet
     }
@@ -7246,8 +7714,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<void> _fanHeldChunks(String fid) async {
     final sync = _sync;
     if (sync == null) return;
-    final rows = await vault.db.query('chunks',
-        columns: ['payload'], where: 'fid = ?', whereArgs: [fid]);
+    final rows = await vault.db.query(
+      'chunks',
+      columns: ['payload'],
+      where: 'fid = ?',
+      whereArgs: [fid],
+    );
     for (final r in rows) {
       unawaited(sync.fanChunk(r['payload'] as String));
     }
@@ -7295,34 +7767,48 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// fail the whole file at assembly. Read one at a time — up to the
   /// [maxHeldChunks] of them are a few tens of megabytes.
   Future<void> _dropUnfitChunks(String fid) async {
-    final offer = await vault.db.query('files',
-        columns: ['total_chunks', 'complete', 'enc_meta'],
-        where: 'fid = ?',
-        whereArgs: [fid]);
+    final offer = await vault.db.query(
+      'files',
+      columns: ['total_chunks', 'complete', 'enc_meta'],
+      where: 'fid = ?',
+      whereArgs: [fid],
+    );
     if (offer.isEmpty || (offer.first['complete'] as int) == 1) return;
     final total = offer.first['total_chunks'] as int;
     final size = await _declaredSize(offer.first);
-    final held = await vault.db
-        .query('chunks', columns: ['idx'], where: 'fid = ?', whereArgs: [fid]);
+    final held = await vault.db.query(
+      'chunks',
+      columns: ['idx'],
+      where: 'fid = ?',
+      whereArgs: [fid],
+    );
     for (final r in held) {
       final idx = r['idx'] as int;
-      final c = await vault.db.query('chunks',
-          columns: ['payload'],
-          where: 'fid = ? AND idx = ?',
-          whereArgs: [fid, idx]);
+      final c = await vault.db.query(
+        'chunks',
+        columns: ['payload'],
+        where: 'fid = ? AND idx = ?',
+        whereArgs: [fid, idx],
+      );
       if (c.isEmpty) continue;
       if (idx < total &&
           _fitting(fid, size, idx, c.first['payload'] as String) != null) {
         continue;
       }
-      await vault.db.delete('chunks',
-          where: 'fid = ? AND idx = ?', whereArgs: [fid, idx]);
+      await vault.db.delete(
+        'chunks',
+        where: 'fid = ? AND idx = ?',
+        whereArgs: [fid, idx],
+      );
     }
   }
 
   Future<void> _tryAssembleLocked(String fid) async {
-    final rows =
-        await vault.db.query('files', where: 'fid = ?', whereArgs: [fid]);
+    final rows = await vault.db.query(
+      'files',
+      where: 'fid = ?',
+      whereArgs: [fid],
+    );
     if (rows.isEmpty) return; // chunks arrived before the offer — wait
     final row = rows.first;
     if ((row['complete'] as int) == 1) return;
@@ -7338,13 +7824,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // — the payloads — on every chunk's arrival, just to count them: a file
     // of n chunks cost n²/2 chunk reads, and an offer that declared a
     // million chunks made each chunk sent for it re-read all the others.
-    final got = firstIntValue(await vault.db.rawQuery(
+    final got = firstIntValue(
+          await vault.db.rawQuery(
             'SELECT COUNT(*) FROM chunks WHERE fid = ? AND idx >= 0 AND idx < ?',
-            [fid, total])) ??
+            [fid, total],
+          ),
+        ) ??
         0;
     if (got != row['got_chunks']) {
-      await vault.db.update('files', {'got_chunks': got},
-          where: bound, whereArgs: [fid, rid, mid]);
+      await vault.db.update(
+        'files',
+        {'got_chunks': got},
+        where: bound,
+        whereArgs: [fid, rid, mid],
+      );
       _updateLoadedFileProgress(rid, mid, got, total, false);
       notifyListeners();
     }
@@ -7375,51 +7868,62 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final out = Uint8List(size);
       var at = 0;
       for (var i = 0; i < total; i++) {
-        final c = await vault.db.query('chunks',
-            columns: ['payload'],
-            where: 'fid = ? AND idx = ?',
-            whereArgs: [fid, i]);
+        final c = await vault.db.query(
+          'chunks',
+          columns: ['payload'],
+          where: 'fid = ? AND idx = ?',
+          whereArgs: [fid, i],
+        );
         if (c.isEmpty) return; // removed under us: the file is going
         final chunk = _fitting(fid, size, i, c.first['payload'] as String);
         if (chunk == null) {
           // Held before the offer could rule it out, and not this file's:
           // dropped, so the slot is free for the chunk that is — and counted
           // again, so the progress shown is what is actually held.
-          await vault.db.delete('chunks',
-              where: 'fid = ? AND idx = ?', whereArgs: [fid, i]);
+          await vault.db.delete(
+            'chunks',
+            where: 'fid = ? AND idx = ?',
+            whereArgs: [fid, i],
+          );
           await _tryAssembleLocked(fid);
           return;
         }
-        final part =
-            await decryptChunk(fk: fk, fn: fn, fid: fid, chunk: chunk);
+        final part = await decryptChunk(fk: fk, fn: fn, fid: fid, chunk: chunk);
         out.setRange(at, at + part.length, part);
         at += part.length;
       }
       if (b64(await sha256Bytes(out)) != meta['sha256']) {
         throw const FormatException('attachment hash mismatch');
       }
-      final still = await vault.db.query('files',
-          columns: ['complete'], where: bound, whereArgs: [fid, rid, mid]);
+      final still = await vault.db.query(
+        'files',
+        columns: ['complete'],
+        where: bound,
+        whereArgs: [fid, rid, mid],
+      );
       if (still.isEmpty || still.first['complete'] == 1) return;
       final keyInfo = await vault.writeBlob(fid, out);
       meta['local'] = keyInfo;
       meta.remove('fk');
       meta.remove('fn');
       await vault.db.update(
-          'files',
-          {
-            'enc_meta': await vault.seal(jsonEncode(meta)),
-            'complete': 1,
-            'got_chunks': total,
-          },
-          where: bound,
-          whereArgs: [fid, rid, mid]);
+        'files',
+        {
+          'enc_meta': await vault.seal(jsonEncode(meta)),
+          'complete': 1,
+          'got_chunks': total,
+        },
+        where: bound,
+        whereArgs: [fid, rid, mid],
+      );
       await vault.db.delete('chunks', where: 'fid = ?', whereArgs: [fid]);
       _updateLoadedFileProgress(rid, mid, total, total, true);
     } catch (_) {
       await vault.db.delete('chunks', where: 'fid = ?', whereArgs: [fid]);
       await _insertSystemMessage(
-          rid, systemBody(SystemKind.attachmentDiscarded));
+        rid,
+        systemBody(SystemKind.attachmentDiscarded),
+      );
     }
     notifyListeners();
   }
@@ -7435,9 +7939,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final mid = row['mid'] as String?;
     if (mid == null) return; // a key offer or a file chunk: no status to move
     final thread = row['thread_rid'] as String? ?? row['rid'] as String;
-    final left = firstIntValue(await vault.db.rawQuery(
+    final left = firstIntValue(
+          await vault.db.rawQuery(
             'SELECT COUNT(*) FROM outbox WHERE mid = ? AND thread_rid = ?',
-            [mid, thread])) ??
+            [mid, thread],
+          ),
+        ) ??
         0;
     if (left > 0) return;
     // A group's copies are queued one member at a time, so an empty outbox
@@ -7445,13 +7952,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // be sent and deleted before the second has been queued at all, and an
     // outbox count alone would call that "sent". What is still to be queued
     // is exactly what `group_fanout` holds.
-    final planned = firstIntValue(await vault.db.rawQuery(
-            'SELECT COUNT(*) FROM group_fanout WHERE mid = ?', [mid])) ??
+    final planned = firstIntValue(
+          await vault.db.rawQuery(
+            'SELECT COUNT(*) FROM group_fanout WHERE mid = ?',
+            [mid],
+          ),
+        ) ??
         0;
     if (planned > 0) return;
-    final n = await vault.db.update('messages', {'status': MsgStatus.sent},
-        where: 'mid = ? AND rid = ? AND outgoing = 1 AND status = ?',
-        whereArgs: [mid, thread, MsgStatus.pending]);
+    final n = await vault.db.update(
+      'messages',
+      {'status': MsgStatus.sent},
+      where: 'mid = ? AND rid = ? AND outgoing = 1 AND status = ?',
+      whereArgs: [mid, thread, MsgStatus.pending],
+    );
     if (n > 0) _updateLoadedStatus(thread, mid, MsgStatus.sent);
   }
 
@@ -7543,8 +8057,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// answer to something — a `hello`, a key, a list, a group's `ginvite` or
   /// `gsync` answer — which leave at moments other people's messages choose.
   static const Set<String> _ridingKinds = {
-    'text', 'file', 'gmsg', 'gfile', 'react', 'greact', 'edit', 'gedit',
-    'del', 'gdel', 'timer',
+    'text',
+    'file',
+    'gmsg',
+    'gfile',
+    'react',
+    'greact',
+    'edit',
+    'gedit',
+    'del',
+    'gdel',
+    'timer',
   };
 
   /// Test seam: no receipt leaves on its own timer while this is set — it
@@ -7593,11 +8116,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     _receiptTimers.remove(rid)?.cancel();
     final due = _receipts.nextDueMs(rid);
     if (due == null || _disposed) return;
-    _receiptTimers[rid] =
-        Timer(Duration(milliseconds: max(0, due - _now())), () {
-      _receiptTimers.remove(rid);
-      unawaited(_releaseReceipts(rid).then((_) {}, onError: (Object _) {}));
-    });
+    _receiptTimers[rid] = Timer(
+      Duration(milliseconds: max(0, due - _now())),
+      () {
+        _receiptTimers.remove(rid);
+        unawaited(_releaseReceipts(rid).then((_) {}, onError: (Object _) {}));
+      },
+    );
   }
 
   /// Send [rid]'s receipts that may go now — every one past its floor — or,
@@ -7607,8 +8132,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// and given a new one after the connection ([_receiptsOnConnect]).
   /// [riding]: beside a message the user is sending them, which goes when it
   /// goes.
-  Future<void> _releaseReceipts(String rid,
-      {bool riding = false, bool all = false}) async {
+  Future<void> _releaseReceipts(
+    String rid, {
+    bool riding = false,
+    bool all = false,
+  }) async {
     if (_disposed || (!all && !riding && _holdReceipts)) return;
     final contact = contacts[rid];
     if (contact == null) {
@@ -7631,15 +8159,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       for (var i = 0; i < mids.length; i += _receiptBatchMax) {
         try {
           await _sendInner(
-              contact,
-              InnerMessage(
-                  kind: kind,
-                  mid: newMessageId(),
-                  ts: _now(),
-                  data: {
-                    'mids': mids.sublist(
-                        i, min(i + _receiptBatchMax, mids.length))
-                  }));
+            contact,
+            InnerMessage(
+              kind: kind,
+              mid: newMessageId(),
+              ts: _now(),
+              data: {
+                'mids': mids.sublist(i, min(i + _receiptBatchMax, mids.length)),
+              },
+            ),
+          );
         } catch (_) {
           // Best effort, as a receipt always was: the sender keeps a tick
           // that says less than it could, never one that says more.
@@ -7755,9 +8284,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final contact = contacts[rid];
     if (contact == null) return;
     await _sendInner(
-        contact,
-        InnerMessage(
-            kind: 'dlv', mid: newMessageId(), ts: _now(), data: {'mids': mids}));
+      contact,
+      InnerMessage(
+        kind: 'dlv',
+        mid: newMessageId(),
+        ts: _now(),
+        data: {'mids': mids},
+      ),
+    );
   }
 
   /// Test seam: send [inner] to [rid] exactly as given.
@@ -7777,17 +8311,22 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<void> _sendReadReceipts(String rid) async {
     final contact = contacts[rid];
     if (contact == null) return;
-    final rows = await vault.db.query('messages',
-        columns: ['mid'],
-        where:
-            "rid = ? AND outgoing = 0 AND receipt_sent = 0 AND kind IN ('text','file')",
-        whereArgs: [rid]);
+    final rows = await vault.db.query(
+      'messages',
+      columns: ['mid'],
+      where:
+          "rid = ? AND outgoing = 0 AND receipt_sent = 0 AND kind IN ('text','file')",
+      whereArgs: [rid],
+    );
     if (rows.isEmpty) return;
     final mids = rows.map((r) => r['mid'] as String).toList();
-    await vault.db.update('messages', {'receipt_sent': 1},
-        where:
-            "rid = ? AND outgoing = 0 AND receipt_sent = 0 AND kind IN ('text','file')",
-        whereArgs: [rid]);
+    await vault.db.update(
+      'messages',
+      {'receipt_sent': 1},
+      where:
+          "rid = ? AND outgoing = 0 AND receipt_sent = 0 AND kind IN ('text','file')",
+      whereArgs: [rid],
+    );
     // 30.3: and my other devices count them read — first, so that a receipt
     // the contact cannot be sent does not leave them unread over there. At
     // once, as before: that envelope goes to my own devices, which the relay
@@ -7838,14 +8377,15 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// the members.
   Future<void> _readGroupHere(String gid, {int? since}) async {
     if (!groups.containsKey(gid)) return;
-    final from = since ??
-        int.tryParse(await vault.kvGet('last_open_$gid') ?? '') ??
-        0;
-    final rows = await vault.db.query('messages',
-        columns: ['mid'],
-        where: "rid = ? AND outgoing = 0 AND receipt_sent = 0 "
-            "AND kind != 'system' AND ts_ms > ?",
-        whereArgs: [gid, from]);
+    final from =
+        since ?? int.tryParse(await vault.kvGet('last_open_$gid') ?? '') ?? 0;
+    final rows = await vault.db.query(
+      'messages',
+      columns: ['mid'],
+      where: "rid = ? AND outgoing = 0 AND receipt_sent = 0 "
+          "AND kind != 'system' AND ts_ms > ?",
+      whereArgs: [gid, from],
+    );
     if (rows.isEmpty) return;
     final mids = [for (final r in rows) r['mid'] as String];
     await _markRead(gid, mids);
@@ -7857,10 +8397,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<void> _markRead(String thread, List<String> mids) async {
     for (var i = 0; i < mids.length; i += _readMirrorBatch) {
       final part = mids.sublist(i, min(i + _readMirrorBatch, mids.length));
-      await vault.db.update('messages', {'receipt_sent': 1},
-          where: 'rid = ? AND outgoing = 0 AND receipt_sent = 0 AND mid IN '
-              '(${List.filled(part.length, '?').join(',')})',
-          whereArgs: [thread, ...part]);
+      await vault.db.update(
+        'messages',
+        {'receipt_sent': 1},
+        where: 'rid = ? AND outgoing = 0 AND receipt_sent = 0 AND mid IN '
+            '(${List.filled(part.length, '?').join(',')})',
+        whereArgs: [thread, ...part],
+      );
     }
   }
 
@@ -7873,10 +8416,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     try {
       for (var i = 0; i < mids.length; i += _readMirrorBatch) {
         await sync.mirror(
-            threadRid: thread,
-            dir: 'out',
-            inner: InnerMessage.read(newMessageId(), _now(),
-                mids.sublist(i, min(i + _readMirrorBatch, mids.length))));
+          threadRid: thread,
+          dir: 'out',
+          inner: InnerMessage.read(
+            newMessageId(),
+            _now(),
+            mids.sublist(i, min(i + _readMirrorBatch, mids.length)),
+          ),
+        );
       }
     } catch (_) {}
   }
@@ -7890,7 +8437,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (!contacts.containsKey(thread) && !groups.containsKey(thread)) return;
     final mids = [
       for (final m in (inner.data['mids'] as List?) ?? const [])
-        if (m is String) m
+        if (m is String) m,
     ];
     if (mids.isEmpty) return;
     await _markRead(thread, mids);
@@ -7904,10 +8451,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<int> _unreadIn(String thread) async {
     final since =
         int.tryParse(await vault.kvGet('last_open_$thread') ?? '') ?? 0;
-    return firstIntValue(await vault.db.rawQuery(
+    return firstIntValue(
+          await vault.db.rawQuery(
             "SELECT COUNT(*) FROM messages WHERE rid = ? AND outgoing = 0 "
             "AND kind != 'system' AND receipt_sent = 0 AND ts_ms > ?",
-            [thread, since])) ??
+            [thread, since],
+          ),
+        ) ??
         0;
   }
 
@@ -7917,11 +8467,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   }
 
   Future<bool> _holdsMessage(String thread, String mid) async =>
-      (await vault.db.query('messages',
-              columns: ['mid'],
-              where: 'rid = ? AND mid = ?',
-              whereArgs: [thread, mid],
-              limit: 1))
+      (await vault.db.query(
+        'messages',
+        columns: ['mid'],
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [thread, mid],
+        limit: 1,
+      ))
           .isNotEmpty;
 
   // ------------------------------------------------------------------
@@ -7991,16 +8543,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// names) in memory ONLY — the query and its matches never touch disk, in
   /// keeping with the vault invariant — and returns the most recent matches.
   /// Case-insensitive substring over text, group text and attachment names.
-  Future<List<SearchHit>> searchMessages(String query,
-      {int limit = 100}) async {
+  Future<List<SearchHit>> searchMessages(
+    String query, {
+    int limit = 100,
+  }) async {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return [];
     // Newest first; scan a bounded window so a huge history can't stall search.
-    final rows = await vault.db.query('messages',
-        where: 'kind IN (?, ?, ?)',
-        whereArgs: ['text', 'gtext', 'file'],
-        orderBy: 'ts_ms DESC',
-        limit: 5000);
+    final rows = await vault.db.query(
+      'messages',
+      where: 'kind IN (?, ?, ?)',
+      whereArgs: ['text', 'gtext', 'file'],
+      orderBy: 'ts_ms DESC',
+      limit: 5000,
+    );
     final hits = <SearchHit>[];
     for (final r in rows) {
       final rid = r['rid'] as String;
@@ -8016,17 +8572,19 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       }
       final idx = m.body.toLowerCase().indexOf(q);
       if (idx < 0) continue;
-      hits.add(SearchHit(
-        rid: rid,
-        mid: m.mid,
-        title: title,
-        isGroup: isGroup,
-        outgoing: m.outgoing,
-        kind: m.kind,
-        snippet: _snippet(m.body, idx, q.length),
-        ts: m.ts,
-        senderName: m.senderName,
-      ));
+      hits.add(
+        SearchHit(
+          rid: rid,
+          mid: m.mid,
+          title: title,
+          isGroup: isGroup,
+          outgoing: m.outgoing,
+          kind: m.kind,
+          snippet: _snippet(m.body, idx, q.length),
+          ts: m.ts,
+          senderName: m.senderName,
+        ),
+      );
       if (hits.length >= limit) break;
     }
     return hits;
@@ -8049,11 +8607,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// Load the NEWEST page of a thread. Older history stays on disk until
   /// [loadOlderMessages] pulls it in.
   Future<List<ChatMessage>> loadMessages(String rid) async {
-    final rows = await vault.db.query('messages',
-        where: 'rid = ?',
-        whereArgs: [rid],
-        orderBy: 'ts_ms DESC',
-        limit: messagePageSize + 1);
+    final rows = await vault.db.query(
+      'messages',
+      where: 'rid = ?',
+      whereArgs: [rid],
+      orderBy: 'ts_ms DESC',
+      limit: messagePageSize + 1,
+    );
     hasMoreByChat[rid] = rows.length > messagePageSize;
     final list = <ChatMessage>[];
     for (final r in rows.take(messagePageSize).toList().reversed) {
@@ -8075,29 +8635,39 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// nothing) when the message is unknown or more than [jumpWindowMax]
   /// messages back; the caller then falls back to [loadMessages].
   Future<bool> loadMessagesAround(String rid, String mid) async {
-    final target = await vault.db.query('messages',
-        columns: ['ts_ms'],
-        where: 'rid = ? AND mid = ?',
-        whereArgs: [rid, mid],
-        limit: 1);
+    final target = await vault.db.query(
+      'messages',
+      columns: ['ts_ms'],
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [rid, mid],
+      limit: 1,
+    );
     if (target.isEmpty) return false;
     final ts = target.first['ts_ms'] as int;
-    final newer = firstIntValue(await vault.db.rawQuery(
+    final newer = firstIntValue(
+          await vault.db.rawQuery(
             'SELECT COUNT(*) FROM messages WHERE rid = ? AND ts_ms >= ?',
-            [rid, ts])) ??
+            [rid, ts],
+          ),
+        ) ??
         0;
     if (newer > jumpWindowMax) return false;
-    final rows = await vault.db.query('messages',
-        where: 'rid = ? AND ts_ms >= ?',
-        whereArgs: [rid, ts],
-        orderBy: 'ts_ms ASC');
+    final rows = await vault.db.query(
+      'messages',
+      where: 'rid = ? AND ts_ms >= ?',
+      whereArgs: [rid, ts],
+      orderBy: 'ts_ms ASC',
+    );
     final list = <ChatMessage>[];
     for (final r in rows) {
       list.add(await _rowToMessage(rid, r));
     }
-    final older = firstIntValue(await vault.db.rawQuery(
+    final older = firstIntValue(
+          await vault.db.rawQuery(
             'SELECT COUNT(*) FROM messages WHERE rid = ? AND ts_ms < ?',
-            [rid, ts])) ??
+            [rid, ts],
+          ),
+        ) ??
         0;
     await _attachReactions(rid, list);
     hasMoreByChat[rid] = older > 0;
@@ -8113,11 +8683,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       return 0;
     }
     final oldestTs = current.first.ts;
-    final rows = await vault.db.query('messages',
-        where: 'rid = ? AND ts_ms < ?',
-        whereArgs: [rid, oldestTs],
-        orderBy: 'ts_ms DESC',
-        limit: messagePageSize + 1);
+    final rows = await vault.db.query(
+      'messages',
+      where: 'rid = ? AND ts_ms < ?',
+      whereArgs: [rid, oldestTs],
+      orderBy: 'ts_ms DESC',
+      limit: messagePageSize + 1,
+    );
     hasMoreByChat[rid] = rows.length > messagePageSize;
     final have = current.map((m) => m.mid).toSet();
     final older = <ChatMessage>[];
@@ -8148,8 +8720,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (body.isEmpty) return false;
     final isGroup = groups.containsKey(rid);
     if (isGroup && groups[rid]!.left) return false;
-    final rows = await vault.db.query('messages',
-        where: 'rid = ? AND mid = ?', whereArgs: [rid, mid], limit: 1);
+    final rows = await vault.db.query(
+      'messages',
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [rid, mid],
+      limit: 1,
+    );
     if (rows.isEmpty) return false;
     final r = rows.first;
     if ((r['outgoing'] as int) != 1) return false; // only my own
@@ -8161,32 +8737,46 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     await _applyEditLocally(rid, mid, kind, body, now);
     notifyListeners();
 
-    final inner = InnerMessage.edit(newMessageId(), now,
-        target: mid, body: body, gid: isGroup ? rid : null);
+    final inner = InnerMessage.edit(
+      newMessageId(),
+      now,
+      target: mid,
+      body: body,
+      gid: isGroup ? rid : null,
+    );
     if (isGroup) {
       await _queueGroupFanout(groups[rid]!, inner);
     } else {
       await _sendInnerOrHold(contacts[rid]!, inner);
     }
-    unawaited(_sync?.mirror(threadRid: rid, dir: 'out', inner: inner) ??
-        Future<void>.value());
+    unawaited(
+      _sync?.mirror(threadRid: rid, dir: 'out', inner: inner) ??
+          Future<void>.value(),
+    );
     return true;
   }
 
   /// Writes the new body, preserving the sealed envelope's other members
   /// (sender name/rid, forwarded flag) so a group edit keeps its attribution.
   Future<void> _applyEditLocally(
-      String rid, String mid, String kind, String body, int now,
-      {DatabaseExecutor? txn}) async {
+    String rid,
+    String mid,
+    String kind,
+    String body,
+    int now, {
+    DatabaseExecutor? txn,
+  }) async {
     final db = txn ?? vault.db;
     String sealed;
     if (kind == 'gtext') {
       Map<String, Object?> j = {};
-      final rows = await db.query('messages',
-          columns: ['enc_body'],
-          where: 'rid = ? AND mid = ?',
-          whereArgs: [rid, mid],
-          limit: 1);
+      final rows = await db.query(
+        'messages',
+        columns: ['enc_body'],
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [rid, mid],
+        limit: 1,
+      );
       if (rows.isNotEmpty) {
         try {
           j = (jsonDecode(await vault.unseal(rows.first['enc_body'] as String))
@@ -8199,8 +8789,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     } else {
       sealed = await vault.seal(body);
     }
-    await db.update('messages', {'enc_body': sealed, 'edited_ms': now},
-        where: 'rid = ? AND mid = ?', whereArgs: [rid, mid]);
+    await db.update(
+      'messages',
+      {'enc_body': sealed, 'edited_ms': now},
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [rid, mid],
+    );
     final loaded = messagesByChat[rid];
     final idx = loaded?.indexWhere((m) => m.mid == mid) ?? -1;
     if (loaded != null && idx >= 0) {
@@ -8234,11 +8828,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (isGroup && groups[rid]!.left) return;
     final mine = <String>[];
     for (final mid in mids) {
-      final rows = await vault.db.query('messages',
-          columns: ['outgoing'],
-          where: 'rid = ? AND mid = ?',
-          whereArgs: [rid, mid],
-          limit: 1);
+      final rows = await vault.db.query(
+        'messages',
+        columns: ['outgoing'],
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [rid, mid],
+        limit: 1,
+      );
       if (rows.isNotEmpty && (rows.first['outgoing'] as int) == 1) {
         mine.add(mid);
       }
@@ -8248,15 +8844,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       await _tombstone(rid, mid);
     }
     notifyListeners();
-    final inner = InnerMessage.deleteForEveryone(newMessageId(), _now(),
-        targets: mine, gid: isGroup ? rid : null);
+    final inner = InnerMessage.deleteForEveryone(
+      newMessageId(),
+      _now(),
+      targets: mine,
+      gid: isGroup ? rid : null,
+    );
     if (isGroup) {
       await _queueGroupFanout(groups[rid]!, inner);
     } else {
       await _sendInnerOrHold(contacts[rid]!, inner);
     }
-    unawaited(_sync?.mirror(threadRid: rid, dir: 'out', inner: inner) ??
-        Future<void>.value());
+    unawaited(
+      _sync?.mirror(threadRid: rid, dir: 'out', inner: inner) ??
+          Future<void>.value(),
+    );
   }
 
   /// Removes the attachment message [mid] in [rid] brought — the `files` row
@@ -8270,9 +8872,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// member's id, deleted by its author as the authorship rule allows, took
   /// the other member's file with it.
   Future<bool> _dropAttachment(
-      DatabaseExecutor db, String rid, String mid, String fid) async {
-    final n = await db.delete('files',
-        where: 'fid = ? AND rid = ? AND mid = ?', whereArgs: [fid, rid, mid]);
+    DatabaseExecutor db,
+    String rid,
+    String mid,
+    String fid,
+  ) async {
+    final n = await db.delete(
+      'files',
+      where: 'fid = ? AND rid = ? AND mid = ?',
+      whereArgs: [fid, rid, mid],
+    );
     if (n == 0) return false;
     await db.delete('chunks', where: 'fid = ?', whereArgs: [fid]);
     return true;
@@ -8282,31 +8891,40 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// chunks destroyed, reactions dropped, row kept so the conversation keeps
   /// its shape and replies to it still resolve (as "unavailable"). The
   /// attachment is the message's own ([_dropAttachment]).
-  Future<void> _tombstone(String rid, String mid,
-      {DatabaseExecutor? txn}) async {
+  Future<void> _tombstone(
+    String rid,
+    String mid, {
+    DatabaseExecutor? txn,
+  }) async {
     final db = txn ?? vault.db;
-    final rows = await db.query('messages',
-        columns: ['fid', 'kind'],
-        where: 'rid = ? AND mid = ?',
-        whereArgs: [rid, mid],
-        limit: 1);
+    final rows = await db.query(
+      'messages',
+      columns: ['fid', 'kind'],
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [rid, mid],
+      limit: 1,
+    );
     if (rows.isEmpty) return;
     final fid = rows.first['fid'] as String?;
     if (fid != null && await _dropAttachment(db, rid, mid, fid)) {
       await vault.deleteBlob(fid);
     }
     await db.update(
-        'messages',
-        {
-          'deleted': 1,
-          'enc_body': await vault.seal(''),
-          'fid': null,
-          'reply_to': null,
-        },
-        where: 'rid = ? AND mid = ?',
-        whereArgs: [rid, mid]);
-    await db.delete('reactions',
-        where: 'rid = ? AND mid = ?', whereArgs: [rid, mid]);
+      'messages',
+      {
+        'deleted': 1,
+        'enc_body': await vault.seal(''),
+        'fid': null,
+        'reply_to': null,
+      },
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [rid, mid],
+    );
+    await db.delete(
+      'reactions',
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [rid, mid],
+    );
     final loaded = messagesByChat[rid];
     final idx = loaded?.indexWhere((m) => m.mid == mid) ?? -1;
     if (loaded != null && idx >= 0) {
@@ -8349,8 +8967,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
 
   /// An edit that arrived from [contact]. Applied ONLY to a message that same
   /// contact wrote in that same conversation (§6.6).
-  Future<void> _applyEdit(Contact contact, InnerMessage inner,
-      {DatabaseExecutor? txn}) async {
+  Future<void> _applyEdit(
+    Contact contact,
+    InnerMessage inner, {
+    DatabaseExecutor? txn,
+  }) async {
     final target = inner.replyTo;
     final body = inner.data['body'];
     if (target == null || body is! String) return;
@@ -8364,8 +8985,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       rid = contact.rid;
     }
     final db = txn ?? vault.db;
-    final rows = await db.query('messages',
-        where: 'rid = ? AND mid = ?', whereArgs: [rid, target], limit: 1);
+    final rows = await db.query(
+      'messages',
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [rid, target],
+      limit: 1,
+    );
     if (rows.isEmpty) return;
     final r = rows.first;
     if (((r['deleted'] as int?) ?? 0) == 1) return;
@@ -8377,8 +9002,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   }
 
   /// A delete-for-everyone from [contact], subject to the same rule.
-  Future<void> _applyDelete(Contact contact, InnerMessage inner,
-      {DatabaseExecutor? txn}) async {
+  Future<void> _applyDelete(
+    Contact contact,
+    InnerMessage inner, {
+    DatabaseExecutor? txn,
+  }) async {
     final targets = inner.deleteTargets;
     if (targets.isEmpty) return;
     final gid = inner.data['gid'] as String?;
@@ -8392,8 +9020,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
     final db = txn ?? vault.db;
     for (final target in targets) {
-      final rows = await db.query('messages',
-          where: 'rid = ? AND mid = ?', whereArgs: [rid, target], limit: 1);
+      final rows = await db.query(
+        'messages',
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [rid, target],
+        limit: 1,
+      );
       if (rows.isEmpty) continue;
       if (await _storedSenderRid(rid, rows.first) != contact.rid) continue;
       await _tombstone(rid, target, txn: txn);
@@ -8405,8 +9037,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// recipient gets fresh key material, since the original key belongs to the
   /// original conversation.
   Future<void> forwardMessage(String fromRid, String mid, String toRid) async {
-    final rows = await vault.db.query('messages',
-        where: 'rid = ? AND mid = ?', whereArgs: [fromRid, mid], limit: 1);
+    final rows = await vault.db.query(
+      'messages',
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [fromRid, mid],
+      limit: 1,
+    );
     if (rows.isEmpty) return;
     final r = rows.first;
     if (((r['deleted'] as int?) ?? 0) == 1) return;
@@ -8421,13 +9057,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final bytes = await readAttachment(fid, rid: fromRid, mid: mid);
       final meta = msg.file;
       if (toGroup) {
-        await sendGroupFile(toRid, meta?.name ?? 'file', bytes,
-            meta?.mime ?? 'application/octet-stream',
-            forwarded: true);
+        await sendGroupFile(
+          toRid,
+          meta?.name ?? 'file',
+          bytes,
+          meta?.mime ?? 'application/octet-stream',
+          forwarded: true,
+        );
       } else {
-        await sendFile(toRid, meta?.name ?? 'file', bytes,
-            meta?.mime ?? 'application/octet-stream',
-            forwarded: true);
+        await sendFile(
+          toRid,
+          meta?.name ?? 'file',
+          bytes,
+          meta?.mime ?? 'application/octet-stream',
+          forwarded: true,
+        );
       }
       return;
     }
@@ -8450,7 +9094,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     '😂',
     '😮',
     '😢',
-    '🙏'
+    '🙏',
   ];
 
   /// Adds, replaces or withdraws MY reaction to [mid] in conversation [rid]:
@@ -8462,11 +9106,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (isGroup && (groups[rid]!.left)) return '';
     // The target must exist here — the same conversation-scoped rule the
     // wire format uses (§6.4/§6.5).
-    final target = await vault.db.query('messages',
-        columns: ['mid'],
-        where: 'rid = ? AND mid = ?',
-        whereArgs: [rid, mid],
-        limit: 1);
+    final target = await vault.db.query(
+      'messages',
+      columns: ['mid'],
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [rid, mid],
+      limit: 1,
+    );
     if (target.isEmpty) return '';
 
     final current = await _myReaction(rid, mid);
@@ -8475,16 +9121,23 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     await _refreshLoadedReactions(rid, mid);
     notifyListeners();
 
-    final inner = InnerMessage.reaction(newMessageId(), _now(),
-        target: mid, emoji: next, gid: isGroup ? rid : null);
+    final inner = InnerMessage.reaction(
+      newMessageId(),
+      _now(),
+      target: mid,
+      emoji: next,
+      gid: isGroup ? rid : null,
+    );
     if (isGroup) {
       await _queueGroupFanout(groups[rid]!, inner);
     } else {
       // _sendInner already fans out to the contact's other devices.
       await _sendInnerOrHold(contacts[rid]!, inner);
     }
-    unawaited(_sync?.mirror(threadRid: rid, dir: 'out', inner: inner) ??
-        Future<void>.value());
+    unawaited(
+      _sync?.mirror(threadRid: rid, dir: 'out', inner: inner) ??
+          Future<void>.value(),
+    );
     return next;
   }
 
@@ -8557,11 +9210,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   }
 
   Future<String> _myReaction(String rid, String mid) async {
-    final rows = await vault.db.query('reactions',
-        columns: ['enc_emoji'],
-        where: 'rid = ? AND mid = ? AND sender_rid = ?',
-        whereArgs: [rid, mid, myRid],
-        limit: 1);
+    final rows = await vault.db.query(
+      'reactions',
+      columns: ['enc_emoji'],
+      where: 'rid = ? AND mid = ? AND sender_rid = ?',
+      whereArgs: [rid, mid, myRid],
+      limit: 1,
+    );
     if (rows.isEmpty) return '';
     try {
       return await vault.unseal(rows.first['enc_emoji'] as String);
@@ -8581,9 +9236,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   }) async {
     final db = txn ?? vault.db;
     if (emoji.isEmpty) {
-      await db.delete('reactions',
-          where: 'rid = ? AND mid = ? AND sender_rid = ?',
-          whereArgs: [rid, mid, senderRid]);
+      await db.delete(
+        'reactions',
+        where: 'rid = ? AND mid = ? AND sender_rid = ?',
+        whereArgs: [rid, mid, senderRid],
+      );
       return;
     }
     await db.insert(
@@ -8601,8 +9258,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// A reaction that arrived from [contact] (1:1 or group). Dropped unless it
   /// names a message in that same conversation — or, while this device does
   /// not hold that message yet, held for it ([_earlyReactions]).
-  Future<void> _applyReaction(Contact contact, InnerMessage inner,
-      {DatabaseExecutor? txn}) async {
+  Future<void> _applyReaction(
+    Contact contact,
+    InnerMessage inner, {
+    DatabaseExecutor? txn,
+  }) async {
     final r = inner.reactionData;
     if (r == null) return;
     // A group's id for a `greact` alone, which is checked against the groups
@@ -8612,11 +9272,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final gid = inner.kind == 'greact' ? inner.data['gid'] as String? : null;
     final rid = _reactionThread(contact, inner.kind, gid);
     if (rid == null) return;
-    final target = await (txn ?? vault.db).query('messages',
-        columns: ['mid'],
-        where: 'rid = ? AND mid = ?',
-        whereArgs: [rid, r.target],
-        limit: 1);
+    final target = await (txn ?? vault.db).query(
+      'messages',
+      columns: ['mid'],
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [rid, r.target],
+      limit: 1,
+    );
     if (target.isEmpty) {
       // Unknown here — yet. The message may be on its way by another door.
       _noteEarlyReaction(rid, r.target, contact.rid, (
@@ -8632,11 +9294,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
     _dropEarlyReaction(rid, r.target, contact.rid); // this one is later
     await _storeReaction(
-        rid: rid,
-        mid: r.target,
-        senderRid: contact.rid,
-        emoji: r.emoji,
-        txn: txn);
+      rid: rid,
+      mid: r.target,
+      senderRid: contact.rid,
+      emoji: r.emoji,
+      txn: txn,
+    );
     await _refreshLoadedReactions(rid, r.target, txn: txn);
   }
 
@@ -8654,8 +9317,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// mine ([mine], `dir:"out"`) or, replayed, [rid]'s — or null. Credited to
   /// a contact only if they are one, and in a group only if they are in it:
   /// the rules of the door it would have come in by.
-  String? _mirroredReactionThread(String rid, String kind, Object? gid,
-      {required bool mine}) {
+  String? _mirroredReactionThread(
+    String rid,
+    String kind,
+    Object? gid, {
+    required bool mine,
+  }) {
     if (!mine && !contacts.containsKey(rid)) return null;
     if (kind == 'greact') {
       final g = gid is String ? groups[gid] : null;
@@ -8692,8 +9359,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// [_earlyReactionsMax] messages, as receipts are: a reaction is a badge,
   /// and one still waiting when the app stops is gone, as every early one
   /// was before this.
-  final Map<(String, String), Map<String, _EarlyReaction>> _earlyReactions =
-      {};
+  final Map<(String, String), Map<String, _EarlyReaction>> _earlyReactions = {};
 
   /// Bounded as [_earlyReceipts] is, by the same two constants rather than a
   /// copy of them: the hour is the same bet — how long a copy can trail
@@ -8716,7 +9382,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// already refuses as `rt` (§6.4): the bound is kept here too, where the
   /// memory is.
   void _noteEarlyReaction(
-      String thread, String mid, String sender, _EarlyReaction r) {
+    String thread,
+    String mid,
+    String sender,
+    _EarlyReaction r,
+  ) {
     if (mid.length > _earlyIdMax) return;
     final cutoff = r.atMs - _earlyReactionLife.inMilliseconds;
     _earlyReactions.removeWhere((_, held) => held.values.last.atMs < cutoff);
@@ -8769,11 +9439,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (!_earlyReactions.containsKey(key)) return;
     final taken = <String, _EarlyReaction>{};
     await vault.db.transaction((txn) async {
-      final there = await txn.query('messages',
-          columns: ['mid'],
-          where: 'rid = ? AND mid = ?',
-          whereArgs: [thread, mid],
-          limit: 1);
+      final there = await txn.query(
+        'messages',
+        columns: ['mid'],
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [thread, mid],
+        limit: 1,
+      );
       if (there.isEmpty) return; // not stored after all: they wait on
       // Read here, inside the transaction, so no reaction can be held or
       // counted for this message between the read and the writes.
@@ -8784,7 +9456,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         taken[sender] = r;
         if (r.atMs < cutoff || !_earlyReactionStands(r)) continue;
         await _storeReaction(
-            rid: thread, mid: mid, senderRid: sender, emoji: r.emoji, txn: txn);
+          rid: thread,
+          mid: mid,
+          senderRid: sender,
+          emoji: r.emoji,
+          txn: txn,
+        );
       }
       await _refreshLoadedReactions(thread, mid, txn: txn);
     });
@@ -8831,7 +9508,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
                 thread: e.key.$1,
                 mid: e.key.$2,
                 sender: h.key,
-                gid: h.value.gid,
+                gid: h.value.gid
               ),
         ],
         receipts: [..._earlyReceipts.keys],
@@ -8841,8 +9518,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// reloading the thread. [txn] MUST be passed when called from inside the
   /// inbound transaction — going to `vault.db` there deadlocks against the
   /// lock the transaction already holds.
-  Future<void> _refreshLoadedReactions(String rid, String mid,
-      {DatabaseExecutor? txn}) async {
+  Future<void> _refreshLoadedReactions(
+    String rid,
+    String mid, {
+    DatabaseExecutor? txn,
+  }) async {
     final loaded = messagesByChat[rid];
     if (loaded == null) return;
     final idx = loaded.indexWhere((m) => m.mid == mid);
@@ -8853,14 +9533,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
 
   /// Reactions for a set of message ids in one query, decrypted in memory.
   Future<Map<String, List<MessageReaction>>> _loadReactions(
-      String rid, List<String> mids,
-      {DatabaseExecutor? txn}) async {
+    String rid,
+    List<String> mids, {
+    DatabaseExecutor? txn,
+  }) async {
     if (mids.isEmpty) return {};
     final marks = List.filled(mids.length, '?').join(',');
     final rows = await (txn ?? vault.db).rawQuery(
-        'SELECT mid, sender_rid, enc_emoji FROM reactions '
-        'WHERE rid = ? AND mid IN ($marks) ORDER BY ts_ms ASC',
-        [rid, ...mids]);
+      'SELECT mid, sender_rid, enc_emoji FROM reactions '
+      'WHERE rid = ? AND mid IN ($marks) ORDER BY ts_ms ASC',
+      [rid, ...mids],
+    );
     final out = <String, List<MessageReaction>>{};
     for (final r in rows) {
       String emoji;
@@ -8871,13 +9554,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       }
       if (emoji.isEmpty) continue;
       final sender = r['sender_rid'] as String;
-      out.putIfAbsent(r['mid'] as String, () => []).add(MessageReaction(
-            emoji: emoji,
-            senderRid: sender,
-            mine: _myAccountRids.contains(sender),
-            senderName:
-                _myAccountRids.contains(sender) ? null : contacts[sender]?.name,
-          ));
+      out.putIfAbsent(r['mid'] as String, () => []).add(
+            MessageReaction(
+              emoji: emoji,
+              senderRid: sender,
+              mine: _myAccountRids.contains(sender),
+              senderName: _myAccountRids.contains(sender)
+                  ? null
+                  : contacts[sender]?.name,
+            ),
+          );
     }
     return out;
   }
@@ -8897,14 +9583,19 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// is malformed, names nothing here, names a system notice, or names a
   /// message in another chat; the caller then stores no reply link at all, so
   /// a peer cannot use `rt` to learn whether an id exists elsewhere.
-  Future<QuotedMessage?> _resolveQuote(String rid, String? mid,
-      {DatabaseExecutor? txn}) async {
+  Future<QuotedMessage?> _resolveQuote(
+    String rid,
+    String? mid, {
+    DatabaseExecutor? txn,
+  }) async {
     if (mid == null || mid.isEmpty || mid.length > 64) return null;
-    final rows = await (txn ?? vault.db).query('messages',
-        columns: ['mid', 'outgoing', 'kind', 'enc_body', 'fid'],
-        where: 'rid = ? AND mid = ?',
-        whereArgs: [rid, mid],
-        limit: 1);
+    final rows = await (txn ?? vault.db).query(
+      'messages',
+      columns: ['mid', 'outgoing', 'kind', 'enc_body', 'fid'],
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [rid, mid],
+      limit: 1,
+    );
     if (rows.isEmpty) return null;
     final r = rows.first;
     final kind = r['kind'] as String;
@@ -8917,11 +9608,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // stores it, and a read on the database's own connection there waits
         // for that transaction to end — which waits for this.
         final fid = r['fid'] as String?;
-        preview = (fid == null
-                    ? null
-                    : await _loadFileMeta(rid, mid, fid, db: txn))
-                ?.name ??
-            'Attachment';
+        preview =
+            (fid == null ? null : await _loadFileMeta(rid, mid, fid, db: txn))
+                    ?.name ??
+                'Attachment';
       } else if (kind == 'gtext') {
         final j =
             (jsonDecode(await vault.unseal(r['enc_body'] as String)) as Map)
@@ -8948,10 +9638,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// show whatever the vault held under the id, so a member's message naming
   /// another member's id showed the other member's file, and the other
   /// member's message showed whatever had taken that id over.
-  Future<FileMeta?> _loadFileMeta(String rid, String mid, String fid,
-      {DatabaseExecutor? db}) async {
-    final rows = await (db ?? vault.db).query('files',
-        where: 'fid = ? AND rid = ? AND mid = ?', whereArgs: [fid, rid, mid]);
+  Future<FileMeta?> _loadFileMeta(
+    String rid,
+    String mid,
+    String fid, {
+    DatabaseExecutor? db,
+  }) async {
+    final rows = await (db ?? vault.db).query(
+      'files',
+      where: 'fid = ? AND rid = ? AND mid = ?',
+      whereArgs: [fid, rid, mid],
+    );
     if (rows.isEmpty) return null;
     final r = rows.first;
     final meta =
@@ -8979,15 +9676,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// screen was shown. A caller re-sending a message's own attachment (a
   /// forward, a group fan-out) also passes the message, [rid] and [mid], and
   /// gets nothing if the id is no longer that message's.
-  Future<Uint8List> readAttachment(String fid,
-      {String? rid, String? mid}) async {
-    final rows = await vault.db.query('files',
-        where: [
-          'fid = ?',
-          if (rid != null) 'rid = ?',
-          if (mid != null) 'mid = ?',
-        ].join(' AND '),
-        whereArgs: [fid, if (rid != null) rid, if (mid != null) mid]);
+  Future<Uint8List> readAttachment(
+    String fid, {
+    String? rid,
+    String? mid,
+  }) async {
+    final rows = await vault.db.query(
+      'files',
+      where: [
+        'fid = ?',
+        if (rid != null) 'rid = ?',
+        if (mid != null) 'mid = ?',
+      ].join(' AND '),
+      whereArgs: [fid, if (rid != null) rid, if (mid != null) mid],
+    );
     if (rows.isEmpty) throw StateError('no such attachment');
     final meta =
         (jsonDecode(await vault.unseal(rows.first['enc_meta'] as String))
@@ -9002,19 +9704,23 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final out = <ChatSummary>[];
     for (final c in contacts.values) {
       final msgs = messagesByChat[c.rid];
-      out.add(ChatSummary(
-        contact: c,
-        last: (msgs != null && msgs.isNotEmpty) ? msgs.last : null,
-        unread: unread[c.rid] ?? 0,
-      ));
+      out.add(
+        ChatSummary(
+          contact: c,
+          last: (msgs != null && msgs.isNotEmpty) ? msgs.last : null,
+          unread: unread[c.rid] ?? 0,
+        ),
+      );
     }
     for (final g in groups.values) {
       final msgs = messagesByChat[g.gid];
-      out.add(ChatSummary(
-        group: g,
-        last: (msgs != null && msgs.isNotEmpty) ? msgs.last : null,
-        unread: unread[g.gid] ?? 0,
-      ));
+      out.add(
+        ChatSummary(
+          group: g,
+          last: (msgs != null && msgs.isNotEmpty) ? msgs.last : null,
+          unread: unread[g.gid] ?? 0,
+        ),
+      );
     }
     out.sort((a, b) {
       final ta = a.last?.ts ?? a.contact?.createdMs ?? 0;
@@ -9050,21 +9756,29 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final g = groups[gid];
     if (g == null || g.memberRids.isEmpty) return;
     final marks = List.filled(g.memberRids.length, '?').join(',');
-    final pending = await vault.db.query('messages',
-        columns: ['mid'],
-        where: 'rid = ? AND outgoing = 1 AND status < ?',
-        whereArgs: [gid, MsgStatus.delivered]);
+    final pending = await vault.db.query(
+      'messages',
+      columns: ['mid'],
+      where: 'rid = ? AND outgoing = 1 AND status < ?',
+      whereArgs: [gid, MsgStatus.delivered],
+    );
     for (final row in pending) {
       final mid = row['mid'] as String;
-      final have = firstIntValue(await vault.db.rawQuery(
+      final have = firstIntValue(
+            await vault.db.rawQuery(
               'SELECT COUNT(DISTINCT from_rid) FROM delivery '
               'WHERE mid = ? AND thread_rid = ? AND from_rid IN ($marks)',
-              [mid, gid, ...g.memberRids])) ??
+              [mid, gid, ...g.memberRids],
+            ),
+          ) ??
           0;
       if (have < g.memberRids.length) continue;
-      await vault.db.update('messages', {'status': MsgStatus.delivered},
-          where: 'mid = ? AND rid = ? AND outgoing = 1 AND status < ?',
-          whereArgs: [mid, gid, MsgStatus.delivered]);
+      await vault.db.update(
+        'messages',
+        {'status': MsgStatus.delivered},
+        where: 'mid = ? AND rid = ? AND outgoing = 1 AND status < ?',
+        whereArgs: [mid, gid, MsgStatus.delivered],
+      );
       _updateLoadedStatus(gid, mid, MsgStatus.delivered, onlyUpgrade: true);
     }
   }
@@ -9076,7 +9790,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// they are in. A receipt naming a message in any other thread is a claim
   /// about somebody else's conversation and is simply not theirs to make.
   Future<void> _recordDelivery(
-      DatabaseExecutor txn, Contact contact, String mid) async {
+    DatabaseExecutor txn,
+    Contact contact,
+    String mid,
+  ) async {
     final threads = <String>[
       contact.rid,
       for (final g in groups.values)
@@ -9086,10 +9803,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // Every row with this id in their threads, whatever its state — the same
     // one lookup as before, which now also tells "not on this device yet"
     // from "not theirs to confirm, or already delivered".
-    final held = await txn.query('messages',
-        columns: ['rid', 'outgoing', 'status'],
-        where: 'mid = ? AND rid IN ($marks)',
-        whereArgs: [mid, ...threads]);
+    final held = await txn.query(
+      'messages',
+      columns: ['rid', 'outgoing', 'status'],
+      where: 'mid = ? AND rid IN ($marks)',
+      whereArgs: [mid, ...threads],
+    );
     if (held.isEmpty) {
       // A copy of a message sent from another of my devices may not have
       // reached this one yet ([_earlyReceipts]).
@@ -9098,7 +9817,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
     final rows = [
       for (final r in held)
-        if (r['outgoing'] == 1 && (r['status'] as int) < MsgStatus.delivered) r
+        if (r['outgoing'] == 1 && (r['status'] as int) < MsgStatus.delivered) r,
     ];
     if (rows.isEmpty) return; // not theirs to confirm, or already delivered
     final thread = rows.first['rid'] as String;
@@ -9120,17 +9839,23 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final group = groups[thread];
     if (group != null) {
       final need = group.memberRids.length;
-      final have = firstIntValue(await txn.rawQuery(
+      final have = firstIntValue(
+            await txn.rawQuery(
               'SELECT COUNT(DISTINCT from_rid) FROM delivery '
               'WHERE mid = ? AND thread_rid = ? AND from_rid IN '
               '(${List.filled(group.memberRids.length, '?').join(',')})',
-              [mid, thread, ...group.memberRids])) ??
+              [mid, thread, ...group.memberRids],
+            ),
+          ) ??
           0;
       if (need == 0 || have < need) return;
     }
-    await txn.update('messages', {'status': MsgStatus.delivered},
-        where: 'mid = ? AND rid = ? AND outgoing = 1 AND status < ?',
-        whereArgs: [mid, thread, MsgStatus.delivered]);
+    await txn.update(
+      'messages',
+      {'status': MsgStatus.delivered},
+      where: 'mid = ? AND rid = ? AND outgoing = 1 AND status < ?',
+      whereArgs: [mid, thread, MsgStatus.delivered],
+    );
     _updateLoadedStatus(thread, mid, MsgStatus.delivered, onlyUpgrade: true);
   }
 
@@ -9138,17 +9863,25 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// receipt always counted (§6.3) — or, if this device does not hold the
   /// message yet, kept for its copy ([_earlyReceipts]).
   Future<void> _recordRead(
-      DatabaseExecutor txn, Contact contact, String mid) async {
-    final changed = await txn.update('messages', {'status': MsgStatus.read},
-        where: 'mid = ? AND rid = ? AND outgoing = 1 AND status < ?',
-        whereArgs: [mid, contact.rid, MsgStatus.read]);
+    DatabaseExecutor txn,
+    Contact contact,
+    String mid,
+  ) async {
+    final changed = await txn.update(
+      'messages',
+      {'status': MsgStatus.read},
+      where: 'mid = ? AND rid = ? AND outgoing = 1 AND status < ?',
+      whereArgs: [mid, contact.rid, MsgStatus.read],
+    );
     _updateLoadedStatus(contact.rid, mid, MsgStatus.read);
     if (changed > 0) return;
-    final held = await txn.query('messages',
-        columns: ['mid'],
-        where: 'rid = ? AND mid = ?',
-        whereArgs: [contact.rid, mid],
-        limit: 1);
+    final held = await txn.query(
+      'messages',
+      columns: ['mid'],
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [contact.rid, mid],
+      limit: 1,
+    );
     if (held.isEmpty) _noteEarlyReceipt(contact.rid, mid, read: true);
   }
 
@@ -9167,8 +9900,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// [_earlyReceiptLife] and for at most [_earlyReceiptsMax] messages: a
   /// receipt is best-effort, and a copy that lands after a restart keeps the
   /// tick it came with, as every copy did before this.
-  final Map<String, List<({String from, bool read, int atMs})>>
-      _earlyReceipts = {};
+  final Map<String, List<({String from, bool read, int atMs})>> _earlyReceipts =
+      {};
 
   static const int _earlyReceiptsMax = 512;
 
@@ -9223,8 +9956,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     notifyListeners();
   }
 
-  void _updateLoadedStatus(String rid, String mid, int status,
-      {bool onlyUpgrade = false}) {
+  void _updateLoadedStatus(
+    String rid,
+    String mid,
+    int status, {
+    bool onlyUpgrade = false,
+  }) {
     final list = messagesByChat[rid];
     if (list == null) return;
     for (final m in list) {
@@ -9235,7 +9972,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   }
 
   void _updateLoadedFileProgress(
-      String rid, String mid, int got, int total, bool complete) {
+    String rid,
+    String mid,
+    int got,
+    int total,
+    bool complete,
+  ) {
     final list = messagesByChat[rid];
     if (list == null) return;
     for (final m in list) {
@@ -9279,12 +10021,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   }
 
   Future<void> _countUndecryptable(String rid) async {
-    final last = await vault.db.query('messages',
-        columns: ['mid', 'kind', 'enc_body'],
-        where: 'rid = ?',
-        whereArgs: [rid],
-        orderBy: 'ts_ms DESC, rowid DESC',
-        limit: 1);
+    final last = await vault.db.query(
+      'messages',
+      columns: ['mid', 'kind', 'enc_body'],
+      where: 'rid = ?',
+      whereArgs: [rid],
+      orderBy: 'ts_ms DESC, rowid DESC',
+      limit: 1,
+    );
     String? mid;
     int n = 1;
     if (last.isNotEmpty && last.single['kind'] == 'system') {
@@ -9303,11 +10047,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
     if (mid == null) {
       await _insertSystemMessage(
-          rid, systemBody(SystemKind.decryptFailed, {'n': 1}));
+        rid,
+        systemBody(SystemKind.decryptFailed, {'n': 1}),
+      );
     } else {
       final body = systemBody(SystemKind.decryptFailed, {'n': n});
-      await vault.db.update('messages', {'enc_body': await vault.seal(body)},
-          where: 'mid = ?', whereArgs: [mid]);
+      await vault.db.update(
+        'messages',
+        {'enc_body': await vault.seal(body)},
+        where: 'mid = ?',
+        whereArgs: [mid],
+      );
       final list = messagesByChat[rid];
       final i = list?.indexWhere((x) => x.mid == mid) ?? -1;
       if (list != null && i >= 0) {
@@ -9336,8 +10086,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   @visibleForTesting
   int debugHellos = 0;
 
-  Future<void> _insertSystemMessage(String rid, String text,
-      {DatabaseExecutor? txn}) async {
+  Future<void> _insertSystemMessage(
+    String rid,
+    String text, {
+    DatabaseExecutor? txn,
+  }) async {
     final mid = newMessageId();
     final ts = _now();
     await (txn ?? vault.db).insert('messages', {
@@ -9351,16 +10104,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       'expire_at_ms': 0,
     });
     _appendLoaded(
-        rid,
-        ChatMessage(
-          mid: mid,
-          rid: rid,
-          outgoing: false,
-          kind: 'system',
-          body: text,
-          ts: ts,
-          status: MsgStatus.delivered,
-        ));
+      rid,
+      ChatMessage(
+        mid: mid,
+        rid: rid,
+        outgoing: false,
+        kind: 'system',
+        body: text,
+        ts: ts,
+        status: MsgStatus.delivered,
+      ),
+    );
   }
 
   // ------------------------------------------------------------------
@@ -9426,36 +10180,53 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<void> _sweepOnce() async {
     await _sweepLinks(); // ADR 0020: a link's go-ahead that never came
     final now = _now();
-    final doomed = await vault.db.query('messages',
-        where: 'expire_at_ms > 0 AND expire_at_ms <= ?', whereArgs: [now]);
+    final doomed = await vault.db.query(
+      'messages',
+      where: 'expire_at_ms > 0 AND expire_at_ms <= ?',
+      whereArgs: [now],
+    );
     if (doomed.isEmpty) return;
     for (final r in doomed) {
       final fid = r['fid'] as String?;
       if (fid != null &&
           await _dropAttachment(
-              vault.db, r['rid'] as String, r['mid'] as String, fid)) {
+            vault.db,
+            r['rid'] as String,
+            r['mid'] as String,
+            fid,
+          )) {
         await vault.deleteBlob(fid);
       }
     }
     for (final r in doomed) {
-      await vault.db.delete('reactions',
-          where: 'rid = ? AND mid = ?',
-          whereArgs: [r['rid'] as String, r['mid'] as String]);
+      await vault.db.delete(
+        'reactions',
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [r['rid'] as String, r['mid'] as String],
+      );
       // Who confirmed a message goes with the message. A disappearing
       // message that leaves a row saying who received it and when has not
       // disappeared.
-      await vault.db.delete('delivery',
-          where: 'thread_rid = ? AND mid = ?',
-          whereArgs: [r['rid'] as String, r['mid'] as String]);
+      await vault.db.delete(
+        'delivery',
+        where: 'thread_rid = ? AND mid = ?',
+        whereArgs: [r['rid'] as String, r['mid'] as String],
+      );
     }
-    await vault.db.delete('messages',
-        where: 'expire_at_ms > 0 AND expire_at_ms <= ?', whereArgs: [now]);
+    await vault.db.delete(
+      'messages',
+      where: 'expire_at_ms > 0 AND expire_at_ms <= ?',
+      whereArgs: [now],
+    );
     for (final entry in messagesByChat.entries) {
       entry.value.removeWhere((m) => m.expireAtMs > 0 && m.expireAtMs <= now);
     }
     // Housekeeping: dedupe entries older than 30 days.
-    await vault.db.delete('inbox_dedupe',
-        where: 'seen_ms < ?', whereArgs: [now - 30 * 24 * 3600 * 1000]);
+    await vault.db.delete(
+      'inbox_dedupe',
+      where: 'seen_ms < ?',
+      whereArgs: [now - 30 * 24 * 3600 * 1000],
+    );
     notifyListeners();
   }
 
@@ -9475,10 +10246,15 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// `ws://` address is refused unless [acceptedInsecure] says the user was
   /// asked and agreed. Returns what happened, so a caller that did not ask
   /// can say so rather than silently doing nothing.
-  Future<RelayUrlOutcome> setServerUrl(String url,
-      {bool acceptedInsecure = false}) async {
-    final outcome =
-        await setRelayUrl(vault, url, acceptedInsecure: acceptedInsecure);
+  Future<RelayUrlOutcome> setServerUrl(
+    String url, {
+    bool acceptedInsecure = false,
+  }) async {
+    final outcome = await setRelayUrl(
+      vault,
+      url,
+      acceptedInsecure: acceptedInsecure,
+    );
     if (outcome != RelayUrlOutcome.saved) return outcome;
     await transport.setServer(normalizeRelayUrl(url));
     notifyListeners();
@@ -9498,14 +10274,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<bool> retryFailedSend(String rid, String mid) async {
     final contact = contacts[rid];
     if (contact == null) return false;
-    final rows = await vault.db.query('messages',
-        where: 'rid = ? AND mid = ? AND outgoing = 1', whereArgs: [rid, mid]);
+    final rows = await vault.db.query(
+      'messages',
+      where: 'rid = ? AND mid = ? AND outgoing = 1',
+      whereArgs: [rid, mid],
+    );
     if (rows.isEmpty) return false;
     final row = rows.first;
     if ((row['status'] as int) != -1 || row['kind'] != 'text') return false;
     final body = await vault.unseal(row['enc_body'] as String);
-    await vault.db.update('messages', {'status': MsgStatus.pending},
-        where: 'rid = ? AND mid = ?', whereArgs: [rid, mid]);
+    await vault.db.update(
+      'messages',
+      {'status': MsgStatus.pending},
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [rid, mid],
+    );
     _updateLoadedStatus(rid, mid, MsgStatus.pending);
     notifyListeners();
     // Rebuild the message the row records, not a bare one: retrying used to
@@ -9517,8 +10300,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final ts = (row['ts_ms'] as int?) ?? _now();
     final expireAt = (row['expire_at_ms'] as int?) ?? 0;
     final ttlSec = expireAt > 0 ? ((expireAt - ts) / 1000).round() : 0;
-    final inner = InnerMessage.text(mid, ts, body,
-        ttlSec: ttlSec, replyTo: row['reply_to'] as String?);
+    final inner = InnerMessage.text(
+      mid,
+      ts,
+      body,
+      ttlSec: ttlSec,
+      replyTo: row['reply_to'] as String?,
+    );
     if ((row['forwarded'] as int?) == 1) inner.data['fw'] = true;
     await _sendInner(contact, inner);
     return true;
@@ -9540,23 +10328,34 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<void> deleteMessage(String rid, String mid) async {
     String? fid;
     await vault.db.transaction((txn) async {
-      final rows = await txn.query('messages',
-          columns: ['fid'],
-          where: 'rid = ? AND mid = ?',
-          whereArgs: [rid, mid],
-          limit: 1);
+      final rows = await txn.query(
+        'messages',
+        columns: ['fid'],
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [rid, mid],
+        limit: 1,
+      );
       if (rows.isEmpty) return;
       final named = rows.first['fid'] as String?;
       // The message's own attachment; one it merely names stays (§7).
       if (named != null && await _dropAttachment(txn, rid, mid, named)) {
         fid = named;
       }
-      await txn.delete('reactions',
-          where: 'rid = ? AND mid = ?', whereArgs: [rid, mid]);
-      await txn.delete('delivery',
-          where: 'thread_rid = ? AND mid = ?', whereArgs: [rid, mid]);
-      await txn.delete('messages',
-          where: 'rid = ? AND mid = ?', whereArgs: [rid, mid]);
+      await txn.delete(
+        'reactions',
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [rid, mid],
+      );
+      await txn.delete(
+        'delivery',
+        where: 'thread_rid = ? AND mid = ?',
+        whereArgs: [rid, mid],
+      );
+      await txn.delete(
+        'messages',
+        where: 'rid = ? AND mid = ?',
+        whereArgs: [rid, mid],
+      );
     });
     // After the commit, not before: a blob unlinked ahead of a transaction
     // that then fails leaves a message pointing at nothing. This way round
@@ -9590,7 +10389,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final stored = await vault.kvGet('account');
     if (stored != null) {
       return AccountIdentity.fromJson(
-          (jsonDecode(stored) as Map).cast<String, Object?>());
+        (jsonDecode(stored) as Map).cast<String, Object?>(),
+      );
     }
     return AccountIdentity.fromV1(identity, deviceId: await deviceId());
   }
@@ -9611,7 +10411,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             accountEdPub: c.accountEd,
             devices: [c.deviceCert ?? _legacyCertOf(c)],
             displayName: c.name,
-          )
+          ),
       ];
 
   /// EXISTING device hosts a link: enter the code shown on the new device,
@@ -9723,8 +10523,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           throw const PairingCodeAnswered();
         }
       }
-      return _hostDeviceLink(pairing, mark,
-          confirmSas: confirmSas, cancel: mine.cancel);
+      return _hostDeviceLink(
+        pairing,
+        mark,
+        confirmSas: confirmSas,
+        cancel: mine.cancel,
+      );
     }
 
     final going = run();
@@ -9899,7 +10703,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (raw == null) return const [];
     try {
       final j = jsonDecode(raw);
-      return j is List ? [for (final e in j) if (e is String) e] : const [];
+      return j is List
+          ? [
+              for (final e in j)
+                if (e is String) e,
+            ]
+          : const [];
     } catch (_) {
       return const [];
     }
@@ -9926,10 +10735,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (kept.contains(mark)) return;
     kept.add(mark);
     await vault.kvPut(
-        key,
-        jsonEncode(kept.length > _spentLinkCodesKept
+      key,
+      jsonEncode(
+        kept.length > _spentLinkCodesKept
             ? kept.sublist(kept.length - _spentLinkCodesKept)
-            : kept));
+            : kept,
+      ),
+    );
   }
 
   /// How long [hostDeviceLink] waits for each of the new device's frames:
@@ -9960,10 +10772,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final pq = await pqIdentity();
     if (pq == null) return null;
     return signDeviceAttestationFromHash(
-        accountKey: pq,
-        deviceEdPub: session.peerDeviceEdPub!,
-        deviceXPub: session.peerDeviceXPub!,
-        sk: session.peerSealKeyHash!);
+      accountKey: pq,
+      deviceEdPub: session.peerDeviceEdPub!,
+      deviceXPub: session.peerDeviceXPub!,
+      sk: session.peerSealKeyHash!,
+    );
   }
 
   /// Test seam: the `pqdc` [hostDeviceLink] seals into the enrolment, in
@@ -10001,7 +10814,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// beside [bundles], or null — no `cstate` at all, which is what an older
   /// root sends — when even the last does not.
   Future<List<Map<String, Object?>>?> _enrollmentStateWithin(
-      List<AccountBundle> bundles) async {
+    List<AccountBundle> bundles,
+  ) async {
     final base =
         utf8.encode(jsonEncode([for (final b in bundles) b.toJson()])).length;
     for (var level = 0; level <= 3; level++) {
@@ -10043,8 +10857,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final rid = c.rid;
       var pqCommit = c.pqCommit;
       if (level >= 3 && pqCommit == null && c.pqPub != null) {
-        pqCommit = await HybridPublicKey(edPub: c.accountEd, mlPub: c.pqPub!)
-            .pqCommitment();
+        pqCommit = await HybridPublicKey(
+          edPub: c.accountEd,
+          mlPub: c.pqPub!,
+        ).pqCommitment();
       }
       final family = <String, String>{};
       for (final f in enrollmentKvFamilies) {
@@ -10072,8 +10888,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         'created': c.createdMs,
         if (pqCommit != null) 'pqc': b64(pqCommit),
         if (level < 3 && c.pqPub != null) 'pqk': b64(c.pqPub!),
-        if (level < 3 && c.pqCandidate != null)
-          'pqcand': b64(c.pqCandidate!),
+        if (level < 3 && c.pqCandidate != null) 'pqcand': b64(c.pqCandidate!),
         if (c.pqAcked) 'pqack': 1,
         if (c.pqTold) 'pqtold': 1,
         if (verifiedSn != null) 'vsn': verifiedSn,
@@ -10095,7 +10910,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (s == null) return [];
     return [
       for (final j in (jsonDecode(s) as List))
-        DeviceCertificate.fromJson((j as Map).cast<String, Object?>())
+        DeviceCertificate.fromJson((j as Map).cast<String, Object?>()),
     ];
   }
 
@@ -10108,23 +10923,30 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// [popPublishHold] runs out — the log takes each version once, and the
   /// copy it takes is what a contact that reads the list from the log learns
   /// ([_applyDevicePop]). In-band nothing waits.
-  Future<void> addMyDevice(DeviceCertificate cert,
-      {bool awaitProof = false}) async {
+  Future<void> addMyDevice(
+    DeviceCertificate cert, {
+    bool awaitProof = false,
+  }) async {
     // The device set and its version change together, under the lock a
     // signer reads them under ([_signCurrentDeviceList]); the broadcast below
     // takes it again for the signing, after this has let it go.
     final isNew = await _withOwnListLock(() async {
       final list = await _myDevices();
-      final isNew = !list.any((d) =>
-          base64Encode(d.deviceEdPub) == base64Encode(cert.deviceEdPub));
+      final isNew = !list.any(
+        (d) => base64Encode(d.deviceEdPub) == base64Encode(cert.deviceEdPub),
+      );
       if (isNew) {
         list.add(cert);
         await vault.kvPut(
-            'my_devices', jsonEncode([for (final d in list) d.toJson()]),
-            sensitive: false);
+          'my_devices',
+          jsonEncode([for (final d in list) d.toJson()]),
+          sensitive: false,
+        );
         await vault.kvPut(
-            'my_devlist_version', '${(await _myDevlistVersion()) + 1}',
-            sensitive: false);
+          'my_devlist_version',
+          '${(await _myDevlistVersion()) + 1}',
+          sensitive: false,
+        );
         _forgetOwnListClaim(); // after the writes; see _recordOwnList
       }
       return isNew;
@@ -10285,10 +11107,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final due = _historyDue.values.reduce(min) - now;
     final wait = min(max(due, 0), _pqOfferRetry);
     _historyTimer = Timer(
-        Duration(milliseconds: wait.clamp(1000, 3600 * 1000).toInt()), () {
-      _historyTimer = null;
-      unawaited(_runHistoryReplays());
-    });
+      Duration(milliseconds: wait.clamp(1000, 3600 * 1000).toInt()),
+      () {
+        _historyTimer = null;
+        unawaited(_runHistoryReplays());
+      },
+    );
   }
 
   /// Replay the newest [historySyncPerChat] text messages of every chat to
@@ -10302,7 +11126,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// under its message id and ignores one it holds, so a replay begun again
   /// later repeats nothing that shows.
   Future<bool> _replayHistoryTo(
-      DeviceSyncService sync, String deviceRid) async {
+    DeviceSyncService sync,
+    String deviceRid,
+  ) async {
     final items = <Map<String, Object?>>[];
     var complete = true;
     Future<void> flush() async {
@@ -10311,15 +11137,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       items.clear();
       try {
         complete = await sync.mirrorTo(
-            deviceRid: deviceRid,
-            threadRid: '',
-            dir: 'hist',
-            onlyPostQuantum: true,
-            inner: InnerMessage(
-                kind: 'hist',
-                mid: newMessageId(),
-                ts: _now(),
-                data: {'items': batch}));
+          deviceRid: deviceRid,
+          threadRid: '',
+          dir: 'hist',
+          onlyPostQuantum: true,
+          inner: InnerMessage(
+            kind: 'hist',
+            mid: newMessageId(),
+            ts: _now(),
+            data: {'items': batch},
+          ),
+        );
       } catch (_) {
         // Best effort: a lost batch only means a shorter history over there.
       }
@@ -10335,11 +11163,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (c.ttlSec <= 0) continue;
       try {
         if (!await sync.mirrorTo(
-            deviceRid: deviceRid,
-            threadRid: c.rid,
-            dir: 'hist',
-            onlyPostQuantum: true,
-            inner: InnerMessage.timer(newMessageId(), _now(), c.ttlSec))) {
+          deviceRid: deviceRid,
+          threadRid: c.rid,
+          dir: 'hist',
+          onlyPostQuantum: true,
+          inner: InnerMessage.timer(newMessageId(), _now(), c.ttlSec),
+        )) {
           return false;
         }
       } catch (_) {
@@ -10347,11 +11176,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       }
     }
     for (final thread in [...contacts.keys, ...groups.keys]) {
-      final rows = await vault.db.query('messages',
-          where: 'rid = ? AND kind IN (?, ?)',
-          whereArgs: [thread, 'text', 'gtext'],
-          orderBy: 'ts_ms DESC',
-          limit: historySyncPerChat);
+      final rows = await vault.db.query(
+        'messages',
+        where: 'rid = ? AND kind IN (?, ?)',
+        whereArgs: [thread, 'text', 'gtext'],
+        orderBy: 'ts_ms DESC',
+        limit: historySyncPerChat,
+      );
       for (final r in rows.reversed) {
         final ChatMessage m;
         try {
@@ -10430,8 +11261,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (rows.isNotEmpty) {
       await vault.db.transaction((txn) async {
         for (final r in rows) {
-          await txn.insert('messages', r,
-              conflictAlgorithm: ConflictAlgorithm.ignore);
+          await txn.insert(
+            'messages',
+            r,
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
         }
       });
     }
@@ -10455,15 +11289,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final removed = await _withOwnListLock(() async {
       final list = await _myDevices();
       final before = list.length;
-      list.removeWhere((d) =>
-          base64Encode(d.deviceEdPub) == base64Encode(cert.deviceEdPub));
+      list.removeWhere(
+        (d) => base64Encode(d.deviceEdPub) == base64Encode(cert.deviceEdPub),
+      );
       if (list.length == before) return false; // nothing matched
       await vault.kvPut(
-          'my_devices', jsonEncode([for (final d in list) d.toJson()]),
-          sensitive: false);
+        'my_devices',
+        jsonEncode([for (final d in list) d.toJson()]),
+        sensitive: false,
+      );
       await vault.kvPut(
-          'my_devlist_version', '${(await _myDevlistVersion()) + 1}',
-          sensitive: false);
+        'my_devlist_version',
+        '${(await _myDevlistVersion()) + 1}',
+        sensitive: false,
+      );
       _forgetOwnListClaim(); // after the writes; see _recordOwnList
       return true;
     });
@@ -10545,9 +11384,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // `pqs:1` to those whose keys it holds.
       pqSealFor: _pqSealForOwnDevice,
       holdsSealKeyOf: (deviceRid) => _stampsPqsTo(null, deviceRid),
-      onPqSealSent: (deviceRids) =>
-          unawaited(_noteSealsSent(null, deviceRids).then((_) {},
-              onError: (_) {})),
+      onPqSealSent: (deviceRids) => unawaited(
+        _noteSealsSent(null, deviceRids).then((_) {}, onError: (_) {}),
+      ),
       // What my devices say of sealing keys, as the ratchet decrypts it, and
       // the sessions this one opens to them ([_forgetHeldMine]): kept in
       // memory under the sync lock, written down after it.
@@ -10610,7 +11449,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
 
   /// Insert a message mirrored from one of my other devices (no re-send).
   Future<void> _insertMirrored(
-      String rid, String dir, InnerMessage inner) async {
+    String rid,
+    String dir,
+    InnerMessage inner,
+  ) async {
     // 7.7a rule 8: my root device self-synced the account's latest signed list.
     // Learn it so this device's own-account version keeps pace and an echo of a
     // rogue list stands out.
@@ -10657,8 +11499,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // introduce contacts this device doesn't hold yet — so handle them before
     // the contacts guard below.
     if (inner.kind == 'ginvite') {
-      await _applyGroupInvite(outgoing ? '' : rid, inner.data,
-          mirroredOwn: outgoing);
+      await _applyGroupInvite(
+        outgoing ? '' : rid,
+        inner.data,
+        mirroredOwn: outgoing,
+      );
       notifyListeners();
       return;
     }
@@ -10691,8 +11536,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             }
             if (wasIn || before != g.leftAt['']) await _saveGroups();
             if (wasIn) {
-              await _insertSystemMessage(
-                  g.gid, systemBody(SystemKind.leftYou));
+              await _insertSystemMessage(g.gid, systemBody(SystemKind.leftYou));
             }
           }
         }
@@ -10729,19 +11573,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             },
             conflictAlgorithm: ConflictAlgorithm.ignore);
         _appendLoaded(
-            gid,
-            ChatMessage(
-              mid: inner.mid,
-              rid: gid,
-              outgoing: true,
-              kind: 'gtext',
-              body: body,
-              ts: inner.ts,
-              status: MsgStatus.sent,
-              expireAtMs: expireAt,
-              replyTo: quoted?.mid,
-              quote: quoted,
-            ));
+          gid,
+          ChatMessage(
+            mid: inner.mid,
+            rid: gid,
+            outgoing: true,
+            kind: 'gtext',
+            body: body,
+            ts: inner.ts,
+            status: MsgStatus.sent,
+            expireAtMs: expireAt,
+            replyTo: quoted?.mid,
+            quote: quoted,
+          ),
+        );
         await _applyEarlyReceipts(inner.mid);
         await _applyEarlyReactions(gid, inner.mid);
       } else {
@@ -10763,7 +11608,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         final c = contacts[rid];
         if (c != null) {
           final fate = await vault.db.transaction(
-              (txn) => _persistGroupFile(c, inner, inner.ts, txn: txn));
+            (txn) => _persistGroupFile(c, inner, inner.ts, txn: txn),
+          );
           // A reaction to it may have come first, by another member's door.
           if (fate != _OfferFate.refused) {
             await _applyEarlyReactions(gid!, inner.mid);
@@ -10785,17 +11631,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final gid = inner.data['gid'];
       final thread = inner.kind == 'gdel' ? gid : rid;
       if (thread is! String) return;
-      if (inner.kind == 'gdel' ? !groups.containsKey(thread)
+      if (inner.kind == 'gdel'
+          ? !groups.containsKey(thread)
           : !contacts.containsKey(thread)) {
         return;
       }
       await vault.db.transaction((txn) async {
         for (final mid in inner.deleteTargets) {
-          final mine = await txn.query('messages',
-              columns: ['mid'],
-              where: 'rid = ? AND mid = ? AND outgoing = 1',
-              whereArgs: [thread, mid],
-              limit: 1);
+          final mine = await txn.query(
+            'messages',
+            columns: ['mid'],
+            where: 'rid = ? AND mid = ? AND outgoing = 1',
+            whereArgs: [thread, mid],
+            limit: 1,
+          );
           if (mine.isNotEmpty) await _tombstone(thread, mid, txn: txn);
         }
       });
@@ -10811,18 +11660,24 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final r = inner.reactionData;
       if (r == null) return;
       final gid = inner.data['gid'];
-      final thread =
-          _mirroredReactionThread(rid, inner.kind, gid, mine: outgoing);
+      final thread = _mirroredReactionThread(
+        rid,
+        inner.kind,
+        gid,
+        mine: outgoing,
+      );
       if (thread == null) return;
       final sender = outgoing ? myRid : rid;
       // The look and the hold in one transaction, so that no copy of the
       // message can land between them and go without it.
       final counted = await vault.db.transaction((txn) async {
-        final target = await txn.query('messages',
-            columns: ['mid'],
-            where: 'rid = ? AND mid = ?',
-            whereArgs: [thread, r.target],
-            limit: 1);
+        final target = await txn.query(
+          'messages',
+          columns: ['mid'],
+          where: 'rid = ? AND mid = ?',
+          whereArgs: [thread, r.target],
+          limit: 1,
+        );
         if (target.isEmpty) {
           // Not on this device yet: the message may still be on its way, by
           // the contact's door or by self-sync ([_earlyReactions]). Held with
@@ -10842,11 +11697,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         }
         _dropEarlyReaction(thread, r.target, sender); // this one is later
         await _storeReaction(
-            rid: thread,
-            mid: r.target,
-            senderRid: sender,
-            emoji: r.emoji,
-            txn: txn);
+          rid: thread,
+          mid: r.target,
+          senderRid: sender,
+          emoji: r.emoji,
+          txn: txn,
+        );
         await _refreshLoadedReactions(thread, r.target, txn: txn);
         return true;
       });
@@ -10864,34 +11720,34 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final quoted = await _resolveQuote(rid, inner.replyTo);
     final expireAt = _mirroredExpiry(inner, outgoing);
     await vault.db.insert(
-      'messages',
-      {
-        'mid': inner.mid,
-        'rid': rid,
-        'outgoing': outgoing ? 1 : 0,
-        'kind': 'text',
-        'enc_body': await vault.seal(body),
-        'ts_ms': inner.ts,
-        'status': status,
-        'expire_at_ms': expireAt,
-        'reply_to': quoted?.mid,
-      },
-      conflictAlgorithm: ConflictAlgorithm.ignore,
-    );
+        'messages',
+        {
+          'mid': inner.mid,
+          'rid': rid,
+          'outgoing': outgoing ? 1 : 0,
+          'kind': 'text',
+          'enc_body': await vault.seal(body),
+          'ts_ms': inner.ts,
+          'status': status,
+          'expire_at_ms': expireAt,
+          'reply_to': quoted?.mid,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore);
     _appendLoaded(
-        rid,
-        ChatMessage(
-          mid: inner.mid,
-          rid: rid,
-          outgoing: outgoing,
-          kind: 'text',
-          body: body,
-          ts: inner.ts,
-          status: status,
-          expireAtMs: expireAt,
-          replyTo: quoted?.mid,
-          quote: quoted,
-        ));
+      rid,
+      ChatMessage(
+        mid: inner.mid,
+        rid: rid,
+        outgoing: outgoing,
+        kind: 'text',
+        body: body,
+        ts: inner.ts,
+        status: status,
+        expireAtMs: expireAt,
+        replyTo: quoted?.mid,
+        quote: quoted,
+      ),
+    );
     // A receipt for it may have come first, by the contact's door.
     if (outgoing) await _applyEarlyReceipts(inner.mid);
     // And a reaction, mine or theirs, whichever way the copy came — this is
@@ -10918,8 +11774,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (!contacts.containsKey(rid)) return;
       thread = rid;
     }
-    final rows = await vault.db.query('messages',
-        where: 'rid = ? AND mid = ?', whereArgs: [thread, target], limit: 1);
+    final rows = await vault.db.query(
+      'messages',
+      where: 'rid = ? AND mid = ?',
+      whereArgs: [thread, target],
+      limit: 1,
+    );
     if (rows.isEmpty) return;
     final r = rows.first;
     if ((r['outgoing'] as int) != 1) return; // mine, or not at all
@@ -10938,23 +11798,31 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// device just linked ([_replayHistoryTo]), whose enrolment gave it every
   /// contact with none. Taken quietly, and only where this device still has
   /// none — a timer set here since then is the newer of the two.
-  Future<void> _applyMirroredTimer(String rid, InnerMessage inner,
-      {required bool linked}) async {
+  Future<void> _applyMirroredTimer(
+    String rid,
+    InnerMessage inner, {
+    required bool linked,
+  }) async {
     final c = contacts[rid];
     final s = inner.data['sec'];
     if (c == null || s is! num) return;
     final sec = s.toInt();
     if (linked && (c.ttlSec != 0 || sec <= 0)) return;
     await vault.db.transaction((txn) async {
-      await txn.update('contacts', {'ttl_seconds': sec},
-          where: 'rid = ?', whereArgs: [rid]);
+      await txn.update(
+        'contacts',
+        {'ttl_seconds': sec},
+        where: 'rid = ?',
+        whereArgs: [rid],
+      );
       if (!linked) {
         await _insertSystemMessage(
-            rid,
-            sec == 0
-                ? systemBody(SystemKind.ttlOffYou)
-                : systemBody(SystemKind.ttlSetYou, {'sec': sec}),
-            txn: txn);
+          rid,
+          sec == 0
+              ? systemBody(SystemKind.ttlOffYou)
+              : systemBody(SystemKind.ttlSetYou, {'sec': sec}),
+          txn: txn,
+        );
       }
     });
     c.ttlSec = sec;
@@ -10985,7 +11853,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// me. Otherwise it came from the contact whose conversation [rid] is,
   /// whichever of their devices sent it or mine passed it on.
   Future<_OfferFate> _insertMirroredFile(
-      String rid, bool outgoing, InnerMessage inner) async {
+    String rid,
+    bool outgoing,
+    InnerMessage inner,
+  ) async {
     // The same rules as [_persistFileOffer], because this is the same offer
     // arriving through a different door: a contact's LINKED device sends its
     // attachment offers here rather than there (`_dispatchExtraInner`), and
@@ -11004,8 +11875,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final expireAt = _mirroredExpiry(inner, outgoing);
     QuotedMessage? quoted;
     final fate = await vault.db.transaction((txn) async {
-      final fate =
-          await _offerFate(txn, rid, inner.mid, fid, outgoing ? '' : rid);
+      final fate = await _offerFate(
+        txn,
+        rid,
+        inner.mid,
+        fid,
+        outgoing ? '' : rid,
+      );
       if (fate != _OfferFate.fresh) return fate;
       quoted = await _resolveQuote(rid, inner.replyTo, txn: txn);
       await txn.insert('files', {
@@ -11040,21 +11916,22 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       return fate;
     }
     _appendLoaded(
-        rid,
-        ChatMessage(
-          mid: inner.mid,
-          rid: rid,
-          outgoing: outgoing,
-          kind: 'file',
-          body: name,
-          fid: fid,
-          ts: inner.ts,
-          status: status,
-          expireAtMs: expireAt,
-          replyTo: quoted?.mid,
-          quote: quoted,
-          file: offer.fileMeta,
-        ));
+      rid,
+      ChatMessage(
+        mid: inner.mid,
+        rid: rid,
+        outgoing: outgoing,
+        kind: 'file',
+        body: name,
+        fid: fid,
+        ts: inner.ts,
+        status: status,
+        expireAtMs: expireAt,
+        replyTo: quoted?.mid,
+        quote: quoted,
+        file: offer.fileMeta,
+      ),
+    );
     if (outgoing) await _applyEarlyReceipts(inner.mid);
     await _applyEarlyReactions(rid, inner.mid);
     notifyListeners();
@@ -11114,9 +11991,15 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   }
 
   Future<void> _writeGroups(DatabaseExecutor txn) async {
-    final v = await vault
-        .seal(jsonEncode([for (final g in groups.values) g.toJson()]));
-    await txn.insert('kv', {'k': 's:groups', 'v': v},
+    final v = await vault.seal(
+      jsonEncode([for (final g in groups.values) g.toJson()]),
+    );
+    await txn.insert(
+        'kv',
+        {
+          'k': 's:groups',
+          'v': v,
+        },
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
@@ -11200,7 +12083,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             'n': contacts[rid]!.name,
           })
         else if (g.orphans[rid] != null)
-          entry(rid, g.orphans[rid]!)
+          entry(rid, g.orphans[rid]!),
     ];
     return {
       'gid': g.gid,
@@ -11214,11 +12097,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         if (_rootRid == null || _rootRid == myRid)
           entry('', {
             'b': ContactBundle(
-                    edPub: identity.edPub,
-                    xPub: identity.xPub,
-                    bindingSig: _myBindingSig!,
-                    displayName: displayName)
-                .toJson(),
+              edPub: identity.edPub,
+              xPub: identity.xPub,
+              bindingSig: _myBindingSig!,
+              displayName: displayName,
+            ).toJson(),
             'n': displayName,
           }),
         ...others,
@@ -11378,15 +12261,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   GroupFileCost groupFileCost(String gid, int size) {
     final g = groups[gid];
     return _groupFileCostFor(
-        (g == null ? 0 : _fanoutRids(g).length) + _ownDeviceCount,
-        fileChunkCount(size));
+      (g == null ? 0 : _fanoutRids(g).length) + _ownDeviceCount,
+      fileChunkCount(size),
+    );
   }
 
   GroupFileCost _groupFileCostFor(int recipients, int chunks) => GroupFileCost(
-      recipients: recipients,
-      chunks: chunks,
-      noticeFrom: groupFileNoticeFrom,
-      limit: groupFileLimit);
+        recipients: recipients,
+        chunks: chunks,
+        noticeFrom: groupFileNoticeFrom,
+        limit: groupFileLimit,
+      );
 
   /// My other devices: each is sent every chunk of a file I send.
   int get _ownDeviceCount => _sync?.deviceRoutingIds.length ?? 0;
@@ -11410,8 +12295,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// ADR 0036: whether a list adding [more] accounts to [g] stays within
   /// [maxGroupMembers], mine included.
   bool _hasRoomFor(Group g, int more) =>
-      debugBuildBefore0036 ||
-      g.memberRids.length + 1 + more <= maxGroupMembers;
+      debugBuildBefore0036 || g.memberRids.length + 1 + more <= maxGroupMembers;
 
   /// ADR 0036: whether [data], a list for [gid] about to be issued, is one no
   /// frame carries: past [maxListBucket] as it travels ([_listSealedBytes]).
@@ -11439,32 +12323,37 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// measured is the list issued.
   int _listSealedBytes(String gid, Map<String, Object?> data) {
     final member = InnerMessage(
-        kind: 'ginvite',
-        mid: newMessageId(),
-        ts: _now(),
-        data: {
-          ...data,
-          'dlr': devlistReaderLevel,
-          'dl': {'v': _maxListVersion, 'h': b64(Uint8List(16))},
-          'pdl': {'v': _maxListVersion, 'h': b64(Uint8List(16))},
-          'pql': _maxListVersion,
-          'pqh': 1,
-          'pqs': 1,
-        }).toBytes().length;
+      kind: 'ginvite',
+      mid: newMessageId(),
+      ts: _now(),
+      data: {
+        ...data,
+        'dlr': devlistReaderLevel,
+        'dl': {'v': _maxListVersion, 'h': b64(Uint8List(16))},
+        'pdl': {'v': _maxListVersion, 'h': b64(Uint8List(16))},
+        'pql': _maxListVersion,
+        'pqh': 1,
+        'pqs': 1,
+      },
+    ).toBytes().length;
     var longest = _ratchetPayloadLength(member);
     if (_sync?.active ?? false) {
       final inner = InnerMessage(
-              kind: 'ginvite', mid: newMessageId(), ts: _now(), data: data)
-          .toBytes()
-          .length;
+        kind: 'ginvite',
+        mid: newMessageId(),
+        ts: _now(),
+        data: data,
+      ).toBytes().length;
       final envelope = utf8
-              .encode(jsonEncode({
-                'thread': gid,
-                'dir': 'out',
-                'inner': '',
-                'dlr': devlistReaderLevel,
-                'pqs': 1,
-              }))
+              .encode(
+                jsonEncode({
+                  'thread': gid,
+                  'dir': 'out',
+                  'inner': '',
+                  'dlr': devlistReaderLevel,
+                  'pqs': 1,
+                }),
+              )
               .length +
           _b64Length(inner);
       longest = max(longest, _ratchetPayloadLength(envelope));
@@ -11488,13 +12377,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       'sid': 'x' * 22,
       'ek': b64(Uint8List(32)),
       'h': RatchetHeader(
-              dhPub: Uint8List(32),
-              pn: _maxListVersion,
-              n: _maxListVersion,
-              pq: true,
-              pqGen: _maxListVersion,
-              pqCt: Uint8List(1088))
-          .toJson(),
+        dhPub: Uint8List(32),
+        pn: _maxListVersion,
+        n: _maxListVersion,
+        pq: true,
+        pqGen: _maxListVersion,
+        pqCt: Uint8List(1088),
+      ).toJson(),
       'n': b64(Uint8List(24)),
       'ct': '',
       'mac': b64(Uint8List(16)),
@@ -11534,11 +12423,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// the rows', is refused — before it is rolled back, while this device
   /// still holds the vault's lock — to take out of memory what [also] put
   /// there ([createGroup]).
-  Future<void> _queueGroupFanout(Group g, InnerMessage inner,
-      {Future<void> Function(Transaction txn)? also,
-      void Function()? undo,
-      Iterable<String> extraRids = const [],
-      int? fileChunks}) async {
+  Future<void> _queueGroupFanout(
+    Group g,
+    InnerMessage inner, {
+    Future<void> Function(Transaction txn)? also,
+    void Function()? undo,
+    Iterable<String> extraRids = const [],
+    int? fileChunks,
+  }) async {
     final rids = _fanoutRids(g, extraRids);
     if (fileChunks != null) {
       final cost = _groupFileCostFor(rids.length + _ownDeviceCount, fileChunks);
@@ -11554,16 +12446,15 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         if (also != null) await also(txn);
         for (final rid in rids) {
           await txn.insert(
-            'group_fanout',
-            {
-              'mid': inner.mid,
-              'gid': g.gid,
-              'rid': rid,
-              'payload': payload,
-              'created_ms': now,
-            },
-            conflictAlgorithm: ConflictAlgorithm.ignore,
-          );
+              'group_fanout',
+              {
+                'mid': inner.mid,
+                'gid': g.gid,
+                'rid': rid,
+                'payload': payload,
+                'created_ms': now,
+              },
+              conflictAlgorithm: ConflictAlgorithm.ignore);
         }
       } catch (_) {
         undo?.call();
@@ -11582,7 +12473,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   List<String> _fanoutRids(Group g, [Iterable<String> extraRids = const []]) =>
       [
         for (final rid in {...g.memberRids, ...extraRids})
-          if (contacts[rid] != null) rid
+          if (contacts[rid] != null) rid,
       ];
 
   /// Work the queue off oldest-first, deleting each row only after the
@@ -11607,9 +12498,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Set<String> groupSendsHeldFor = const {};
 
   /// The names behind [groupSendsHeldFor], for the screen.
-  List<String> get groupSendsHeldNames => [
-        for (final rid in groupSendsHeldFor) contacts[rid]?.name ?? rid
-      ]..sort();
+  List<String> get groupSendsHeldNames =>
+      [for (final rid in groupSendsHeldFor) contacts[rid]?.name ?? rid]..sort();
 
   Future<void> _drainGroupFanout() async {
     if (_fanoutDraining) {
@@ -11658,8 +12548,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // them: no group message to ANY member could be delivered while one
         // member was in conflict. The cursor steps over what this pass
         // cannot do and comes back to it on the next one.
-        final rows = await vault.db.query('group_fanout',
-            where: 'seq > ?', whereArgs: [after], orderBy: 'seq ASC', limit: 32);
+        final rows = await vault.db.query(
+          'group_fanout',
+          where: 'seq > ?',
+          whereArgs: [after],
+          orderBy: 'seq ASC',
+          limit: 32,
+        );
         // Empty, but something may have been queued during the query. Only
         // stop once a pass finds nothing AND nothing arrived while looking.
         if (rows.isEmpty) {
@@ -11702,8 +12597,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             // was sent while they were a member, and that is the ordering
             // the queue preserves — what was sent before a change reaches
             // everyone it was sent to; what is sent after does not.)
-            await vault.db.delete('group_fanout',
-                where: 'seq = ?', whereArgs: [r['seq']]);
+            await vault.db.delete(
+              'group_fanout',
+              where: 'seq = ?',
+              whereArgs: [r['seq']],
+            );
             progressed = true;
             continue;
           }
@@ -11734,8 +12632,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           }
           final key = (r['gid'] as String, rid);
           try {
-            final inner = InnerMessage.fromBytes(Uint8List.fromList(
-                utf8.encode(await vault.unseal(r['payload'] as String))));
+            final inner = InnerMessage.fromBytes(
+              Uint8List.fromList(
+                utf8.encode(await vault.unseal(r['payload'] as String)),
+              ),
+            );
             final hold = debugHoldGroupFanout;
             if (hold != null && hold(rid, inner)) continue;
             // Behind this member's file, which waits (48.3): only what must
@@ -11768,29 +12669,38 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
               // The file is gone (deleted before its fan-out finished). An
               // offer with no chunks behind it is a broken card on the other
               // side; drop the row rather than spin on it.
-              await vault.db.delete('group_fanout',
-                  where: 'seq = ?', whereArgs: [r['seq']]);
+              await vault.db.delete(
+                'group_fanout',
+                where: 'seq = ?',
+                whereArgs: [r['seq']],
+              );
               progressed = true;
               continue;
             }
             // The message row lives under the GROUP, not under the member
             // whose mailbox this envelope is addressed to.
-            await _sendInner(contact, inner,
-                threadRid: r['gid'] as String,
-                also: chunks == null
-                    ? null
-                    : (txn) async {
-                        for (final p in chunks) {
-                          await txn.insert('outbox', {
-                            'id': newMessageId(),
-                            'rid': rid,
-                            'payload': await _sealFor(rid, p),
-                            'created_ms': _now(),
-                          });
-                        }
-                      });
-            await vault.db.delete('group_fanout',
-                where: 'seq = ?', whereArgs: [r['seq']]);
+            await _sendInner(
+              contact,
+              inner,
+              threadRid: r['gid'] as String,
+              also: chunks == null
+                  ? null
+                  : (txn) async {
+                      for (final p in chunks) {
+                        await txn.insert('outbox', {
+                          'id': newMessageId(),
+                          'rid': rid,
+                          'payload': await _sealFor(rid, p),
+                          'created_ms': _now(),
+                        });
+                      }
+                    },
+            );
+            await vault.db.delete(
+              'group_fanout',
+              where: 'seq = ?',
+              whereArgs: [r['seq']],
+            );
             progressed = true;
           } on KtSendHeldException {
             // The check above raced with a conflict appearing. Same answer
@@ -11836,7 +12746,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// if the file no longer exists locally. Cached in [cache] by mid for the
   /// rest of the sweep, since every member's rows are the same bytes.
   Future<List<String>?> _groupFileChunks(
-      InnerMessage inner, Map<String, List<String>> cache) async {
+    InnerMessage inner,
+    Map<String, List<String>> cache,
+  ) async {
     final cached = cache[inner.mid];
     if (cached != null) return cached;
     final fid = inner.data['fid'] as String?;
@@ -11915,8 +12827,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final fn = vault.outboxLengthFunction;
     var queued = 0;
     for (final r in await vault.db.rawQuery(
-        'SELECT rid, SUM(n) AS n FROM '
-        '(SELECT rid, $fn(payload) AS n FROM outbox LIMIT -1) GROUP BY rid')) {
+      'SELECT rid, SUM(n) AS n FROM '
+      '(SELECT rid, $fn(payload) AS n FROM outbox LIMIT -1) GROUP BY rid',
+    )) {
       if (_refusedMailboxes.contains(r['rid'])) continue;
       queued += (r['n'] as num).toInt();
     }
@@ -11930,12 +12843,19 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
 
   /// Test helper: settle once the queue for [gid] is empty.
   @visibleForTesting
-  Future<void> waitForGroupFanout(String gid,
-      {Duration timeout = const Duration(seconds: 60)}) async {
+  Future<void> waitForGroupFanout(
+    String gid, {
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (true) {
-      final rows = await vault.db.query('group_fanout',
-          columns: ['seq'], where: 'gid = ?', whereArgs: [gid], limit: 1);
+      final rows = await vault.db.query(
+        'group_fanout',
+        columns: ['seq'],
+        where: 'gid = ?',
+        whereArgs: [gid],
+        limit: 1,
+      );
       if (rows.isEmpty) return;
       if (DateTime.now().isAfter(deadline)) {
         throw TimeoutException('group fan-out for $gid did not drain');
@@ -12032,8 +12952,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// nor any member ever holds the change — and null is returned. Until
   /// 48.1 such a list went to the relay, which dropped every copy as
   /// `too_large`, and the admin alone kept it.
-  Map<String, Object?>? _issue(Group g, Set<String> members, String name,
-      {required String undo, bool roles = false, int? timer}) {
+  Map<String, Object?>? _issue(
+    Group g,
+    Set<String> members,
+    String name, {
+    required String undo,
+    bool roles = false,
+    int? timer,
+  }) {
     g.ver += 1;
     g.by = '';
     if (roles) g.rolesVer += 1;
@@ -12052,16 +12978,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       'add': added.toList(),
       // Not someone whose contact I deleted: removing them is how the group
       // lets go of them, and the record keeps nothing of them afterwards.
-      'rm': members
-          .difference(g.memberRids)
-          .where(contacts.containsKey)
-          .toList(),
+      'rm':
+          members.difference(g.memberRids).where(contacts.containsKey).toList(),
       if (g.name != name) 'name': g.name,
       if (timer != null && timer != g.ttlSec) 'tmr': g.ttlSec,
     };
-    g.orphans.removeWhere((rid, _) =>
-        contacts.containsKey(rid) ||
-        !(g.memberRids.contains(rid) || g.adminRids.contains(rid)));
+    g.orphans.removeWhere(
+      (rid, _) =>
+          contacts.containsKey(rid) ||
+          !(g.memberRids.contains(rid) || g.adminRids.contains(rid)),
+    );
     final data = _inviteData(g);
     if (_listTooLarge(g.gid, data)) {
       g.restore(undo);
@@ -12092,10 +13018,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// With several admins a member a list never reaches can refuse every
   /// later list built on it; recorded first, it is sent on the next start
   /// instead.
-  Future<void> _sendInvite(Group g, Map<String, Object?> data,
-      {String? also}) async {
+  Future<void> _sendInvite(
+    Group g,
+    Map<String, Object?> data, {
+    String? also,
+  }) async {
     final inner = InnerMessage(
-        kind: 'ginvite', mid: newMessageId(), ts: _now(), data: data);
+      kind: 'ginvite',
+      mid: newMessageId(),
+      ts: _now(),
+      data: data,
+    );
     await _queueGroupFanout(g, inner, extraRids: [if (also != null) also]);
     unawaited(_mirrorGroupChange(g.gid, inner));
   }
@@ -12155,7 +13088,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // What _sendInvite sends, with the group and its first line written in
     // the same transaction as the invite's rows.
     final invite = InnerMessage(
-        kind: 'ginvite', mid: newMessageId(), ts: _now(), data: data);
+      kind: 'ginvite',
+      mid: newMessageId(),
+      ts: _now(),
+      data: data,
+    );
     void forget() {
       groups.remove(gid);
       unread.remove(gid);
@@ -12163,14 +13100,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
 
     try {
-      await _queueGroupFanout(g, invite, also: (txn) async {
-        groups[gid] = g;
-        unread[gid] = 0;
-        await _saveGroups(txn: txn);
-        await _insertSystemMessage(
-            gid, systemBody(SystemKind.createdYou, {'name': name}),
-            txn: txn);
-      }, undo: forget);
+      await _queueGroupFanout(
+        g,
+        invite,
+        also: (txn) async {
+          groups[gid] = g;
+          unread[gid] = 0;
+          await _saveGroups(txn: txn);
+          await _insertSystemMessage(
+            gid,
+            systemBody(SystemKind.createdYou, {'name': name}),
+            txn: txn,
+          );
+        },
+        undo: forget,
+      );
     } catch (_) {
       // Still in memory, the group's writes all went in and it was the
       // commit that failed, with the lock let go: a write of the list that
@@ -12205,8 +13149,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// would be one no frame carries ([GroupListRefusal.tooLarge]). A link's
   /// add is asked when its joiner's go-ahead lands, not when the link was
   /// made: the group may have filled in the meantime.
-  Future<GroupListRefusal?> addGroupMembers(String gid, List<String> rids,
-      {bool fromLink = false}) async {
+  Future<GroupListRefusal?> addGroupMembers(
+    String gid,
+    List<String> rids, {
+    bool fromLink = false,
+  }) async {
     final g = groups[gid];
     if (g == null || !mayIssueGroupList(gid, '')) return null;
     final added = rids
@@ -12215,11 +13162,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (added.isEmpty) return null;
     if (!_hasRoomFor(g, added.toSet().length)) {
       await _insertSystemMessage(
-          gid,
-          fromLink
-              ? systemBody(SystemKind.linkFull,
-                  {'name': contacts[added.first]?.name, 'max': maxGroupMembers})
-              : systemBody(SystemKind.groupFull, {'max': maxGroupMembers}));
+        gid,
+        fromLink
+            ? systemBody(SystemKind.linkFull, {
+                'name': contacts[added.first]?.name,
+                'max': maxGroupMembers,
+              })
+            : systemBody(SystemKind.groupFull, {'max': maxGroupMembers}),
+      );
       notifyListeners();
       return GroupListRefusal.full;
     }
@@ -12233,10 +13183,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // missing name is a null, not the word for it.
     final names = [for (final r in added) contacts[r]?.name];
     await _insertSystemMessage(
-        gid,
-        fromLink
-            ? systemBody(SystemKind.linkJoined, {'name': names.first})
-            : systemBody(SystemKind.addedYou, {'names': names}));
+      gid,
+      fromLink
+          ? systemBody(SystemKind.linkJoined, {'name': names.first})
+          : systemBody(SystemKind.addedYou, {'names': names}),
+    );
     await _sendInvite(g, data);
     notifyListeners();
     return null;
@@ -12268,7 +13219,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (data == null) return _refusedTooLarge(gid);
     await _saveGroups();
     await _insertSystemMessage(
-        gid, systemBody(SystemKind.removedYou, {'name': contacts[rid]?.name}));
+      gid,
+      systemBody(SystemKind.removedYou, {'name': contacts[rid]?.name}),
+    );
     // Tell the removed member too, so their app marks the group as left.
     await _sendInvite(g, data, also: rid);
     // The tick is no longer waiting for them.
@@ -12296,7 +13249,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (data == null) return _refusedTooLarge(gid);
     await _saveGroups();
     await _insertSystemMessage(
-        gid, systemBody(SystemKind.renamedYou, {'name': trimmed}));
+      gid,
+      systemBody(SystemKind.renamedYou, {'name': trimmed}),
+    );
     await _sendInvite(g, data);
     notifyListeners();
     return null;
@@ -12330,15 +13285,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final undo = g.snapshot();
     final before = g.ttlSec;
     g.tmr = seconds;
-    final data =
-        _issue(g, g.memberRids.toSet(), g.name, timer: before, undo: undo);
+    final data = _issue(
+      g,
+      g.memberRids.toSet(),
+      g.name,
+      timer: before,
+      undo: undo,
+    );
     if (data == null) return _refusedTooLarge(gid);
     await _saveGroups();
     await _insertSystemMessage(
-        gid,
-        seconds == 0
-            ? systemBody(SystemKind.ttlOffYou)
-            : systemBody(SystemKind.groupTtlSetYou, {'sec': seconds}));
+      gid,
+      seconds == 0
+          ? systemBody(SystemKind.ttlOffYou)
+          : systemBody(SystemKind.groupTtlSetYou, {'sec': seconds}),
+    );
     await _sendInvite(g, data);
     notifyListeners();
     return null;
@@ -12356,12 +13317,19 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (!g.memberRids.contains(rid) || g.adminRids.contains(rid)) return null;
     final undo = g.snapshot();
     g.adminRids.add(rid);
-    final data =
-        _issue(g, g.memberRids.toSet(), g.name, roles: true, undo: undo);
+    final data = _issue(
+      g,
+      g.memberRids.toSet(),
+      g.name,
+      roles: true,
+      undo: undo,
+    );
     if (data == null) return _refusedTooLarge(gid);
     await _saveGroups();
-    await _insertSystemMessage(gid,
-        systemBody(SystemKind.promotedYou, {'name': contacts[rid]?.name}));
+    await _insertSystemMessage(
+      gid,
+      systemBody(SystemKind.promotedYou, {'name': contacts[rid]?.name}),
+    );
     await _sendInvite(g, data);
     notifyListeners();
     return null;
@@ -12379,12 +13347,19 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (rid == g.ownerRid || !g.adminRids.contains(rid)) return null;
     final undo = g.snapshot();
     g.adminRids.remove(rid);
-    final data =
-        _issue(g, g.memberRids.toSet(), g.name, roles: true, undo: undo);
+    final data = _issue(
+      g,
+      g.memberRids.toSet(),
+      g.name,
+      roles: true,
+      undo: undo,
+    );
     if (data == null) return _refusedTooLarge(gid);
     await _saveGroups();
     await _insertSystemMessage(
-        gid, systemBody(SystemKind.demotedYou, {'name': contacts[rid]?.name}));
+      gid,
+      systemBody(SystemKind.demotedYou, {'name': contacts[rid]?.name}),
+    );
     await _sendInvite(g, data);
     notifyListeners();
     return null;
@@ -12394,8 +13369,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// [rid], a member, the owner. I stay a co-admin unless [keepAsAdmin] is
   /// false, in which case this same list demotes me. There is no undo from
   /// my side: only the new owner can give ownership back.
-  Future<GroupListRefusal?> transferOwnership(String gid, String rid,
-      {bool keepAsAdmin = true}) async {
+  Future<GroupListRefusal?> transferOwnership(
+    String gid,
+    String rid, {
+    bool keepAsAdmin = true,
+  }) async {
     final g = groups[gid];
     if (g == null || !mayChangeGroupRoles(gid, '')) return null;
     if (!g.memberRids.contains(rid)) return null;
@@ -12403,12 +13381,19 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     g.ownerRid = rid;
     g.adminRids.add(rid);
     if (!keepAsAdmin) g.adminRids.remove('');
-    final data =
-        _issue(g, g.memberRids.toSet(), g.name, roles: true, undo: undo);
+    final data = _issue(
+      g,
+      g.memberRids.toSet(),
+      g.name,
+      roles: true,
+      undo: undo,
+    );
     if (data == null) return _refusedTooLarge(gid);
     await _saveGroups();
-    await _insertSystemMessage(gid,
-        systemBody(SystemKind.transferredYou, {'name': contacts[rid]?.name}));
+    await _insertSystemMessage(
+      gid,
+      systemBody(SystemKind.transferredYou, {'name': contacts[rid]?.name}),
+    );
     await _sendInvite(g, data);
     notifyListeners();
     return null;
@@ -12443,7 +13428,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     await _saveGroups();
     await _insertSystemMessage(gid, systemBody(SystemKind.leftYou));
     final inner = InnerMessage(
-        kind: 'gleave', mid: newMessageId(), ts: _now(), data: _leaveData(g));
+      kind: 'gleave',
+      mid: newMessageId(),
+      ts: _now(),
+      data: _leaveData(g),
+    );
     await _queueGroupFanout(g, inner);
     unawaited(_mirrorGroupChange(gid, inner));
     notifyListeners();
@@ -12456,7 +13445,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   void _rememberMyLeave(Group g, (int, int)? stated) {
     if (debugBuildBefore0030) return;
     var at = Group.laterPos(
-        g.epochs[''] ?? Group.origin, stated ?? Group.origin);
+      g.epochs[''] ?? Group.origin,
+      stated ?? Group.origin,
+    );
     final prev = g.leftAt[''];
     if (prev != null) at = Group.laterPos(prev, at);
     g.leftAt[''] = at;
@@ -12469,10 +13460,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// membership. A client before 0030 reads the group id alone.
   Map<String, Object?> _leaveData(Group g) {
     final at = g.leftAt[''] ?? g.epochs[''] ?? Group.origin;
-    return {
-      'gid': g.gid,
-      if (!debugBuildBefore0030) 'e': Group.posJson(at),
-    };
+    return {'gid': g.gid, if (!debugBuildBefore0030) 'e': Group.posJson(at)};
   }
 
   /// What a group I am out of — left, or removed — keeps of the people in it
@@ -12510,8 +13498,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// of its members (`contact_erasure_test` 14).
   bool _forgetInLeft(Group g, Set<String> gone) {
     // ADR 0030: when they joined and when they left go with them too.
-    final positions = g.epochs.keys.any(gone.contains) ||
-        g.leftAt.keys.any(gone.contains);
+    final positions =
+        g.epochs.keys.any(gone.contains) || g.leftAt.keys.any(gone.contains);
     g.epochs.removeWhere((r, _) => gone.contains(r));
     g.leftAt.removeWhere((r, _) => gone.contains(r));
     final changed = g.orphans.isNotEmpty || g.held.isNotEmpty || positions;
@@ -12554,11 +13542,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         g.adminRids.contains(rid) ||
         g.ownerRid == rid ||
         g.by == rid ||
-        g.held.any((h) =>
-            h.from == rid || (ed != null && jsonEncode(h.data).contains(ed)));
+        g.held.any(
+          (h) =>
+              h.from == rid || (ed != null && jsonEncode(h.data).contains(ed)),
+        );
     return [
       for (final g in groups.values)
-        if (!g.left && names(g)) g
+        if (!g.left && names(g)) g,
     ];
   }
 
@@ -12699,17 +13689,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// for the screen that lets my person stop one: which wait ([id], the
   /// ceremony's tag), who, which group, until when. A go-ahead already read
   /// and about to be acted on is not listed.
-  List<({String id, String rid, String gid, int until})>
-      get pendingLinkJoins => [
-            for (final e in _linkAdds.entries)
-              if (!e.value.go)
-                (
-                  id: e.key,
-                  rid: e.value.rid,
-                  gid: e.value.gid,
-                  until: e.value.until
-                )
-          ];
+  List<({String id, String rid, String gid, int until})> get pendingLinkJoins =>
+      [
+        for (final e in _linkAdds.entries)
+          if (!e.value.go)
+            (
+              id: e.key,
+              rid: e.value.rid,
+              gid: e.value.gid,
+              until: e.value.until,
+            ),
+      ];
 
   Future<void> _loadLinks() async {
     final raw = await vault.kvGet('group_links');
@@ -12757,26 +13747,33 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// Persist both sides' records. Sealed, in the vault's kv format so it can
   /// be written inside the inbound transaction, as [_saveGroups] is.
   Future<void> _saveLinks({DatabaseExecutor? txn}) async {
-    final v = await vault.seal(jsonEncode({
-      'adds': {
-        for (final e in _linkAdds.entries)
-          e.key: {
-            'rid': e.value.rid,
-            'gid': e.value.gid,
-            'until': e.value.until,
-            'go': e.value.go,
-          }
-      },
-      'joins': {
-        for (final e in _linkJoins.entries)
-          e.key: {
-            'rid': e.value.rid,
-            'until': e.value.until,
-            'join': e.value.join,
-          }
-      },
-    }));
-    await (txn ?? vault.db).insert('kv', {'k': 's:group_links', 'v': v},
+    final v = await vault.seal(
+      jsonEncode({
+        'adds': {
+          for (final e in _linkAdds.entries)
+            e.key: {
+              'rid': e.value.rid,
+              'gid': e.value.gid,
+              'until': e.value.until,
+              'go': e.value.go,
+            },
+        },
+        'joins': {
+          for (final e in _linkJoins.entries)
+            e.key: {
+              'rid': e.value.rid,
+              'until': e.value.until,
+              'join': e.value.join,
+            },
+        },
+      }),
+    );
+    await (txn ?? vault.db).insert(
+        'kv',
+        {
+          'k': 's:group_links',
+          'v': v,
+        },
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
@@ -12792,11 +13789,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// will not come. A wait is the link's own: another link with the same
   /// person is another wait, and this one neither replaces it nor resets a
   /// go-ahead it has already read.
-  Future<LinkJoinOutcome> expectLinkJoin(String rid, String gid,
-      {required int issuedMs,
-      required bool joinerKnows,
-      required Uint8List tag,
-      int? nowMs}) async {
+  Future<LinkJoinOutcome> expectLinkJoin(
+    String rid,
+    String gid, {
+    required int issuedMs,
+    required bool joinerKnows,
+    required Uint8List tag,
+    int? nowMs,
+  }) async {
     final now = nowMs ?? _linkNow();
     final until = issuedMs + connectInviteLifetime.inMilliseconds;
     final name = contacts[rid]?.name;
@@ -12805,24 +13805,35 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // Their client could not have told them the invite was to a group, so
       // their bundle goes nowhere: a contact, exactly as after any CONNECT.
       await _insertSystemMessage(
-          gid, systemBody(SystemKind.linkTooOld, {'name': name}));
+        gid,
+        systemBody(SystemKind.linkTooOld, {'name': name}),
+      );
       notifyListeners();
       return LinkJoinOutcome.tooOld;
     }
     if (now > until) {
       await _insertSystemMessage(
-          gid, systemBody(SystemKind.linkExpired, {'name': name}));
+        gid,
+        systemBody(SystemKind.linkExpired, {'name': name}),
+      );
       notifyListeners();
       return LinkJoinOutcome.expired;
     }
     if (!mayIssueGroupList(gid, '')) {
       await _insertSystemMessage(
-          gid, systemBody(SystemKind.linkRefused, {'name': name}));
+        gid,
+        systemBody(SystemKind.linkRefused, {'name': name}),
+      );
       notifyListeners();
       return LinkJoinOutcome.refused;
     }
-    _linkAdds[b64url(tag)] =
-        (rid: rid, gid: gid, until: until, tag: tag, go: false);
+    _linkAdds[b64url(tag)] = (
+      rid: rid,
+      gid: gid,
+      until: until,
+      tag: tag,
+      go: false,
+    );
     await _saveLinks();
     notifyListeners();
     // Speak first, now that an answer would be acted on. If they answered
@@ -12855,9 +13866,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final at = _linkAdds.keys.toList().indexOf(id);
     final rec = _linkAdds.remove(id);
     if (rec == null) {
-      return _linkAdding.contains(id)
-          ? LinkWaitStop.adding
-          : LinkWaitStop.gone;
+      return _linkAdding.contains(id) ? LinkWaitStop.adding : LinkWaitStop.gone;
     }
     try {
       await _saveLinks();
@@ -12873,9 +13882,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
     if (groups[rec.gid] != null) {
       await _insertSystemMessage(
-          rec.gid,
-          systemBody(
-              SystemKind.linkCancelled, {'name': contacts[rec.rid]?.name}));
+        rec.gid,
+        systemBody(SystemKind.linkCancelled, {'name': contacts[rec.rid]?.name}),
+      );
     }
     notifyListeners();
     return LinkWaitStop.stopped;
@@ -12888,8 +13897,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// remembers to say it again whenever they say `hello`, until their group
   /// arrives or [linkJoinWindow] has passed. An answer is the link's own:
   /// one given to another link with the same inviter stays as it was.
-  Future<void> acceptLinkJoin(String rid,
-      {required Uint8List tag, bool join = true, int? nowMs}) async {
+  Future<void> acceptLinkJoin(
+    String rid, {
+    required Uint8List tag,
+    bool join = true,
+    int? nowMs,
+  }) async {
     if (contacts[rid] == null) return;
     final id = b64url(tag);
     _linkJoins[id] = (
@@ -12922,11 +13935,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final mid = newMessageId();
     debugLinkJoinMids.add(mid);
     await _sendInner(
-        c,
-        InnerMessage(kind: 'gjoin', mid: mid, ts: _now(), data: {
-          't': id,
-          'go': owed.join ? 1 : 0,
-        }));
+      c,
+      InnerMessage(
+        kind: 'gjoin',
+        mid: mid,
+        ts: _now(),
+        data: {'t': id, 'go': owed.join ? 1 : 0},
+      ),
+    );
   }
 
   /// A `gjoin` from [contact] — from any of their devices — read inside the
@@ -12940,7 +13956,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// ceremony it answered, so one given for an earlier link added the joiner
   /// through a later link they had stopped.
   Future<void> _onLinkJoin(
-      Contact contact, InnerMessage inner, DatabaseExecutor txn) async {
+    Contact contact,
+    InnerMessage inner,
+    DatabaseExecutor txn,
+  ) async {
     debugLinkJoinsRead[contact.rid] =
         (debugLinkJoinsRead[contact.rid] ?? 0) + 1;
     final t = inner.data['t'];
@@ -12970,14 +13989,21 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       _linkAdds.remove(id);
       await _saveLinks(txn: txn);
       if (groups[rec.gid] != null) {
-        await _insertSystemMessage(rec.gid,
-            systemBody(SystemKind.linkDeclined, {'name': contact.name}),
-            txn: txn);
+        await _insertSystemMessage(
+          rec.gid,
+          systemBody(SystemKind.linkDeclined, {'name': contact.name}),
+          txn: txn,
+        );
       }
       return;
     }
-    _linkAdds[id] =
-        (rid: rec.rid, gid: rec.gid, until: rec.until, tag: rec.tag, go: true);
+    _linkAdds[id] = (
+      rid: rec.rid,
+      gid: rec.gid,
+      until: rec.until,
+      tag: rec.tag,
+      go: true,
+    );
     await _saveLinks(txn: txn);
   }
 
@@ -13004,8 +14030,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           if (gate != null) await gate.future;
           if (contacts[rid] == null || groups[gid] == null) continue;
           if (!mayIssueGroupList(gid, '')) {
-            await _insertSystemMessage(gid,
-                systemBody(SystemKind.linkRefused, {'name': contacts[rid]?.name}));
+            await _insertSystemMessage(
+              gid,
+              systemBody(SystemKind.linkRefused, {'name': contacts[rid]?.name}),
+            );
             notifyListeners();
             continue;
           }
@@ -13026,7 +14054,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final now = _linkNow();
     final lapsed = [
       for (final e in _linkAdds.entries)
-        if (!e.value.go && now > e.value.until) e
+        if (!e.value.go && now > e.value.until) e,
     ];
     final before = _linkJoins.length;
     _linkJoins.removeWhere((_, r) => now > r.until);
@@ -13038,9 +14066,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     for (final e in lapsed) {
       if (groups[e.value.gid] == null) continue;
       await _insertSystemMessage(
-          e.value.gid,
-          systemBody(
-              SystemKind.linkExpired, {'name': contacts[e.value.rid]?.name}));
+        e.value.gid,
+        systemBody(SystemKind.linkExpired, {
+          'name': contacts[e.value.rid]?.name,
+        }),
+      );
     }
     notifyListeners();
   }
@@ -13057,8 +14087,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// Send a text to every member of [gid], each over their pairwise ratchet.
   /// With the group's timer on (ADR 0030) it carries it as its `ttl`, and my
   /// copy goes that long after it was sent (§6.1).
-  Future<void> sendGroupText(String gid, String body,
-      {String? replyTo, bool forwarded = false}) async {
+  Future<void> sendGroupText(
+    String gid,
+    String body, {
+    String? replyTo,
+    bool forwarded = false,
+  }) async {
     final g = groups[gid];
     if (g == null || g.left) return;
     final ts = _now();
@@ -13066,51 +14100,59 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final expireAt = ttl > 0 ? ts + ttl * 1000 : 0;
     final quoted = await _resolveQuote(gid, replyTo);
     final inner = InnerMessage(
-        kind: 'gmsg',
-        mid: newMessageId(),
-        ts: ts,
-        ttlSec: ttl,
-        data: {
-          'gid': gid,
-          'body': body,
-          if (quoted != null) 'rt': quoted.mid,
-          if (forwarded) 'fw': true,
-        });
+      kind: 'gmsg',
+      mid: newMessageId(),
+      ts: ts,
+      ttlSec: ttl,
+      data: {
+        'gid': gid,
+        'body': body,
+        if (quoted != null) 'rt': quoted.mid,
+        if (forwarded) 'fw': true,
+      },
+    );
     final encBody = await vault.seal(jsonEncode({'b': body}));
     // The message row and its fan-out rows land in ONE transaction, so a
     // message either exists with its delivery plan or does not exist at all.
-    await _queueGroupFanout(g, inner, also: (txn) async {
-      await txn.insert('messages', {
-        'mid': inner.mid,
-        'rid': gid,
-        'outgoing': 1,
-        'kind': 'gtext',
-        'enc_body': encBody,
-        'ts_ms': ts,
-        'status': MsgStatus.pending,
-        'expire_at_ms': expireAt,
-        'reply_to': quoted?.mid,
-        'forwarded': forwarded ? 1 : 0,
-      });
-    });
+    await _queueGroupFanout(
+      g,
+      inner,
+      also: (txn) async {
+        await txn.insert('messages', {
+          'mid': inner.mid,
+          'rid': gid,
+          'outgoing': 1,
+          'kind': 'gtext',
+          'enc_body': encBody,
+          'ts_ms': ts,
+          'status': MsgStatus.pending,
+          'expire_at_ms': expireAt,
+          'reply_to': quoted?.mid,
+          'forwarded': forwarded ? 1 : 0,
+        });
+      },
+    );
     _appendLoaded(
-        gid,
-        ChatMessage(
-          mid: inner.mid,
-          rid: gid,
-          outgoing: true,
-          kind: 'gtext',
-          body: body,
-          ts: ts,
-          status: MsgStatus.pending,
-          expireAtMs: expireAt,
-          replyTo: quoted?.mid,
-          quote: quoted,
-          forwarded: forwarded,
-        ));
+      gid,
+      ChatMessage(
+        mid: inner.mid,
+        rid: gid,
+        outgoing: true,
+        kind: 'gtext',
+        body: body,
+        ts: ts,
+        status: MsgStatus.pending,
+        expireAtMs: expireAt,
+        replyTo: quoted?.mid,
+        quote: quoted,
+        forwarded: forwarded,
+      ),
+    );
     notifyListeners();
-    unawaited(_sync?.mirror(threadRid: gid, dir: 'out', inner: inner) ??
-        Future<void>.value());
+    unawaited(
+      _sync?.mirror(threadRid: gid, dir: 'out', inner: inner) ??
+          Future<void>.value(),
+    );
   }
 
   /// Send an attachment to every member of [gid]. One file key, one set of
@@ -13119,22 +14161,37 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// member's mailbox — so a member removed before the send never receives
   /// the key, and one removed afterwards cannot decrypt the next file.
   /// 7.4: voice note into a group — same pairwise fan-out as any attachment.
-  Future<void> sendGroupVoiceNote(String gid, Uint8List bytes, int durSec,
-          {String mime = 'audio/mp4'}) =>
-      sendGroupFile(gid, _voiceNoteName(mime), bytes, mime,
-          voice: true, durSec: durSec);
+  Future<void> sendGroupVoiceNote(
+    String gid,
+    Uint8List bytes,
+    int durSec, {
+    String mime = 'audio/mp4',
+  }) =>
+      sendGroupFile(
+        gid,
+        _voiceNoteName(mime),
+        bytes,
+        mime,
+        voice: true,
+        durSec: durSec,
+      );
 
   Future<void> sendGroupFile(
-      String gid, String fileName, Uint8List bytes, String mime,
-      {bool voice = false,
-      int durSec = 0,
-      String? replyTo,
-      bool forwarded = false}) async {
+    String gid,
+    String fileName,
+    Uint8List bytes,
+    String mime, {
+    bool voice = false,
+    int durSec = 0,
+    String? replyTo,
+    bool forwarded = false,
+  }) async {
     final g = groups[gid];
     if (g == null || g.left) return;
     if (bytes.length > maxAttachmentBytes) {
       throw const FormatException(
-          'attachment too large (max 24 MB in this build)');
+        'attachment too large (max 24 MB in this build)',
+      );
     }
     // ADR 0036 §4 (48.3): the upload is judged before anything is sealed,
     // written or queued. Past [groupFileLimit] nothing is — no blob, no row,
@@ -13184,39 +14241,45 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // so the file either exists with its fan-out rows or does not exist at
     // all (the same shape as sendGroupText; group_file_fanout_test 4).
     try {
-      await _queueGroupFanout(g, inner, fileChunks: chunks.length,
-          also: (txn) async {
-        await txn.insert('files', {
-          'fid': km.fid,
-          'rid': gid,
-          'mid': inner.mid,
-          'enc_meta': await vault.seal(jsonEncode({
-            'name': fileName,
-            'size': bytes.length,
-            'mime': mime,
-            'sha256': sha,
-            'local': keyInfo,
-            if (voice) 'voice': true,
-            if (durSec > 0) 'dur': durSec,
-          })),
-          'complete': 1,
-          'got_chunks': chunks.length,
-          'total_chunks': chunks.length,
-        });
-        await txn.insert('messages', {
-          'mid': inner.mid,
-          'rid': gid,
-          'outgoing': 1,
-          'kind': 'file',
-          'enc_body': await vault.seal(jsonEncode({'fid': km.fid})),
-          'fid': km.fid,
-          'ts_ms': ts,
-          'status': MsgStatus.pending,
-          'expire_at_ms': expireAt,
-          'reply_to': quoted?.mid,
-          'forwarded': forwarded ? 1 : 0,
-        });
-      });
+      await _queueGroupFanout(
+        g,
+        inner,
+        fileChunks: chunks.length,
+        also: (txn) async {
+          await txn.insert('files', {
+            'fid': km.fid,
+            'rid': gid,
+            'mid': inner.mid,
+            'enc_meta': await vault.seal(
+              jsonEncode({
+                'name': fileName,
+                'size': bytes.length,
+                'mime': mime,
+                'sha256': sha,
+                'local': keyInfo,
+                if (voice) 'voice': true,
+                if (durSec > 0) 'dur': durSec,
+              }),
+            ),
+            'complete': 1,
+            'got_chunks': chunks.length,
+            'total_chunks': chunks.length,
+          });
+          await txn.insert('messages', {
+            'mid': inner.mid,
+            'rid': gid,
+            'outgoing': 1,
+            'kind': 'file',
+            'enc_body': await vault.seal(jsonEncode({'fid': km.fid})),
+            'fid': km.fid,
+            'ts_ms': ts,
+            'status': MsgStatus.pending,
+            'expire_at_ms': expireAt,
+            'reply_to': quoted?.mid,
+            'forwarded': forwarded ? 1 : 0,
+          });
+        },
+      );
     } on GroupFileOverBudget {
       // Refused at the fan-out's snapshot (the group grew while the blob was
       // written): the blob is all there is of this send.
@@ -13224,32 +14287,33 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       rethrow;
     }
     _appendLoaded(
-        gid,
-        ChatMessage(
-          mid: inner.mid,
-          rid: gid,
-          outgoing: true,
-          kind: 'file',
-          body: fileName,
+      gid,
+      ChatMessage(
+        mid: inner.mid,
+        rid: gid,
+        outgoing: true,
+        kind: 'file',
+        body: fileName,
+        fid: km.fid,
+        ts: ts,
+        status: MsgStatus.pending,
+        expireAtMs: expireAt,
+        replyTo: quoted?.mid,
+        quote: quoted,
+        file: FileMeta(
           fid: km.fid,
-          ts: ts,
-          status: MsgStatus.pending,
-          expireAtMs: expireAt,
-          replyTo: quoted?.mid,
-          quote: quoted,
-          file: FileMeta(
-            fid: km.fid,
-            name: fileName,
-            size: bytes.length,
-            mime: mime,
-            sha256b64: sha,
-            complete: true,
-            gotChunks: chunks.length,
-            totalChunks: chunks.length,
-            voice: voice,
-            durSec: durSec,
-          ),
-        ));
+          name: fileName,
+          size: bytes.length,
+          mime: mime,
+          sha256b64: sha,
+          complete: true,
+          gotChunks: chunks.length,
+          totalChunks: chunks.length,
+          voice: voice,
+          durSec: durSec,
+        ),
+      ),
+    );
     notifyListeners();
     // The per-member fan-out — the offer over the ratchet plus the sealed
     // chunks in the durable outbox — is performed by _drainGroupFanout, which
@@ -13332,8 +14396,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// left each member with whichever reached it first, for good. A client
   /// before 0030 compares the first digest alone, so it ranks every pair it
   /// can tell apart exactly as this one does.
-  bool _notNewer(Group g, int rv, int ver, String sender, String digest,
-      String stateDigest) {
+  bool _notNewer(
+    Group g,
+    int rv,
+    int ver,
+    String sender,
+    String digest,
+    String stateDigest,
+  ) {
     if (rv != g.rolesVer) return rv < g.rolesVer;
     if (ver != g.ver) return ver < g.ver;
     final senderOwns = sender == g.ownerRid;
@@ -13369,8 +14439,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   ///
   /// The timer I set (ADR 0030) is gone too when [timer], the replacing
   /// list's, is not it.
-  bool _undoes(Map<String, Object?> mine, Set<String> members, String name,
-      int timer) {
+  bool _undoes(
+    Map<String, Object?> mine,
+    Set<String> members,
+    String name,
+    int timer,
+  ) {
     final add = mine['add'], rm = mine['rm'], renamed = mine['name'];
     if (add is List && add.any((r) => !members.contains(r))) return true;
     if (rm is List && rm.any(members.contains)) return true;
@@ -13436,8 +14510,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// honest list out with lists of their own; and at most [Group.maxHeld],
   /// the oldest going first. In the group's record, so a restart keeps them.
   void _holdBack(
-      Group g, String fromRid, Map<String, Object?> data, bool mirrored,
-      _WireList list) {
+    Group g,
+    String fromRid,
+    Map<String, Object?> data,
+    bool mirrored,
+    _WireList list,
+  ) {
     final sender = mirrored ? '' : fromRid;
     final i = g.held.indexWhere((h) => h.sender == sender);
     if (i >= 0) {
@@ -13484,14 +14562,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final c = contacts[rid];
       if (c == null || !asked.add(rid)) continue;
       final inner = InnerMessage(
-          kind: 'gsync',
-          mid: newMessageId(),
-          ts: _now(),
-          data: {'gid': g.gid});
+        kind: 'gsync',
+        mid: newMessageId(),
+        ts: _now(),
+        data: {'gid': g.gid},
+      );
       // Not awaited: this runs inside the inbound transaction, and a send
       // writes the outbox in a transaction of its own.
       unawaited(
-          _sendInner(c, inner, threadRid: g.gid).then((_) {}, onError: (_) {}));
+        _sendInner(c, inner, threadRid: g.gid).then((_) {}, onError: (_) {}),
+      );
     }
   }
 
@@ -13505,8 +14585,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         for (final m in ms) {
           try {
             final e = (m as Map).cast<String, Object?>();
-            final b =
-                ContactBundle.fromJson((e['b'] as Map).cast<String, Object?>());
+            final b = ContactBundle.fromJson(
+              (e['b'] as Map).cast<String, Object?>(),
+            );
             members.add(_canonRid(await b.routingId()));
           } catch (_) {}
         }
@@ -13534,16 +14615,18 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final replies = [
       if (g.iAmAdmin && !g.trimmed)
         InnerMessage(
-            kind: 'ginvite',
-            mid: newMessageId(),
-            ts: _now(),
-            data: _inviteData(g)),
+          kind: 'ginvite',
+          mid: newMessageId(),
+          ts: _now(),
+          data: _inviteData(g),
+        ),
       if (g.left)
         InnerMessage(
-            kind: 'gleave',
-            mid: newMessageId(),
-            ts: _now(),
-            data: _leaveData(g)),
+          kind: 'gleave',
+          mid: newMessageId(),
+          ts: _now(),
+          data: _leaveData(g),
+        ),
     ];
     if (replies.isEmpty) return;
     // In order — the list, then the leave — and outside the inbound
@@ -13585,8 +14668,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         final waiting = [...g.held];
         g.held.clear();
         for (final h in waiting) {
-          if (await _applyGroupInvite(h.from, h.data,
-              txn: txn, mirroredOwn: h.mirrored, retry: true)) {
+          if (await _applyGroupInvite(
+            h.from,
+            h.data,
+            txn: txn,
+            mirroredOwn: h.mirrored,
+            retry: true,
+          )) {
             again = true;
           }
         }
@@ -13659,8 +14747,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       return null;
     }
     if (v0030 &&
-        members.any((m) =>
-            m is Map && m.containsKey('e') && Group.posFrom(m['e']) == null)) {
+        members.any(
+          (m) =>
+              m is Map && m.containsKey('e') && Group.posFrom(m['e']) == null,
+        )) {
       return null;
     }
     return _WireList(
@@ -13668,7 +14758,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       ver: ver,
       rv: rv,
       owner: owner as String?,
-      admins: admins == null ? null : [for (final a in admins as List) a as String],
+      admins:
+          admins == null ? null : [for (final a in admins as List) a as String],
       members: members,
       digest: Group.listDigest(data),
       tmr: tmr as int?,
@@ -13701,10 +14792,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// Every routing id in the list is mapped to the person this device holds
   /// ([_canonRid]): a member's linked device is that member, and any device
   /// of my own account is me.
-  Future<bool> _applyGroupInvite(String fromRid, Map<String, Object?> data,
-      {DatabaseExecutor? txn,
-      bool mirroredOwn = false,
-      bool retry = false}) async {
+  Future<bool> _applyGroupInvite(
+    String fromRid,
+    Map<String, Object?> data, {
+    DatabaseExecutor? txn,
+    bool mirroredOwn = false,
+    bool retry = false,
+  }) async {
     final gid = data['gid'];
     if (gid is! String || !isWellFormedGid(gid)) return false;
     // A group id is also the THREAD KEY: messages are filed under it, and a
@@ -13745,8 +14839,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // mirrored by my other device). Decided again below, without an await.
     final early = groups[gid];
     if (early != null &&
-        _notNewer(early, list.rv, list.ver, sender, list.digest,
-            list.stateDigest)) {
+        _notNewer(
+          early,
+          list.rv,
+          list.ver,
+          sender,
+          list.digest,
+          list.stateDigest,
+        )) {
       _judged(gid, retry, sender);
       return false;
     }
@@ -13780,8 +14880,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       (int, int) at;
       try {
         final e = (m as Map).cast<String, Object?>();
-        bundle =
-            ContactBundle.fromJson((e['b'] as Map).cast<String, Object?>());
+        bundle = ContactBundle.fromJson(
+          (e['b'] as Map).cast<String, Object?>(),
+        );
         if (!await bundle.verify()) continue;
         final n = e['n'];
         cname = n is String ? n : 'Unknown';
@@ -13820,8 +14921,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final existing = groups[gid];
     var opens = true;
     if (existing != null) {
-      if (_notNewer(existing, list.rv, list.ver, sender, list.digest,
-          list.stateDigest)) {
+      if (_notNewer(
+        existing,
+        list.rv,
+        list.ver,
+        sender,
+        list.digest,
+        list.stateDigest,
+      )) {
         return false;
       }
       final sameRoles =
@@ -13874,9 +14981,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           if (r != sender &&
               existing.leftAt[r] != null &&
               Group.comparePos(
-                      joined[r] ?? Group.origin, existing.leftAt[r]!) <=
+                    joined[r] ?? Group.origin,
+                    existing.leftAt[r]!,
+                  ) <=
                   0)
-            r
+            r,
       };
       memberRids.removeAll(gone);
       unknown.removeWhere((u) => gone.contains(u.$1));
@@ -13885,7 +14994,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (includesMe &&
           myLeave != null &&
           Group.comparePos(
-                  myJoined ?? existing.epochs[''] ?? Group.origin, myLeave) <=
+                myJoined ?? existing.epochs[''] ?? Group.origin,
+                myLeave,
+              ) <=
               0) {
         // And me, when the leave is mine: the list is taken here as on every
         // other device, without me. Out of the group, I stay out, and nothing
@@ -13947,15 +15058,19 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         ..clear()
         ..addAll(joinedAt);
       _asked.remove(gid);
-      final adopted = _adoptGroupContacts(
-          [for (final u in unknown) if (!deleted.contains(u.$1)) u]);
+      final adopted = _adoptGroupContacts([
+        for (final u in unknown)
+          if (!deleted.contains(u.$1)) u,
+      ]);
       _trimLeft(existing);
       await _persistGroupContacts(adopted, txn: txn);
       await _saveGroups(txn: txn);
       if (!wasLeft) {
         await _insertSystemMessage(
-            gid, systemBody(SystemKind.removedFrom, {'name': list.name}),
-            txn: txn);
+          gid,
+          systemBody(SystemKind.removedFrom, {'name': list.name}),
+          txn: txn,
+        );
       }
       return true;
     }
@@ -13969,10 +15084,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final backIn = existing != null && existing.left && !mirroredOwn;
     // A list I issued, replaced by one that undoes it ([_undoes]): said
     // before the lines describing the new list, because it explains them.
-    final mine =
-        existing != null && existing.by.isEmpty ? existing.mine : null;
-    final undone = mine != null &&
-        _undoes(mine, memberRids, list.name, list.tmr ?? 0);
+    final mine = existing != null && existing.by.isEmpty ? existing.mine : null;
+    final undone =
+        mine != null && _undoes(mine, memberRids, list.name, list.tmr ?? 0);
     // The members it introduces become contacts in the same step as the list
     // is installed, so nothing that reads the group — a send's fan-out, which
     // skips a member it holds no contact for — finds a member it cannot reach.
@@ -14016,7 +15130,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final owed = <String>[
       if (isNew && !mirroredOwn)
         for (final e in _linkJoins.entries)
-          if (e.value.rid == fromRid && _linkNow() <= e.value.until) e.key
+          if (e.value.rid == fromRid && _linkNow() <= e.value.until) e.key,
     ];
     final fromLink = owed.any((id) => _linkJoins[id]!.join);
     final settled = owed.length == 1 && _linkJoins.remove(owed.single) != null;
@@ -14028,19 +15142,23 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final timer = list.tmr ?? 0;
     if (isNew) {
       await _insertSystemMessage(
-          gid,
-          mirroredOwn
-              ? systemBody(SystemKind.createdYou, {'name': list.name})
-              : systemBody(
-                  fromLink ? SystemKind.addedFromLinkBy : SystemKind.addedToBy,
-                  {'by': contacts[fromRid]?.name, 'name': list.name}),
-          txn: txn);
+        gid,
+        mirroredOwn
+            ? systemBody(SystemKind.createdYou, {'name': list.name})
+            : systemBody(
+                fromLink ? SystemKind.addedFromLinkBy : SystemKind.addedToBy,
+                {'by': contacts[fromRid]?.name, 'name': list.name},
+              ),
+        txn: txn,
+      );
       // ADR 0030: a group that has a timer says so to whoever arrives in it,
       // with the limit every timer notice in a group states.
       if (timer > 0) {
         await _insertSystemMessage(
-            gid, systemBody(SystemKind.groupTtlIs, {'sec': timer}),
-            txn: txn);
+          gid,
+          systemBody(SystemKind.groupTtlIs, {'sec': timer}),
+          txn: txn,
+        );
       }
       return true;
     }
@@ -14048,37 +15166,48 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // A list naming me in a group I am out of, and not one issued before
       // my leave (above): I was added back, and am told by whom.
       await _insertSystemMessage(
-          gid,
-          systemBody(SystemKind.addedToBy,
-              {'by': contacts[fromRid]?.name, 'name': list.name}),
-          txn: txn);
+        gid,
+        systemBody(SystemKind.addedToBy, {
+          'by': contacts[fromRid]?.name,
+          'name': list.name,
+        }),
+        txn: txn,
+      );
     }
     if (undone) {
       await _insertSystemMessage(
-          gid,
-          mirroredOwn
-              ? systemBody(SystemKind.changeOverriddenMine)
-              : systemBody(SystemKind.changeOverriddenBy,
-                  {'by': contacts[fromRid]?.name}),
-          txn: txn);
+        gid,
+        mirroredOwn
+            ? systemBody(SystemKind.changeOverriddenMine)
+            : systemBody(SystemKind.changeOverriddenBy, {
+                'by': contacts[fromRid]?.name,
+              }),
+        txn: txn,
+      );
     }
     // A newer invite says what changed: the name, the members, the roles.
     // Each gets its own line, so a rename does not read as "membership
     // updated" and a membership change does not read as a rename (23.1).
     if (oldName != list.name) {
       await _insertSystemMessage(
-          gid,
-          mirroredOwn
-              ? systemBody(SystemKind.renamedYou, {'name': list.name})
-              : systemBody(SystemKind.renamedBy,
-                  {'by': contacts[fromRid]?.name, 'name': list.name}),
-          txn: txn);
+        gid,
+        mirroredOwn
+            ? systemBody(SystemKind.renamedYou, {'name': list.name})
+            : systemBody(SystemKind.renamedBy, {
+                'by': contacts[fromRid]?.name,
+                'name': list.name,
+              }),
+        txn: txn,
+      );
     }
     if (oldMembers == null ||
         oldMembers.length != memberRids.length ||
         !oldMembers.containsAll(memberRids)) {
-      await _insertSystemMessage(gid, systemBody(SystemKind.membershipUpdated),
-          txn: txn);
+      await _insertSystemMessage(
+        gid,
+        systemBody(SystemKind.membershipUpdated),
+        txn: txn,
+      );
     }
     // ADR 0030: the timer, as a 1:1 chat says it — with, in a group, what a
     // member on an older version does with it. A list that turned it off by
@@ -14090,32 +15219,41 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (backIn) {
       if (timer > 0 && timer != oldTimer) {
         await _insertSystemMessage(
-            gid, systemBody(SystemKind.groupTtlIs, {'sec': timer}),
-            txn: txn);
+          gid,
+          systemBody(SystemKind.groupTtlIs, {'sec': timer}),
+          txn: txn,
+        );
       }
     } else if (timer != oldTimer) {
       final by = contacts[fromRid]?.name;
       await _insertSystemMessage(
-          gid,
-          timer > 0
-              ? (mirroredOwn
-                  ? systemBody(SystemKind.groupTtlSetYou, {'sec': timer})
-                  : systemBody(
-                      SystemKind.groupTtlSetBy, {'by': by, 'sec': timer}))
-              : mirroredOwn
-                  ? systemBody(SystemKind.ttlOffYou)
-                  : list.tmr == 0
-                      ? systemBody(SystemKind.ttlOffThem, {'name': by})
-                      : systemBody(SystemKind.groupTtlDroppedBy, {'by': by}),
-          txn: txn);
+        gid,
+        timer > 0
+            ? (mirroredOwn
+                ? systemBody(SystemKind.groupTtlSetYou, {'sec': timer})
+                : systemBody(SystemKind.groupTtlSetBy, {
+                    'by': by,
+                    'sec': timer,
+                  }))
+            : mirroredOwn
+                ? systemBody(SystemKind.ttlOffYou)
+                : list.tmr == 0
+                    ? systemBody(SystemKind.ttlOffThem, {'name': by})
+                    : systemBody(SystemKind.groupTtlDroppedBy, {'by': by}),
+        txn: txn,
+      );
     }
-    await _sayRoleChanges(gid, fromRid, mirroredOwn,
-        oldOwner: oldOwner!,
-        oldAdmins: oldAdmins!,
-        owner: owner,
-        admins: admins,
-        members: memberRids,
-        txn: txn);
+    await _sayRoleChanges(
+      gid,
+      fromRid,
+      mirroredOwn,
+      oldOwner: oldOwner!,
+      oldAdmins: oldAdmins!,
+      owner: owner,
+      admins: admins,
+      members: memberRids,
+      txn: txn,
+    );
     await _retryHeldBack(gid, txn: txn);
     return true;
   }
@@ -14125,18 +15263,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// [_persistGroupContacts] to write. One added meanwhile by other means
   /// is left as it is.
   List<Contact> _adoptGroupContacts(
-      List<(String, ContactBundle, String)> unknown) {
+    List<(String, ContactBundle, String)> unknown,
+  ) {
     final adopted = <Contact>[];
     for (final (rid, bundle, cname) in unknown) {
       if (contacts.containsKey(rid)) continue;
       // 44.5: added here by this build, as any add here is
       // ([_markAddedOnThisBuild], which [_persistGroupContacts] writes).
       final c = Contact(
-          rid: rid,
-          bundle: bundle,
-          name: cname,
-          createdMs: _now(),
-          linkRequired: !debugBuildBefore445);
+        rid: rid,
+        bundle: bundle,
+        name: cname,
+        createdMs: _now(),
+        linkRequired: !debugBuildBefore445,
+      );
       contacts[rid] = c;
       _sealKeys[rid] = bundle.xPub;
       messagesByChat.putIfAbsent(rid, () => []);
@@ -14147,8 +15287,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   }
 
   /// Write the contacts [_adoptGroupContacts] made known.
-  Future<void> _persistGroupContacts(List<Contact> adopted,
-      {DatabaseExecutor? txn}) async {
+  Future<void> _persistGroupContacts(
+    List<Contact> adopted, {
+    DatabaseExecutor? txn,
+  }) async {
     for (final c in adopted) {
       final to = txn ?? vault.db;
       await to.insert(
@@ -14171,13 +15313,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// stopped being one — as "you" for my own action mirrored from my other
   /// device, and as "{by} …" for a list that arrived. A member the list
   /// removed is not also said to be demoted: the removal covers it.
-  Future<void> _sayRoleChanges(String gid, String fromRid, bool mirroredOwn,
-      {required String oldOwner,
-      required Set<String> oldAdmins,
-      required String owner,
-      required Set<String> admins,
-      required Set<String> members,
-      DatabaseExecutor? txn}) async {
+  Future<void> _sayRoleChanges(
+    String gid,
+    String fromRid,
+    bool mirroredOwn, {
+    required String oldOwner,
+    required Set<String> oldAdmins,
+    required String owner,
+    required Set<String> admins,
+    required Set<String> members,
+    DatabaseExecutor? txn,
+  }) async {
     final by = contacts[fromRid]?.name;
     String? nameOf(String rid) => contacts[rid]?.name;
     Future<void> say(String kind, Map<String, Object?> params) =>
@@ -14224,8 +15370,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// A `ttl` on it (ADR 0030: the group's timer, as its sender's list had it)
   /// is kept as §6.1 says, from its receipt here — whichever door it came
   /// in by, since this is the step every one of them takes.
-  Future<void> _persistGroupText(Contact contact, InnerMessage inner, int now,
-      {DatabaseExecutor? txn}) async {
+  Future<void> _persistGroupText(
+    Contact contact,
+    InnerMessage inner,
+    int now, {
+    DatabaseExecutor? txn,
+  }) async {
     final gid = inner.data['gid'] as String?;
     final g = gid == null ? null : groups[gid];
     // Unknown group or non-member sender (e.g. removed): drop silently.
@@ -14243,7 +15393,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           // 'sr' (8.1c): WHO sent it. Display names are not identity, and a
           // group edit/delete has to be checked against the sender's rid.
           'enc_body': await vault.seal(
-              jsonEncode({'b': body, 'sn': contact.name, 'sr': contact.rid})),
+            jsonEncode({'b': body, 'sn': contact.name, 'sr': contact.rid}),
+          ),
           'ts_ms': now,
           'status': MsgStatus.delivered,
           'expire_at_ms': expireAt,
@@ -14252,21 +15403,22 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         },
         conflictAlgorithm: ConflictAlgorithm.ignore);
     _appendLoaded(
-        gid,
-        ChatMessage(
-          mid: inner.mid,
-          rid: gid,
-          outgoing: false,
-          kind: 'gtext',
-          forwarded: inner.data['fw'] == true,
-          body: body,
-          ts: now,
-          status: MsgStatus.delivered,
-          expireAtMs: expireAt,
-          senderName: contact.name,
-          replyTo: quoted?.mid,
-          quote: quoted,
-        ));
+      gid,
+      ChatMessage(
+        mid: inner.mid,
+        rid: gid,
+        outgoing: false,
+        kind: 'gtext',
+        forwarded: inner.data['fw'] == true,
+        body: body,
+        ts: now,
+        status: MsgStatus.delivered,
+        expireAtMs: expireAt,
+        senderName: contact.name,
+        replyTo: quoted?.mid,
+        quote: quoted,
+      ),
+    );
     // Once per message (30.3). A linked device holds a member's message twice
     // over — from the member, and mirrored by my other device — and counted
     // it unread each time, so every group message showed as two there.
@@ -14305,8 +15457,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// holds out of the group too, when it has known them in it — a leave
   /// after a re-add it never got — and not for anyone else, so nobody can
   /// plant a leave for a group they were never in.
-  Future<void> _applyGroupLeave(String fromRid, Map<String, Object?> data,
-      {DatabaseExecutor? txn}) async {
+  Future<void> _applyGroupLeave(
+    String fromRid,
+    Map<String, Object?> data, {
+    DatabaseExecutor? txn,
+  }) async {
     final gid = data['gid'];
     final g = gid is String ? groups[gid] : null;
     if (g == null) return;
@@ -14345,9 +15500,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (!g.adminRids.contains(fromRid)) g.orphans.remove(fromRid);
     _asked.remove(g.gid);
     await _saveGroups(txn: txn);
-    await _insertSystemMessage(g.gid,
-        systemBody(SystemKind.memberLeft, {'name': contacts[fromRid]?.name}),
-        txn: txn);
+    await _insertSystemMessage(
+      g.gid,
+      systemBody(SystemKind.memberLeft, {'name': contacts[fromRid]?.name}),
+      txn: txn,
+    );
     // A co-admin's list that took this member out — they were an admin, and
     // the list could not be told from a co-admin removing one — can be
     // applied now.
@@ -14364,8 +15521,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// proof of possession it handed the root, where it has (ADR 0022,
   /// [_applyDevicePop]) — and this device's own with its own, where this is
   /// a linked device ([AccountIdentity.provenDeviceCert]).
-  Future<List<DeviceCertificate>> myFullDeviceList() async =>
-      [await _ownPresentedCert(), ...await _myDevices()];
+  Future<List<DeviceCertificate>> myFullDeviceList() async => [
+        await _ownPresentedCert(),
+        ...await _myDevices(),
+      ];
 
   DeviceCertificate? _ownCertMemo;
 
@@ -14484,8 +15643,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (ownJson != null) {
       try {
         ownV2Only = SignedDeviceList.fromJson(
-                (jsonDecode(ownJson) as Map).cast<String, Object?>())
-            .isV2Only;
+          (jsonDecode(ownJson) as Map).cast<String, Object?>(),
+        ).isV2Only;
       } catch (_) {}
     }
     if (ownV2Only || await vault.kvGet('devlist_v2only_migrated') == '1') {
@@ -14533,11 +15692,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (keep != null) {
         final devices = [
           for (final d in await _myDevices())
-            if (keep.contains(b64(d.deviceEdPub))) d
+            if (keep.contains(b64(d.deviceEdPub))) d,
         ];
         await vault.kvPut(
-            'my_devices', jsonEncode([for (final d in devices) d.toJson()]),
-            sensitive: false);
+          'my_devices',
+          jsonEncode([for (final d in devices) d.toJson()]),
+          sensitive: false,
+        );
       }
       await vault.kvPut('my_devlist_version', '${top + 1}', sensitive: false);
       _forgetOwnListClaim();
@@ -14580,19 +15741,25 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final latest = record?.latest;
     final list = latest?.list;
     if (latest != null && list != null && latest.version > held) {
-      final mine = list.devices
-          .any((d) => constantTimeEquals(d.deviceEdPub, me.deviceEdPub));
+      final mine = list.devices.any(
+        (d) => constantTimeEquals(d.deviceEdPub, me.deviceEdPub),
+      );
       if (mine) {
         final others = [
           for (final d in list.devices)
-            if (!constantTimeEquals(d.deviceEdPub, me.deviceEdPub)) d
+            if (!constantTimeEquals(d.deviceEdPub, me.deviceEdPub)) d,
         ];
         await _withOwnListLock(() async {
           await vault.kvPut(
-              'my_devices', jsonEncode([for (final d in others) d.toJson()]),
-              sensitive: false);
-          await vault.kvPut('my_devlist_version', '${list.version}',
-              sensitive: false);
+            'my_devices',
+            jsonEncode([for (final d in others) d.toJson()]),
+            sensitive: false,
+          );
+          await vault.kvPut(
+            'my_devlist_version',
+            '${list.version}',
+            sensitive: false,
+          );
           _forgetOwnListClaim();
         });
         await _recordOwnList(list);
@@ -14642,7 +15809,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (ownJson != null) {
       try {
         own = SignedDeviceList.fromJson(
-            (jsonDecode(ownJson) as Map).cast<String, Object?>());
+          (jsonDecode(ownJson) as Map).cast<String, Object?>(),
+        );
       } catch (_) {}
     }
     if (own == null || own.sig2 != null || own.sig3 != null) {
@@ -14667,7 +15835,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         final c = contacts[rid];
         if (c == null) continue;
         unawaited(
-            _sendInner(c, _devlistInner(data)).then((_) {}, onError: (_) {}));
+          _sendInner(c, _devlistInner(data)).then((_) {}, onError: (_) {}),
+        );
       }
     }
   }
@@ -14762,8 +15931,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// message installs is held — a device that list adds has said nothing
   /// yet, and the gate must count it before the account moves.
   Future<bool> _noteReaderLevel(
-      String rid, String deviceRid, InnerMessage inner,
-      {bool moveNow = true}) async {
+    String rid,
+    String deviceRid,
+    InnerMessage inner, {
+    bool moveNow = true,
+  }) async {
     final level = _readerLevelOf(inner);
     if (level == null || !contacts.containsKey(rid)) return false;
     final levels = _readerLevels.putIfAbsent(rid, () => {});
@@ -14798,7 +15970,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// devices this account's lists go to, and so the ones that read them.
   Map<String, List<String>> _contactDevices() {
     final out = <String, List<String>>{
-      for (final rid in contacts.keys) rid: [rid]
+      for (final rid in contacts.keys) rid: [rid],
     };
     for (final e in _extraRidToContact.entries) {
       out[e.value]?.add(e.key);
@@ -14980,7 +16152,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (ownJson != null) {
       try {
         final own = SignedDeviceList.fromJson(
-            (jsonDecode(ownJson) as Map).cast<String, Object?>());
+          (jsonDecode(ownJson) as Map).cast<String, Object?>(),
+        );
         if (own.isV2Only) {
           _signsV2Only = true;
           await vault.kvPut('devlist_v2only_migrated', '1', sensitive: false);
@@ -15011,15 +16184,17 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final c = contacts[rid];
       if (c == null) continue;
       unawaited(
-          _sendInner(c, _devlistInner(data)).then((_) {}, onError: (_) {}));
+        _sendInner(c, _devlistInner(data)).then((_) {}, onError: (_) {}),
+      );
     }
   }
 
   InnerMessage _devlistInner(String listJson) => InnerMessage(
-      kind: 'devlist',
-      mid: newMessageId(),
-      ts: _now(),
-      data: {'list': listJson});
+        kind: 'devlist',
+        mid: newMessageId(),
+        ts: _now(),
+        data: {'list': listJson},
+      );
 
   /// Sign the account's current device set at the current version (root
   /// only; null elsewhere) and record it as this device's own-list knowledge.
@@ -15050,8 +16225,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // (`SignedDeviceList.commitmentInput`).
       final devices = await myFullDeviceList();
       await debugBetweenOwnListReads?.call();
-      final list = await me.signDeviceList(devices, await _myDevlistVersion(),
-          v2Only: _signsV2Only);
+      final list = await me.signDeviceList(
+        devices,
+        await _myDevlistVersion(),
+        v2Only: _signsV2Only,
+      );
       final fp = await list.fingerprint();
       // A version keeps the list it was first recorded with (§19.8). Signing
       // one under another fingerprint is a bug in this device, never a state
@@ -15059,9 +16237,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // the callers fall back to the list on record, or send nothing.
       if (_ownVersionRecordedOtherwise(list.version, b64(fp))) {
         assert(
-            false,
-            'own device list v${list.version} signed into a second '
-            'fingerprint; the first record stands');
+          false,
+          'own device list v${list.version} signed into a second '
+          'fingerprint; the first record stands',
+        );
         return null;
       }
       // §18.9: the same bytes, signed again under ML-DSA-65. Computed here so
@@ -15078,13 +16257,15 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // queue; a version the log already holds is skipped by the client.
       final seed = me.accountEdSeed;
       if (seed != null) {
-        unawaited(kt.publishOwnList(
-          accountEdSeed: seed,
-          accountEdPub: me.accountEdPub,
-          version: list.version,
-          fp: fp,
-          listJson: json,
-        ));
+        unawaited(
+          kt.publishOwnList(
+            accountEdSeed: seed,
+            accountEdPub: me.accountEdPub,
+            version: list.version,
+            fp: fp,
+            listJson: json,
+          ),
+        );
       }
       return json;
     });
@@ -15137,10 +16318,15 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final pq = await pqIdentity();
     if (pq == null) return; // not the root, or a pre-v3 account
     try {
-      final sig =
-          await HybridDeviceListSignature.sign(accountKey: pq, list: list);
-      await vault.kvPut('own_list_mlsig', jsonEncode(sig.toJson()),
-          sensitive: false);
+      final sig = await HybridDeviceListSignature.sign(
+        accountKey: pq,
+        list: list,
+      );
+      await vault.kvPut(
+        'own_list_mlsig',
+        jsonEncode(sig.toJson()),
+        sensitive: false,
+      );
       // Arm the delivery clock. Arming it HERE is fine and telling the
       // difference matters: what decorrelates the signature from the list is
       // the delay before it goes out, not pretending the client does not know
@@ -15187,14 +16373,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final SignedDeviceList list;
       try {
         list = SignedDeviceList.fromJson(
-            (jsonDecode(listJson) as Map).cast<String, Object?>());
+          (jsonDecode(listJson) as Map).cast<String, Object?>(),
+        );
       } catch (_) {
         return;
       }
       if (!constantTimeEquals(list.accountEdPub, me.accountEdPub)) return;
       try {
         final sig = HybridDeviceListSignature.fromJson(
-            (jsonDecode(sigJson) as Map).cast<String, Object?>());
+          (jsonDecode(sigJson) as Map).cast<String, Object?>(),
+        );
         if (await sig.verifies(list, pq.publicKey.mlPub)) return;
       } catch (_) {
         // Unreadable: re-made below like one that does not verify.
@@ -15244,8 +16432,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (_disposed || _pqListTimer != null) return;
     // Jittered, so several contacts are not served in one recognisable burst.
     final jitter = Duration(
-        milliseconds:
-            (_pqListDelay.inMilliseconds * 0.4 * _rand.nextDouble()).round());
+      milliseconds:
+          (_pqListDelay.inMilliseconds * 0.4 * _rand.nextDouble()).round(),
+    );
     _pqListTimer = Timer(_pqListDelay + jitter, () {
       _pqListTimer = null;
       unawaited(_deliverPqListSignatures().then((_) {}, onError: (_) {}));
@@ -15261,7 +16450,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final stored = await vault.kvGet('own_list_mlsig');
     if (stored == null) return;
     final sig = HybridDeviceListSignature.fromJson(
-        (jsonDecode(stored) as Map).cast<String, Object?>());
+      (jsonDecode(stored) as Map).cast<String, Object?>(),
+    );
     for (final rid in contacts.keys.toList()) {
       final contact = contacts[rid];
       if (contact == null) continue;
@@ -15270,19 +16460,24 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       try {
         if (debugSuppressPqList == PqListSuppression.none) {
           await _sendInner(
-              contact,
-              InnerMessage(
-                  kind: 'dlpq',
-                  mid: newMessageId(),
-                  ts: _now(),
-                  data: {'sig': jsonEncode(sig.toJson())}));
+            contact,
+            InnerMessage(
+              kind: 'dlpq',
+              mid: newMessageId(),
+              ts: _now(),
+              data: {'sig': jsonEncode(sig.toJson())},
+            ),
+          );
         }
         // The claim records that we SENT it (§18.9), so it is stamped after
         // the send, never before. `silent` models a client with no such
         // notion at all, which must therefore claim nothing.
         if (debugSuppressPqList != PqListSuppression.silent) {
-          await vault.kvPut('dlpq_sent_$rid', '${sig.version}',
-              sensitive: false);
+          await vault.kvPut(
+            'dlpq_sent_$rid',
+            '${sig.version}',
+            sensitive: false,
+          );
           _dlpqSent[rid] = sig.version;
         }
       } catch (_) {
@@ -15378,12 +16573,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       _pqReqSent[rid] = asked + 1;
       try {
         await _sendInner(
-            contact,
-            InnerMessage(
-                kind: 'dlpqreq',
-                mid: newMessageId(),
-                ts: _now(),
-                data: {'v': claimed}));
+          contact,
+          InnerMessage(
+            kind: 'dlpqreq',
+            mid: newMessageId(),
+            ts: _now(),
+            data: {'v': claimed},
+          ),
+        );
       } catch (_) {}
       return;
     }
@@ -15421,12 +16618,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (stored == null) return;
     try {
       await _sendInner(
-          contact,
-          InnerMessage(
-              kind: 'dlpq',
-              mid: newMessageId(),
-              ts: _now(),
-              data: {'sig': stored}));
+        contact,
+        InnerMessage(
+          kind: 'dlpq',
+          mid: newMessageId(),
+          ts: _now(),
+          data: {'sig': stored},
+        ),
+      );
     } catch (_) {}
   }
 
@@ -15443,7 +16642,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final HybridDeviceListSignature sig;
     try {
       sig = HybridDeviceListSignature.fromJson(
-          (jsonDecode(raw) as Map).cast<String, Object?>());
+        (jsonDecode(raw) as Map).cast<String, Object?>(),
+      );
     } catch (_) {
       return; // malformed or truncated: never reaches a verifier
     }
@@ -15455,8 +16655,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             0;
     if (sig.version < held) return; // stale replay
     await vault.kvPut('cdev_pq_${contact.rid}', raw, sensitive: false);
-    await vault.kvPut('cdev_pq_ver_${contact.rid}', '${sig.version}',
-        sensitive: false);
+    await vault.kvPut(
+      'cdev_pq_ver_${contact.rid}',
+      '${sig.version}',
+      sensitive: false,
+    );
     await _refreshDeviceAssurance(contact.rid);
   }
 
@@ -15481,8 +16684,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   bool deviceListCoversKeys(String rid) => _devListCoversKeys.contains(rid);
   final Set<String> _devListCoversKeys = {};
 
-  Future<void> _refreshDeviceAssurance(String rid,
-      {bool notify = true, Map<String, String>? kv}) async {
+  Future<void> _refreshDeviceAssurance(
+    String rid, {
+    bool notify = true,
+    Map<String, String>? kv,
+  }) async {
     final was = _deviceAssurance[rid];
     final wasKeys = _devListCoversKeys.contains(rid);
     final (now, keys) = await _computeDeviceAssurance(rid, kv: kv);
@@ -15502,8 +16708,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// [kv] is a startup snapshot of the per-contact keys (see `init`); without
   /// it the two values are read individually. The second value is
   /// [deviceListCoversKeys].
-  Future<(DeviceAssurance, bool)> _computeDeviceAssurance(String rid,
-      {Map<String, String>? kv}) async {
+  Future<(DeviceAssurance, bool)> _computeDeviceAssurance(
+    String rid, {
+    Map<String, String>? kv,
+  }) async {
     const none = (DeviceAssurance.classical, false);
     final contact = contacts[rid];
     final mlPub = contact?.pqPub;
@@ -15515,9 +16723,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (listJson == null || sigJson == null) return none;
     try {
       final list = SignedDeviceList.fromJson(
-          (jsonDecode(listJson) as Map).cast<String, Object?>());
+        (jsonDecode(listJson) as Map).cast<String, Object?>(),
+      );
       final sig = HybridDeviceListSignature.fromJson(
-          (jsonDecode(sigJson) as Map).cast<String, Object?>());
+        (jsonDecode(sigJson) as Map).cast<String, Object?>(),
+      );
       return await sig.verifies(list, mlPub)
           ? (DeviceAssurance.hybrid, list.isV2Only)
           : none;
@@ -15537,7 +16747,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final stored = await vault.kvGet('own_list_mlsig');
     if (stored == null) return null;
     return HybridDeviceListSignature.fromJson(
-        (jsonDecode(stored) as Map).cast<String, Object?>());
+      (jsonDecode(stored) as Map).cast<String, Object?>(),
+    );
   }
 
   /// Self-sync a signed list to my own other devices (`dir:"acct"`).
@@ -15686,9 +16897,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (_now() - _lastAcctReqMs < 30 * 1000) return;
     _lastAcctReqMs = _now();
     await _sync?.mirror(
-        threadRid: '',
-        dir: 'acctreq',
-        inner: InnerMessage.hello(newMessageId(), _now()));
+      threadRid: '',
+      dir: 'acctreq',
+      inner: InnerMessage.hello(newMessageId(), _now()),
+    );
   }
 
   /// A contact scanned before §18.7 as the one-device account it read as:
@@ -15706,7 +16918,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   List<DeviceCertificate> _extrasOf(Contact contact, SignedDeviceList list) => [
         for (final d in list.devices)
           if (base64Encode(d.deviceEdPub) != base64Encode(contact.bundle.edPub))
-            d
+            d,
       ];
 
   /// The lists this device holds for its contacts, installed at start-up as
@@ -15732,7 +16944,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final SignedDeviceList list;
       try {
         list = SignedDeviceList.fromJson(
-            (jsonDecode(devJson) as Map).cast<String, Object?>());
+          (jsonDecode(devJson) as Map).cast<String, Object?>(),
+        );
       } catch (_) {
         continue;
       }
@@ -15766,14 +16979,25 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// two accounts naming one device, each checking before either wrote, would
   /// both pass and the second write would take the device. Installs are rare
   /// and short, and nothing that holds this lock installs again.
-  Future<bool> _installContactDeviceList(Contact contact, SignedDeviceList list,
-      {required bool persist, Map<String, String>? kv}) async {
+  Future<bool> _installContactDeviceList(
+    Contact contact,
+    SignedDeviceList list, {
+    required bool persist,
+    Map<String, String>? kv,
+  }) async {
     final installed = await _withLock('devlist', () async {
-      final ok = await _installContactDeviceListLocked(contact, list,
-          persist: persist, kv: kv);
+      final ok = await _installContactDeviceListLocked(
+        contact,
+        list,
+        persist: persist,
+        kv: kv,
+      );
       if (persist) {
-        debugJudged
-            ?.add((rid: contact.rid, version: list.version, installed: ok));
+        debugJudged?.add((
+          rid: contact.rid,
+          version: list.version,
+          installed: ok,
+        ));
       }
       return ok;
     });
@@ -15794,8 +17018,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   List<({String rid, int version, bool installed})>? debugJudged;
 
   Future<bool> _installContactDeviceListLocked(
-      Contact contact, SignedDeviceList list,
-      {required bool persist, Map<String, String>? kv}) async {
+    Contact contact,
+    SignedDeviceList list, {
+    required bool persist,
+    Map<String, String>? kv,
+  }) async {
     final rid = contact.rid;
     var sigFloor = 0;
     if (persist) {
@@ -15883,21 +17110,28 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       return false;
     }
     for (final holder in verdict.evict) {
-      await _withdrawContactDeviceList(holder,
-          persist: persist,
-          alert: devlistAlertBody(DevlistAlertKind.claimedDevice, {'with': rid}));
+      await _withdrawContactDeviceList(
+        holder,
+        persist: persist,
+        alert: devlistAlertBody(DevlistAlertKind.claimedDevice, {'with': rid}),
+      );
     }
 
     if (persist) {
-      await vault.kvPut('cdev_$rid', jsonEncode(list.toJson()),
-          sensitive: false);
+      await vault.kvPut(
+        'cdev_$rid',
+        jsonEncode(list.toJson()),
+        sensitive: false,
+      );
       await vault.kvPut('cdev_ver_$rid', '${list.version}', sensitive: false);
       // Raise the floor when this list carries a verified sig2 or sig3, so a
       // later strip cannot be replayed beneath it.
-      if ((list.sig2 != null || list.sig3 != null) &&
-          list.version > sigFloor) {
-        await vault.kvPut('cdev_sigfloor_$rid', '${list.version}',
-            sensitive: false);
+      if ((list.sig2 != null || list.sig3 != null) && list.version > sigFloor) {
+        await vault.kvPut(
+          'cdev_sigfloor_$rid',
+          '${list.version}',
+          sensitive: false,
+        );
       }
       // When it arrived: the transparency grace period runs from here.
       await vault.kvPut('cdev_at_$rid', '${_now()}', sensitive: false);
@@ -15957,10 +17191,15 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             kv != null ? kv['cextra_$rid'] : await vault.kvGet('cextra_$rid');
         session = stored != null
             ? await AccountSession.fromJson(
-                acct, (jsonDecode(stored) as Map).cast<String, Object?>(),
-                intervals: _pqIntervals)
-            : await AccountSession.create(acct, const [],
-                intervals: _pqIntervals);
+                acct,
+                (jsonDecode(stored) as Map).cast<String, Object?>(),
+                intervals: _pqIntervals,
+              )
+            : await AccountSession.create(
+                acct,
+                const [],
+                intervals: _pqIntervals,
+              );
         _contactExtras[rid] = session;
       }
 
@@ -15978,7 +17217,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // the contact, not the account.
       final removed = [
         for (final r in session.targetRoutingIds.toList())
-          if (!newRids.contains(r)) r
+          if (!newRids.contains(r)) r,
       ];
       if (persist && removed.isNotEmpty) {
         final fp = await list.fingerprint();
@@ -15995,11 +17234,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             // notice only on a list its own account signed, and this is that
             // list. A notice without it — every build before this one sent
             // none — is a claim the device has no way to check.
-            final note = InnerMessage.deviceListRemoved(newMessageId(), _now(),
-                acct: list.accountEdPub,
-                v: list.version,
-                h: fp,
-                list: jsonEncode(list.toJson()));
+            final note = InnerMessage.deviceListRemoved(
+              newMessageId(),
+              _now(),
+              acct: list.accountEdPub,
+              v: list.version,
+              h: fp,
+              list: jsonEncode(list.toJson()),
+            );
             // ADR 0029: every inner message says what this device reads; the
             // notice skips the rest of the decoration (§3.6), not this.
             if (!debugPreAdr0029) note.data['dlr'] = devlistReaderLevel;
@@ -16023,7 +17265,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       }
       final appeared = [
         for (final r in newRids)
-          if (!session.targetRoutingIds.contains(r)) r
+          if (!session.targetRoutingIds.contains(r)) r,
       ];
       for (final r in removed) {
         session.removeTarget(r);
@@ -16073,7 +17315,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // 7.7a: nor has it been sent our device list. It holds at most the
       // one-device list from our code, which its own device passed on when
       // they added us, and every message we send it claims a newer one.
-      unawaited(_sendOwnListToNewDevices(contact).then((_) {}, onError: (_) {}));
+      unawaited(
+        _sendOwnListToNewDevices(contact).then((_) {}, onError: (_) {}),
+      );
     }
     return true;
   }
@@ -16143,8 +17387,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// Called under the install lock, which every install takes, so nothing
   /// else changes [_extraRidToContact] or [_provenDevices] between this
   /// answer and the writes that follow it.
-  Future<_ClaimVerdict> _judgeListClaims(Contact contact, SignedDeviceList list,
-      {required bool persist}) async {
+  Future<_ClaimVerdict> _judgeListClaims(
+    Contact contact,
+    SignedDeviceList list, {
+    required bool persist,
+  }) async {
     final acct = base64Encode(contact.accountEd);
     final mine = {
       ..._myAccountRids,
@@ -16158,7 +17405,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (p) proven.add(r);
       if (mine.contains(r)) {
         return _ClaimVerdict.refuse(
-            devlistAlertBody(DevlistAlertKind.sharedWithMe));
+          devlistAlertBody(DevlistAlertKind.sharedWithMe),
+        );
       }
       final owner = _provenDevices[r];
       if (owner != null && owner.acct != acct) {
@@ -16169,8 +17417,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       }
       final added = contacts[r];
       if (added != null && base64Encode(added.accountEd) != acct) {
-        return _ClaimVerdict.refuse(devlistAlertBody(
-            DevlistAlertKind.sharedDevice, {'with': added.rid}));
+        return _ClaimVerdict.refuse(
+          devlistAlertBody(DevlistAlertKind.sharedDevice, {'with': added.rid}),
+        );
       }
       final listedFor = _extraRidToContact[r];
       final lister = listedFor == null || listedFor == contact.rid
@@ -16181,8 +17430,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // account's list proved it, [_provenDevices] would name that account
         // and the list in hand would have been refused above.
         if (!p) {
-          return _ClaimVerdict.refuse(devlistAlertBody(
-              DevlistAlertKind.sharedDevice, {'with': lister.rid}));
+          return _ClaimVerdict.refuse(
+            devlistAlertBody(DevlistAlertKind.sharedDevice, {
+              'with': lister.rid,
+            }),
+          );
         }
         evict.add(lister.rid);
       }
@@ -16224,8 +17476,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           .map((c) => c.rid)
           .firstOrNull;
     }
-    return devlistAlertBody(DevlistAlertKind.claimedDevice,
-        {if (other != null) 'with': other});
+    return devlistAlertBody(DevlistAlertKind.claimedDevice, {
+      if (other != null) 'with': other,
+    });
   }
 
   /// ADR 0022: the devices this device has seen PROVE which account they are
@@ -16282,11 +17535,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           return;
         }
         await vault.kvPut(
-            _provenDevicesKey,
-            jsonEncode({
-              for (final e in _provenDevices.entries)
-                e.key: {'a': e.value.acct, 'l': e.value.inList ? 1 : 0},
-            }));
+          _provenDevicesKey,
+          jsonEncode({
+            for (final e in _provenDevices.entries)
+              e.key: {'a': e.value.acct, 'l': e.value.inList ? 1 : 0},
+          }),
+        );
       });
 
   /// Records that [deviceRid] proved it is in the account [acct] — in a list
@@ -16327,8 +17581,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// Under the install lock ([_installContactDeviceList]); the contact's
   /// session is changed under the conversation's lock too, in that order,
   /// as an install does.
-  Future<void> _withdrawContactDeviceList(String rid,
-      {required bool persist, String? alert}) async {
+  Future<void> _withdrawContactDeviceList(
+    String rid, {
+    required bool persist,
+    String? alert,
+  }) async {
     await _withLock(rid, () async {
       final session = _contactExtras[rid];
       final dropped = <String>{
@@ -16373,9 +17630,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         };
         if (claimants.isEmpty) return;
         for (final c in claimants) {
-          await _withdrawContactDeviceList(c,
-              persist: true,
-              alert: devlistAlertBody(DevlistAlertKind.sharedWithMe));
+          await _withdrawContactDeviceList(
+            c,
+            persist: true,
+            alert: devlistAlertBody(DevlistAlertKind.sharedWithMe),
+          );
         }
         // What is sealed to my own devices is sealed to the keys my own list
         // gives them, whichever install wrote the map last.
@@ -16413,10 +17672,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (holder == null || holder == rid) return;
       final h = contacts[holder];
       if (h == null || base64Encode(h.accountEd) == acct) return;
-      await _withdrawContactDeviceList(holder,
-          persist: true,
-          alert:
-              devlistAlertBody(DevlistAlertKind.claimedDevice, {'with': rid}));
+      await _withdrawContactDeviceList(
+        holder,
+        persist: true,
+        alert: devlistAlertBody(DevlistAlertKind.claimedDevice, {'with': rid}),
+      );
       _sealKeys[rid] = contact.bundle.xPub;
     });
   }
@@ -16490,8 +17750,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (held == null) return false;
     try {
       return SignedDeviceList.fromJson(
-              (jsonDecode(held) as Map).cast<String, Object?>())
-          .isV2Only;
+        (jsonDecode(held) as Map).cast<String, Object?>(),
+      ).isV2Only;
     } catch (_) {
       return false;
     }
@@ -16560,8 +17820,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   ///
   /// [devices], when given, narrows the fan to those of theirs
   /// ([_sendInner]).
-  Future<void> _fanToContactExtras(String rid, InnerMessage inner,
-      {Set<String>? devices}) async {
+  Future<void> _fanToContactExtras(
+    String rid,
+    InnerMessage inner, {
+    Set<String>? devices,
+  }) async {
     // Cheap check first, exactly as before: a contact with no extra devices
     // — the common case — must not pay a lock acquisition per send just to
     // discover it has nothing to do.
@@ -16595,7 +17858,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           if (to.isEmpty) return;
         }
         final sessionsBefore = {
-          for (final r in to) r: s.targetConversation(r)?.sessions.length ?? 0
+          for (final r in to) r: s.targetConversation(r)?.sessions.length ?? 0,
         };
         final fan = <FanoutMessage>[];
         final seals = <String>[];
@@ -16625,14 +17888,18 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // alike, takes the single pass it always did.
         final shapes = <String, Set<String>>{};
         for (final r in to) {
-          final strip = inner.data.containsKey('dl') &&
-              _withholdsClaimFromDevice(rid, r);
+          final strip =
+              inner.data.containsKey('dl') && _withholdsClaimFromDevice(rid, r);
           final stamp = _stampsPqsTo(rid, r);
           shapes.putIfAbsent('$strip/$stamp', () => <String>{}).add(r);
         }
         for (final group in shapes.values) {
-          fan.addAll(await s.encrypt(_bytesForDevice(inner, rid, group.first),
-              except: all.difference(group)));
+          fan.addAll(
+            await s.encrypt(
+              _bytesForDevice(inner, rid, group.first),
+              except: all.difference(group),
+            ),
+          );
         }
         // 44.3 (§18.11): a session this fan opened to one of their devices
         // forgets that it holds this one's sealing key, as on the contact's
@@ -16680,7 +17947,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // A device whose seal was refused above got neither envelope.
         sealedTo = [
           for (final r in seals)
-            if (rows.any((row) => row['rid'] == r)) r
+            if (rows.any((row) => row['rid'] == r)) r,
         ];
         queuedTo = [for (final row in rows) row['rid'] as String];
       } catch (_) {}
@@ -16703,7 +17970,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
 
   /// Inbound from a contact's non-primary device.
   Future<void> _handleExtraInbound(
-      String rid, String fromDeviceRid, String payload, RelayInbound m) async {
+    String rid,
+    String fromDeviceRid,
+    String payload,
+    RelayInbound m,
+  ) async {
     final contact = contacts[rid];
     if (contact == null || _contactExtras[rid] == null) {
       transport.ackReceived(id: m.id, from: m.from);
@@ -16741,14 +18012,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final probe = _debugOnDecrypted;
       if (probe != null &&
           await _debugPeek(
-              probe,
-              'extra',
-              fromDeviceRid,
-              () async => (await AccountSession.fromJson(
-                      await accountIdentity(),
-                      (jsonDecode(snapshot) as Map).cast<String, Object?>(),
-                      intervals: _pqIntervals))
-                  .decryptFrom(fromDeviceRid, payload))) {
+            probe,
+            'extra',
+            fromDeviceRid,
+            () async => (await AccountSession.fromJson(
+              await accountIdentity(),
+              (jsonDecode(snapshot) as Map).cast<String, Object?>(),
+              intervals: _pqIntervals,
+            ))
+                .decryptFrom(fromDeviceRid, payload),
+          )) {
         outcome = kWithheld;
         return;
       }
@@ -16778,9 +18051,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // the same for the announcement that word answered, and (44.5) for
       // this device's `pqdc`, owed to it again ([_newSessionWith]).
       if (dec.createdNewSession && !debugBuildBeforeSealingKeys) {
-        _newSessionWith(rid, fromDeviceRid,
-            startedOver:
-                _peerStartedOver(s.targetConversation(fromDeviceRid), dec));
+        _newSessionWith(
+          rid,
+          fromDeviceRid,
+          startedOver: _peerStartedOver(
+            s.targetConversation(fromDeviceRid),
+            dec,
+          ),
+        );
         try {
           await _writeSealsLocked(rid);
         } catch (_) {
@@ -16876,8 +18154,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
     try {
       if (before != null) await before;
-      await _dispatchExtraInner(contact, rid, fromDeviceRid, inner!,
-          newSession: newSession);
+      await _dispatchExtraInner(
+        contact,
+        rid,
+        fromDeviceRid,
+        inner!,
+        newSession: newSession,
+      );
     } catch (e) {
       if (_isTransientInboundFailure(e)) {
         // Put the ratchet back and leave the envelope with the relay, exactly
@@ -16911,12 +18194,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// [persist] only when the advanced state reached the disk: after a failed
   /// decrypt it never did, and writing the same bytes back would be a write
   /// per undecryptable envelope for no change.
-  Future<void> _restoreExtra(String rid, String snapshot,
-      {bool persist = false}) async {
+  Future<void> _restoreExtra(
+    String rid,
+    String snapshot, {
+    bool persist = false,
+  }) async {
     _contactExtras[rid] = await AccountSession.fromJson(
-        await accountIdentity(),
-        (jsonDecode(snapshot) as Map).cast<String, Object?>(),
-        intervals: _pqIntervals);
+      await accountIdentity(),
+      (jsonDecode(snapshot) as Map).cast<String, Object?>(),
+      intervals: _pqIntervals,
+    );
     if (persist) await _saveExtra(rid);
   }
 
@@ -16924,22 +18211,34 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// Separated from [_handleExtraInbound] so a failure anywhere in it is one
   /// catch, before the acknowledgement rather than after it.
   Future<void> _dispatchExtraInner(
-      Contact contact, String rid, String fromDeviceRid, InnerMessage message,
-      {bool newSession = false}) async {
+    Contact contact,
+    String rid,
+    String fromDeviceRid,
+    InnerMessage message, {
+    bool newSession = false,
+  }) async {
     final inner = message;
     // 44.3 (§18.11): as on the primary path, for this one of their devices
     // — a session it opened forgetting a stamp first ([newSession]) — taken
     // first in this envelope's turn, which is the order the session
     // decrypted them in, so nothing below can keep it from being taken.
     try {
-      await _takeSealNews(contact, fromDeviceRid, inner,
-          newSession: newSession);
+      await _takeSealNews(
+        contact,
+        fromDeviceRid,
+        inner,
+        newSession: newSession,
+      );
     } catch (_) {}
     // ADR 0029: what this device of theirs says it reads, before anything
     // below answers it — as on the primary door ([_onInbound]); and, as
     // there, the move it may open is weighed after any list it installs.
-    final opensMove =
-        await _noteReaderLevel(rid, fromDeviceRid, inner, moveNow: false);
+    final opensMove = await _noteReaderLevel(
+      rid,
+      fromDeviceRid,
+      inner,
+      moveNow: false,
+    );
     // 7.7a: a removal notice about my own account can ride here too.
     if (inner.kind == 'dlrm') {
       await _handleRemovalNotice(contact, inner);
@@ -17005,7 +18304,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       stored = fate != _OfferFate.refused;
     } else if (inner.kind == 'gfile' && inner.data['fid'] is String) {
       final fate = await vault.db.transaction(
-          (txn) => _persistGroupFile(contact, inner, _now(), txn: txn));
+        (txn) => _persistGroupFile(contact, inner, _now(), txn: txn),
+      );
       // Another member's reaction to it may have come first, on their
       // session; counted now that the copy is written.
       if (fate != _OfferFate.refused) {
@@ -17034,7 +18334,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // other device, a timer set there did not govern what came after, and
       // a message sent FROM a laptop was never marked delivered or read.
       await vault.db.transaction(
-          (txn) => _persistInboundKind(txn, contact, inner, _now()));
+        (txn) => _persistInboundKind(txn, contact, inner, _now()),
+      );
       notifyListeners();
     } else if (inner.kind == 'del' || inner.kind == 'gdel') {
       // A delete-for-everyone from one of the contact's other devices is the
@@ -17044,8 +18345,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // attachment their message brought and nothing another member's
       // message merely names. It used to be dropped here, so a laptop's
       // delete left the file on every other member's device.
-      await vault.db
-          .transaction((txn) => _applyDelete(contact, inner, txn: txn));
+      await vault.db.transaction(
+        (txn) => _applyDelete(contact, inner, txn: txn),
+      );
       notifyListeners();
     } else if (inner.kind == 'ginvite' || inner.kind == 'gleave') {
       if (inner.kind == 'ginvite') {
@@ -17056,8 +18358,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // Mirrored to my other devices, as the primary path mirrors one: a
       // contact's laptop that has not yet learned my laptop sends it nothing,
       // and a list my laptop never holds is one it would build on stale.
-      unawaited(_sync?.mirror(threadRid: contact.rid, dir: 'in', inner: inner) ??
-          Future<void>.value());
+      unawaited(
+        _sync?.mirror(threadRid: contact.rid, dir: 'in', inner: inner) ??
+            Future<void>.value(),
+      );
       notifyListeners();
     } else if (inner.kind == 'gsync') {
       _answerGroupSync(contact, inner.data);
@@ -17095,12 +18399,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// [primary]: the list came over the session with the device [contact] was
   /// added from — which alone may make that device's account the contact's
   /// ([_reanchorFromList]).
-  Future<void> _applyDevlistInner(Contact contact, InnerMessage inner,
-      {bool primary = false}) async {
+  Future<void> _applyDevlistInner(
+    Contact contact,
+    InnerMessage inner, {
+    bool primary = false,
+  }) async {
     try {
       final list = SignedDeviceList.fromJson(
-          (jsonDecode(inner.data['list'] as String) as Map)
-              .cast<String, Object?>());
+        (jsonDecode(inner.data['list'] as String) as Map)
+            .cast<String, Object?>(),
+      );
       // ADR 0026: a list for MY account is not theirs to install. It is
       // their answer to my question about an echo of theirs ('pdlreq') —
       // evidence, judged against this device's own records and installed
@@ -17122,8 +18430,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       }
       // A list that arrived in-band is checked against the log soon, and the
       // devices it still contains keep whatever hold they were under.
-      kt.noteContactListChanged(contact.rid,
-          stillPresent: await _routingIdsOf(list));
+      kt.noteContactListChanged(
+        contact.rid,
+        stillPresent: await _routingIdsOf(list),
+      );
     } catch (_) {}
   }
 
@@ -17178,10 +18488,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       try {
         if (_disposed) return false;
         await vault.db.update(
-            'contacts',
-            {'acct_ed': b64(account), 'dev_cert': jsonEncode(cert!.toJson())},
-            where: 'rid = ?',
-            whereArgs: [contact.rid]);
+          'contacts',
+          {'acct_ed': b64(account), 'dev_cert': jsonEncode(cert!.toJson())},
+          where: 'rid = ?',
+          whereArgs: [contact.rid],
+        );
       } catch (_) {
         return false;
       }
@@ -17213,7 +18524,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// once something commits to their key, if the signature is still
   /// missing then. Every other banner stays, and the next claim judges it.
   Future<bool> _wouldNotRaisePqListAlert(
-      String rid, Future<String?> Function(String key) get) async {
+    String rid,
+    Future<String?> Function(String key) get,
+  ) async {
     final c = contacts[rid];
     if (c == null || _nothingCommitsToPqKey(c)) return true;
     final held = int.tryParse(await get('cdev_pq_ver_$rid') ?? '') ?? 0;
@@ -17243,7 +18556,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         return {
           for (final e in (jsonDecode(stored) as Map).entries)
             if (e.key is String && e.value is num)
-              e.key as String: (e.value as num).toInt()
+              e.key as String: (e.value as num).toInt(),
         };
       } catch (_) {
         return {}; // unreadable: each device says it again with its next message
@@ -17261,8 +18574,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final own = await vault.kvGet('own_list_json');
       _ownV2Only = own != null &&
           SignedDeviceList.fromJson(
-                  (jsonDecode(own) as Map).cast<String, Object?>())
-              .isV2Only;
+            (jsonDecode(own) as Map).cast<String, Object?>(),
+          ).isV2Only;
     } catch (_) {
       _ownV2Only = false;
     }
@@ -17297,8 +18610,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final ae = await vault.kvGet('own_alert_echo');
     if (ae != null && ae.contains('|')) {
       final i = ae.indexOf('|');
-      _ownAlertEcho =
-          (int.tryParse(ae.substring(0, i)) ?? 0, ae.substring(i + 1));
+      _ownAlertEcho = (
+        int.tryParse(ae.substring(0, i)) ?? 0,
+        ae.substring(i + 1),
+      );
     }
     // What each banner stands on (ADR 0026). A banner an earlier build
     // raised has none recorded: it is shown, and dismissing it records
@@ -17336,7 +18651,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             v: ((e.value as Map)['v'] as num).toInt(),
             h: (e.value as Map)['h'] as String,
             mx: ((e.value as Map)['mx'] as num).toInt(),
-          )
+          ),
       };
     }
   }
@@ -17377,8 +18692,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       return _ownClaimMemo = (int.parse(vs), hs);
     }
     final v = await _myDevlistVersion();
-    return _ownClaimMemo =
-        (v, b64(await deviceListFingerprint(v, await myFullDeviceList())));
+    return _ownClaimMemo = (
+      v,
+      b64(await deviceListFingerprint(v, await myFullDeviceList())),
+    );
   }
 
   void _forgetOwnListClaim() => _ownClaimMemo = null;
@@ -17400,8 +18717,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // One write: the claim is read from these two rows in one query
     // ([_ownListClaim]), and finds both as they were or both as written.
     await vault.db.transaction((txn) async {
-      await vault.kvPut('own_list_v', '${list.version}',
-          sensitive: false, txn: txn);
+      await vault.kvPut(
+        'own_list_v',
+        '${list.version}',
+        sensitive: false,
+        txn: txn,
+      );
       await vault.kvPut('own_list_h', fp, sensitive: false, txn: txn);
     });
     // 7.7b self-monitoring: a list this device signed or learned is one the
@@ -17414,8 +18735,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     _forgetOwnListClaim();
     // The blob itself, so a device that cannot SIGN a list can still hand
     // over the one its account signed. See [_shareableDeviceList].
-    await vault.kvPut('own_list_json', jsonEncode(list.toJson()),
-        sensitive: false);
+    await vault.kvPut(
+      'own_list_json',
+      jsonEncode(list.toJson()),
+      sensitive: false,
+    );
     _ownV2Only = list.isV2Only; // ADR 0029: what the outbound path reads
     return true;
   }
@@ -17441,13 +18765,14 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       SignedDeviceList? list;
       try {
         list = SignedDeviceList.fromJson(
-            (jsonDecode(stored) as Map).cast<String, Object?>());
+          (jsonDecode(stored) as Map).cast<String, Object?>(),
+        );
       } catch (_) {}
       if (list != null) return (list.version, b64(await list.fingerprint()));
     }
     return (
       1,
-      b64(await deviceListFingerprint(1, [c.deviceCert ?? _legacyCertOf(c)]))
+      b64(await deviceListFingerprint(1, [c.deviceCert ?? _legacyCertOf(c)])),
     );
   }
 
@@ -17517,7 +18842,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// copy without it would keep for good, on that device, a message its
   /// sender set to go. A stamp the inner already carries is left on it.
   Uint8List _bytesForDevice(
-      InnerMessage inner, String owner, String deviceRid) {
+    InnerMessage inner,
+    String owner,
+    String deviceRid,
+  ) {
     final strip = inner.data.containsKey('dl') &&
         _withholdsClaimFromDevice(owner, deviceRid);
     final stamp = !inner.saysHoldsSealKey && _stampsPqsTo(owner, deviceRid);
@@ -17546,7 +18874,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// bundle must be the list's root device's, the device whose key IS the
   /// account key, binding that device's own ratchet key.
   Future<void> _learnRootBundle(
-      Object? raw, SignedDeviceList list, AccountIdentity me) async {
+    Object? raw,
+    SignedDeviceList list,
+    AccountIdentity me,
+  ) async {
     if (raw is! Map || me.holdsAccountRoot) return;
     try {
       final root = ContactBundle.fromJson(raw.cast<String, Object?>());
@@ -17558,9 +18889,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           !await isRootBundle(root, me.accountEdPub, rootCert)) {
         return;
       }
-      final json = jsonEncode(ContactBundle(
-              edPub: root.edPub, xPub: root.xPub, bindingSig: root.bindingSig)
-          .toJson());
+      final json = jsonEncode(
+        ContactBundle(
+          edPub: root.edPub,
+          xPub: root.xPub,
+          bindingSig: root.bindingSig,
+        ).toJson(),
+      );
       if (await vault.kvGet(rootBundleKey) == json) return;
       await vault.kvPut(rootBundleKey, json);
     } catch (_) {
@@ -17573,8 +18908,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   Future<void> _applyOwnDeviceList(InnerMessage inner) async {
     try {
       final list = SignedDeviceList.fromJson(
-          (jsonDecode(inner.data['list'] as String) as Map)
-              .cast<String, Object?>());
+        (jsonDecode(inner.data['list'] as String) as Map)
+            .cast<String, Object?>(),
+      );
       final me = await accountIdentity();
       if (base64Encode(list.accountEdPub) != base64Encode(me.accountEdPub)) {
         return;
@@ -17595,10 +18931,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // re-asserted at every reconnect is the same evidence, so a banner
         // the user dismissed does not come back for it.
         await _raiseOwnAccountAlert(
-            ownAlertBody(OwnAlertKind.olderList,
-                {'sent': list.version, 'held': knownV}),
-            olderListEvidence(
-                list.version, b64(await list.fingerprint()), knownV));
+          ownAlertBody(OwnAlertKind.olderList, {
+            'sent': list.version,
+            'held': knownV,
+          }),
+          olderListEvidence(
+            list.version,
+            b64(await list.fingerprint()),
+            knownV,
+          ),
+        );
         return;
       }
       if (list.version == knownV &&
@@ -17611,18 +18953,25 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // record kept is what lets this device's monitor of the log notice the
       // other one.
       if (_ownVersionRecordedOtherwise(
-          list.version, b64(await list.fingerprint()))) {
+        list.version,
+        b64(await list.fingerprint()),
+      )) {
         return;
       }
       final others = [
         for (final d in list.devices)
-          if (base64Encode(d.deviceEdPub) != base64Encode(me.deviceEdPub)) d
+          if (base64Encode(d.deviceEdPub) != base64Encode(me.deviceEdPub)) d,
       ];
       await vault.kvPut(
-          'my_devices', jsonEncode([for (final d in others) d.toJson()]),
-          sensitive: false);
-      await vault.kvPut('my_devlist_version', '${list.version}',
-          sensitive: false);
+        'my_devices',
+        jsonEncode([for (final d in others) d.toJson()]),
+        sensitive: false,
+      );
+      await vault.kvPut(
+        'my_devlist_version',
+        '${list.version}',
+        sensitive: false,
+      );
       await _recordOwnList(list); // which forgets the memo after its writes
       await _initSync();
       // A contact's list that named a device of mine this device had not
@@ -17682,23 +19031,27 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final held = await vault.kvGet('own_list_json');
       if (sync == null || held == null) return; // no list yet to compare
       final list = SignedDeviceList.fromJson(
-          (jsonDecode(held) as Map).cast<String, Object?>());
+        (jsonDecode(held) as Map).cast<String, Object?>(),
+      );
       if (!constantTimeEquals(list.accountEdPub, me.accountEdPub)) return;
-      final listed = list.devices
-          .where((d) => constantTimeEquals(d.deviceEdPub, me.deviceEdPub));
+      final listed = list.devices.where(
+        (d) => constantTimeEquals(d.deviceEdPub, me.deviceEdPub),
+      );
       // Not on its account's list: removed, or not listed yet.
       if (listed.isEmpty) return;
       if (await listed.first.provesPossession(me.accountEdPub)) return;
       final sentFor = int.tryParse(await vault.kvGet('pop_sent_v') ?? '');
       if (sentFor != null && sentFor >= list.version) return;
       await sync.mirror(
-          threadRid: '',
-          dir: 'pop',
-          inner: InnerMessage(
-              kind: 'devpop',
-              mid: newMessageId(),
-              ts: _now(),
-              data: {'pop': b64(await me.devicePop())}));
+        threadRid: '',
+        dir: 'pop',
+        inner: InnerMessage(
+          kind: 'devpop',
+          mid: newMessageId(),
+          ts: _now(),
+          data: {'pop': b64(await me.devicePop())},
+        ),
+      );
       await vault.kvPut('pop_sent_v', '${list.version}');
     } catch (_) {
       // Best effort: the next list this device learns asks again.
@@ -17772,8 +19125,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         if (!await proven.provesPossession(me.accountEdPub)) return false;
         devices[i] = proven;
         await vault.kvPut(
-            'my_devices', jsonEncode([for (final d in devices) d.toJson()]),
-            sensitive: false);
+          'my_devices',
+          jsonEncode([for (final d in devices) d.toJson()]),
+          sensitive: false,
+        );
         return true;
       }
       return false;
@@ -17781,12 +19136,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (!applied || debugNoProofRepublish) return;
     final hold = _popHold;
     if (hold != null && hold.rid == fromDeviceRid) _releasePopHold();
-    final json = await _signCurrentDeviceList(); // publishes unless the log has it
+    final json =
+        await _signCurrentDeviceList(); // publishes unless the log has it
     if (json == null || hold?.rid == fromDeviceRid) return;
     final list = SignedDeviceList.fromJson(
-        (jsonDecode(json) as Map).cast<String, Object?>());
+      (jsonDecode(json) as Map).cast<String, Object?>(),
+    );
     if (await kt.ownPublishAcknowledged(
-        list.version, b64(await list.fingerprint()))) {
+      list.version,
+      b64(await list.fingerprint()),
+    )) {
       await _supersedeOwnList(list.version);
     }
   }
@@ -17856,7 +19215,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       final pdl = inner.data['pdl'];
       if (pdl is Map && pdl['v'] is num && pdl['h'] is String) {
         await _observeOwnEcho(
-            rid, (pdl['v'] as num).toInt(), pdl['h'] as String);
+          rid,
+          (pdl['v'] as num).toInt(),
+          pdl['h'] as String,
+        );
       }
     } catch (_) {
       // Transient (closed vault, malformed member): skip this observation.
@@ -17892,8 +19254,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// ratchet cannot put in order is two sessions: a message on an older
   /// session handed over after one on a newer is read in its place on its own
   /// (THREAT_MODEL R14).
-  void _recordClaim(String rid, String deviceRid, InnerMessage inner,
-      {required bool outOfOrder}) {
+  void _recordClaim(
+    String rid,
+    String deviceRid,
+    InnerMessage inner, {
+    required bool outOfOrder,
+  }) {
     if (outOfOrder || !contacts.containsKey(rid)) return;
     final dl = inner.data['dl'];
     if (dl is! Map || dl['v'] is! num || dl['h'] is! String) return;
@@ -17948,7 +19314,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     _pendingOwnerEcho[rid] = (
       v: echoV,
       h: echoH,
-      seen: _pendingOwnerEcho[rid]?.seen ?? DateTime.now()
+      seen: _pendingOwnerEcho[rid]?.seen ?? DateTime.now(),
     );
     await _askForOwnList(rid, echoV, echoH);
     await _reevaluateDevlistPending();
@@ -17964,20 +19330,20 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (contact == null) return;
     final now = _now();
     var asked = _ownListAsked[rid];
-    if (asked == null ||
-        now - asked.atMs >= ownEvidenceWindow.inMilliseconds) {
+    if (asked == null || now - asked.atMs >= ownEvidenceWindow.inMilliseconds) {
       asked = (atMs: now, asked: <(int, String)>{});
     }
     _ownListAsked[rid] = asked;
     final echo = (v, h);
-    if (asked.asked.contains(echo) ||
-        asked.asked.length >= _maxOwnListAsks) {
+    if (asked.asked.contains(echo) || asked.asked.length >= _maxOwnListAsks) {
       return;
     }
     asked.asked.add(echo);
     try {
       await _sendInner(
-          contact, InnerMessage.ownListRequest(newMessageId(), now, v: v, h: h));
+        contact,
+        InnerMessage.ownListRequest(newMessageId(), now, v: v, h: h),
+      );
     } catch (_) {
       // Best-effort: with no question asked, no answer comes, and an echo
       // with no list behind it raises nothing.
@@ -18022,7 +19388,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// of the account's, dug up to be judged against records that may not
   /// reach back that far.
   Future<void> _onOwnListEvidence(
-      Contact contact, SignedDeviceList list) async {
+    Contact contact,
+    SignedDeviceList list,
+  ) async {
     final rid = contact.rid;
     // The version first, and the fingerprint only of a list that verified:
     // nothing is computed from a list before it is admitted.
@@ -18050,7 +19418,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       fp: fp,
       since: prev != null && prev.v == list.version && prev.fp == fp
           ? prev.since
-          : DateTime.now()
+          : DateTime.now(),
     );
     await _reevaluateDevlistPending();
   }
@@ -18110,8 +19478,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// dismissed it for that evidence, or it already stands on it. A banner
   /// already up keeps its words and takes the new evidence too, so that
   /// dismissing it dismisses everything it was showing.
-  Future<void> _raiseOwnAccountAlert(String body, String evidence,
-      {(int, String)? echo}) async {
+  Future<void> _raiseOwnAccountAlert(
+    String body,
+    String evidence, {
+    (int, String)? echo,
+  }) async {
     if (kt.dismissals.contains(evidence)) return;
     if (_ownAlertEvidence.contains(evidence)) return;
     ownAccountAlert ??= body;
@@ -18119,8 +19490,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (echo != null &&
         (_ownAlertEcho == null || echo.$1 >= _ownAlertEcho!.$1)) {
       _ownAlertEcho = echo;
-      await vault.kvPut('own_alert_echo', '${echo.$1}|${echo.$2}',
-          sensitive: false);
+      await vault.kvPut(
+        'own_alert_echo',
+        '${echo.$1}|${echo.$2}',
+        sensitive: false,
+      );
     }
     await vault.kvPut('own_alert', ownAccountAlert!, sensitive: false);
     await vault.kvPut('own_alert_ev', jsonEncode(_ownAlertEvidence));
@@ -18197,9 +19571,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (kt.dismissals.contains(evidence)) return;
     if (_removedAlertEvidence.contains(evidence)) return;
     _removedAlertEvidence.add(evidence);
-    final shownV = removedDeviceAlert == null
-        ? null
-        : _storedVersion(removedDeviceAlert!);
+    final shownV =
+        removedDeviceAlert == null ? null : _storedVersion(removedDeviceAlert!);
     if (shownV == null || v >= shownV) {
       removedDeviceAlert = ownAlertBody(OwnAlertKind.removed, {'v': v});
     }
@@ -18229,8 +19602,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// signed at the version it claims but over another device set — the log,
   /// and every contact that took the list from it, hold a list other than
   /// the one this root claims, and the root moves to the next version.
-  Future<void> _onOwnLatestFromLog(SignedDeviceList list,
-      {required bool reconciled}) async {
+  Future<void> _onOwnLatestFromLog(
+    SignedDeviceList list, {
+    required bool reconciled,
+  }) async {
     try {
       if (await _isRemovalEvidence(list)) {
         await _raiseRemoved(list.version, b64(await list.fingerprint()));
@@ -18241,8 +19616,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (reconciled && await holdsAccountRoot()) {
         final (v, h) = await _ownListClaim();
         if (list.version >= v && b64(await list.fingerprint()) != h) {
-          unawaited(_supersedeOwnList(list.version)
-              .then((_) {}, onError: (_) {}));
+          unawaited(
+            _supersedeOwnList(list.version).then((_) {}, onError: (_) {}),
+          );
         }
       }
       // ADR 0022: the log's copy of the current version lacks a proof of
@@ -18257,8 +19633,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         if (list.version == v &&
             b64(await list.fingerprint()) == h &&
             await _lacksHeldProof(list)) {
-          unawaited(_supersedeOwnList(list.version)
-              .then((_) {}, onError: (_) {}));
+          unawaited(
+            _supersedeOwnList(list.version).then((_) {}, onError: (_) {}),
+          );
         }
       }
     } catch (_) {
@@ -18294,8 +19671,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     try {
       final moved = await _withOwnListLock(() async {
         if (await _myDevlistVersion() > above) return false;
-        await vault.kvPut('my_devlist_version', '${above + 1}',
-            sensitive: false);
+        await vault.kvPut(
+          'my_devlist_version',
+          '${above + 1}',
+          sensitive: false,
+        );
         _forgetOwnListClaim();
         return true;
       });
@@ -18307,7 +19687,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         final c = contacts[rid];
         if (c == null) continue;
         unawaited(
-            _sendInner(c, _devlistInner(data)).then((_) {}, onError: (_) {}));
+          _sendInner(c, _devlistInner(data)).then((_) {}, onError: (_) {}),
+        );
       }
     } finally {
       _superseding = false;
@@ -18371,10 +19752,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (DateTime.now().difference(since) >= devlistGrace) {
         _pendingContact.remove(rid);
         await _setContactAlert(
-            rid,
-            devlistAlertBody(maxV < heldV
+          rid,
+          devlistAlertBody(
+            maxV < heldV
                 ? DevlistAlertKind.unconfirmed
-                : DevlistAlertKind.missingUpdate));
+                : DevlistAlertKind.missingUpdate,
+          ),
+        );
       } else {
         _scheduleDevlistRecheck();
       }
@@ -18433,9 +19817,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       } else if (now.difference(ev.since) >= devlistGrace) {
         _ownEvidence.remove(key);
         _pendingOwnerEcho.remove(key);
-        await _raiseOwnAccountAlert(ownAlertBody(OwnAlertKind.unissued),
-            unissuedEvidence(ev.v, ev.fp),
-            echo: (ev.v, ev.fp));
+        await _raiseOwnAccountAlert(
+          ownAlertBody(OwnAlertKind.unissued),
+          unissuedEvidence(ev.v, ev.fp),
+          echo: (ev.v, ev.fp),
+        );
       } else {
         anyPending = true;
       }
@@ -18455,8 +19841,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
 
   void _scheduleDevlistRecheck() {
     if (_disposed) return;
-    final due =
-        DateTime.now().add(devlistGrace + const Duration(milliseconds: 200));
+    final due = DateTime.now().add(
+      devlistGrace + const Duration(milliseconds: 200),
+    );
     // A re-check already scheduled SOONER covers this one. Blindly
     // cancelling and re-arming made the fuse a function of the last request
     // rather than the first, so one contact's steady traffic could push out
@@ -18475,8 +19862,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
     pending?.cancel();
     _devlistDueAt = due;
-    _devlistTimer = Timer(devlistGrace + const Duration(milliseconds: 200),
-        () {
+    _devlistTimer = Timer(devlistGrace + const Duration(milliseconds: 200), () {
       _devlistDueAt = null;
       unawaited(_reevaluateDevlistPending());
     });
@@ -18515,7 +19901,8 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         return;
       }
       final list = SignedDeviceList.fromJson(
-          (jsonDecode(carried) as Map).cast<String, Object?>());
+        (jsonDecode(carried) as Map).cast<String, Object?>(),
+      );
       if (!await _isRemovalEvidence(list)) {
         _refusedOwnEvidence(contact.rid);
         return;
@@ -18531,12 +19918,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final claims = _contactClaims[rid];
     if (claims == null) return;
     await vault.kvPut(
-        'cdl_claims_$rid',
-        jsonEncode({
-          for (final e in claims.entries)
-            e.key: {'v': e.value.v, 'h': e.value.h, 'mx': e.value.mx}
-        }),
-        sensitive: false);
+      'cdl_claims_$rid',
+      jsonEncode({
+        for (final e in claims.entries)
+          e.key: {'v': e.value.v, 'h': e.value.h, 'mx': e.value.mx},
+      }),
+      sensitive: false,
+    );
   }
 
   Future<void> _setContactAlert(String rid, String? msg) async {
@@ -18549,9 +19937,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
   }
 
-  String _conflictMsg(String kind) => devlistAlertBody(kind == 'rollback'
-      ? DevlistAlertKind.rollback
-      : DevlistAlertKind.conflict);
+  String _conflictMsg(String kind) => devlistAlertBody(
+        kind == 'rollback'
+            ? DevlistAlertKind.rollback
+            : DevlistAlertKind.conflict,
+      );
 
   /// The version of the device list this device believes is current for its OWN
   /// account. Exposed for diagnostics and tests.
@@ -18627,8 +20017,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         cache == null ? const <String>[] : await sweepPickerCopies(cache);
     await vault.wipe();
     if (left.isNotEmpty) {
-      throw StateError('wipe left ${left.length} picker copy(ies) in the '
-          'app cache: the device is not clean');
+      throw StateError(
+        'wipe left ${left.length} picker copy(ies) in the '
+        'app cache: the device is not clean',
+      );
     }
   }
 }
@@ -18696,8 +20088,18 @@ class _FileOffer {
   final int chunks;
   final bool voice;
   final int durSec;
-  const _FileOffer(this.fid, this.name, this.size, this.mime, this.sha256,
-      this.fk, this.fn, this.chunks, this.voice, this.durSec);
+  const _FileOffer(
+    this.fid,
+    this.name,
+    this.size,
+    this.mime,
+    this.sha256,
+    this.fk,
+    this.fn,
+    this.chunks,
+    this.voice,
+    this.durSec,
+  );
 
   /// The offer in [d], or null when §7 says no receiver may accept it.
   static _FileOffer? read(Map<String, Object?> d) {
@@ -18718,16 +20120,17 @@ class _FileOffer {
     }
     final name = d['name'], mime = d['mime'], dur = d['dur'];
     return _FileOffer(
-        fid,
-        name is String ? name : 'file',
-        size,
-        mime is String ? mime : 'application/octet-stream',
-        sha,
-        fk,
-        fn,
-        chunks,
-        d['voice'] == true,
-        dur is num && dur > 0 ? dur.toInt() : 0);
+      fid,
+      name is String ? name : 'file',
+      size,
+      mime is String ? mime : 'application/octet-stream',
+      sha,
+      fk,
+      fn,
+      chunks,
+      d['voice'] == true,
+      dur is num && dur > 0 ? dur.toInt() : 0,
+    );
   }
 
   /// The sealed `files.enc_meta` of a received offer: what the earlier
@@ -18963,8 +20366,10 @@ class _Pace {
 
   void _refill() {
     final now = _clock.elapsed;
-    _tokens = min(burst.toDouble(),
-        _tokens + (now - _at).inMicroseconds * perSecond / 1e6);
+    _tokens = min(
+      burst.toDouble(),
+      _tokens + (now - _at).inMicroseconds * perSecond / 1e6,
+    );
     _at = now;
   }
 }

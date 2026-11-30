@@ -37,7 +37,7 @@ import 'package:z_protocol/z_protocol.dart';
 
 Uint8List _unhex(String s) => Uint8List.fromList([
       for (var i = 0; i < s.length; i += 2)
-        int.parse(s.substring(i, i + 2), radix: 16)
+        int.parse(s.substring(i, i + 2), radix: 16),
     ]);
 
 Map<String, Object?> _map(Object? o) => (o as Map).cast<String, Object?>();
@@ -53,7 +53,9 @@ typedef _Found = ({String where, Map<String, Object?> json});
 void _collect(Object? node, String where, List<_Found> out) {
   if (node is Map) {
     final m = node.cast<String, Object?>();
-    if (m.containsKey('acct') && m.containsKey('ver') && m.containsKey('devs')) {
+    if (m.containsKey('acct') &&
+        m.containsKey('ver') &&
+        m.containsKey('devs')) {
       out.add((where: where, json: m));
     }
     for (final e in m.entries) {
@@ -63,7 +65,9 @@ void _collect(Object? node, String where, List<_Found> out) {
     for (var i = 0; i < node.length; i++) {
       _collect(node[i], '$where[$i]', out);
     }
-  } else if (node is String && node.startsWith('{') && node.contains('"devs"')) {
+  } else if (node is String &&
+      node.startsWith('{') &&
+      node.contains('"devs"')) {
     try {
       _collect(jsonDecode(node), '$where(json)', out);
     } on FormatException {
@@ -73,15 +77,20 @@ void _collect(Object? node, String where, List<_Found> out) {
 }
 
 Future<bool> _edVerify(Uint8List pub, Uint8List msg, Uint8List sig) =>
-    Ed25519().verify(msg,
-        signature: Signature(sig,
-            publicKey: SimplePublicKey(pub, type: KeyPairType.ed25519)));
+    Ed25519().verify(
+      msg,
+      signature: Signature(
+        sig,
+        publicKey: SimplePublicKey(pub, type: KeyPairType.ed25519),
+      ),
+    );
 
 SignedDeviceList _stripped(SignedDeviceList l) => SignedDeviceList(
-    accountEdPub: l.accountEdPub,
-    version: l.version,
-    devices: l.devices,
-    sig2: l.sig2);
+      accountEdPub: l.accountEdPub,
+      version: l.version,
+      devices: l.devices,
+      sig2: l.sig2,
+    );
 
 void main() {
   /// Every genuine dual-signed list in the vectors: found by shape anywhere in
@@ -103,12 +112,17 @@ void main() {
     final publishes = kt['publishes'] as List;
     for (var i = 0; i < publishes.length; i++) {
       final p = _map(publishes[i]);
-      final pub = _unhex(_map(accounts[p['account']])['account_ed_pub'] as String);
+      final pub = _unhex(
+        _map(accounts[p['account']])['account_ed_pub'] as String,
+      );
       final opened = await ktOpenValue(pub, _unhex(p['value'] as String));
       if (opened == null) continue;
       try {
-        _collect(jsonDecode(utf8.decode(opened)),
-            'kt/kt_log.json/publishes[$i]/value(opened)', found);
+        _collect(
+          jsonDecode(utf8.decode(opened)),
+          'kt/kt_log.json/publishes[$i]/value(opened)',
+          found,
+        );
       } on FormatException {
         // A stand-in value, not a list.
       }
@@ -133,62 +147,83 @@ void main() {
     final where = [for (final g in genuine) g.$1];
     // The scan must have found what it is for, or it proves nothing.
     expect(where, contains('v1/multidevice.json/device_list/json'));
-    expect(where, contains('v3/device_cert_v3.json/device_list/list_json(json)'));
+    expect(
+      where,
+      contains('v3/device_cert_v3.json/device_list/list_json(json)'),
+    );
     expect(where, contains('kt/kt_log.json/publishes[0]/value(opened)'));
-    expect(genuine.length, greaterThanOrEqualTo(5),
-        reason: 'the multidevice and device_cert_v3 lists, the excluded and '
-            'rolled-back ones, and the log value: $where');
+    expect(
+      genuine.length,
+      greaterThanOrEqualTo(5),
+      reason: 'the multidevice and device_cert_v3 lists, the excluded and '
+          'rolled-back ones, and the log value: $where',
+    );
 
     for (final (w, list, json) in genuine) {
       // What is left after the deletion is a genuine account signature.
       expect(
-          await _edVerify(list.accountEdPub,
-              SignedDeviceList.signingInputV2(list.version, list.devices),
-              list.sig2!),
-          isTrue,
-          reason: '$w: the sig2 left behind verifies over its own input');
-      expect(await _stripped(list).verify(), isFalse,
-          reason: '$w: with sig deleted, in code');
+        await _edVerify(
+          list.accountEdPub,
+          SignedDeviceList.signingInputV2(list.version, list.devices),
+          list.sig2!,
+        ),
+        isTrue,
+        reason: '$w: the sig2 left behind verifies over its own input',
+      );
+      expect(
+        await _stripped(list).verify(),
+        isFalse,
+        reason: '$w: with sig deleted, in code',
+      );
       final fromWire = Map.of(json)..remove('sig');
       expect(fromWire.containsKey('sig2'), isTrue);
       expect(
-          await SignedDeviceList.fromJson(
-                  _map(jsonDecode(jsonEncode(fromWire))))
-              .verify(),
-          isFalse,
-          reason: '$w: with sig deleted, from JSON');
+        await SignedDeviceList.fromJson(
+          _map(jsonDecode(jsonEncode(fromWire))),
+        ).verify(),
+        isFalse,
+        reason: '$w: with sig deleted, from JSON',
+      );
     }
   });
 
   test(
-      '2. with its ML-DSA kept, the stripped list is refused by the '
-      'post-quantum check too, though that signature still covers its bytes',
-      () async {
-    final v = _vectors('v3/device_cert_v3.json');
-    final mlPub = _unhex(_map(v['account'])['ml_pub'] as String);
-    final dl = _map(v['device_list']);
-    final list = SignedDeviceList.fromJson(
-        _map(jsonDecode(dl['list_json'] as String)));
-    final ml = HybridDeviceListSignature.fromJson(
-        _map(jsonDecode(dl['sig_json'] as String)));
-    expect(await list.verify(), isTrue);
-    expect(await ml.verifies(list, mlPub), isTrue,
-        reason: 'the genuine pair, for contrast');
+    '2. with its ML-DSA kept, the stripped list is refused by the '
+    'post-quantum check too, though that signature still covers its bytes',
+    () async {
+      final v = _vectors('v3/device_cert_v3.json');
+      final mlPub = _unhex(_map(v['account'])['ml_pub'] as String);
+      final dl = _map(v['device_list']);
+      final list = SignedDeviceList.fromJson(
+        _map(jsonDecode(dl['list_json'] as String)),
+      );
+      final ml = HybridDeviceListSignature.fromJson(
+        _map(jsonDecode(dl['sig_json'] as String)),
+      );
+      expect(await list.verify(), isTrue);
+      expect(
+        await ml.verifies(list, mlPub),
+        isTrue,
+        reason: 'the genuine pair, for contrast',
+      );
 
-    final stripped = _stripped(list);
-    // The deletion leaves the v1 input — the bytes the stage-1 ML-DSA is
-    // over — exactly as it was, so that signature still covers the stripped
-    // list: the post-quantum half cannot tell the two apart by its signature.
-    expect(
+      final stripped = _stripped(list);
+      // The deletion leaves the v1 input — the bytes the stage-1 ML-DSA is
+      // over — exactly as it was, so that signature still covers the stripped
+      // list: the post-quantum half cannot tell the two apart by its signature.
+      expect(
         pqDsaVerify(
-            mlPub,
-            SignedDeviceList.signingInput(stripped.version, stripped.devices),
-            ml.mlSig),
-        isTrue);
-    // A reader's two checks both refuse it.
-    expect(await stripped.verify(), isFalse);
-    expect(await ml.verifies(stripped, mlPub), isFalse);
-  });
+          mlPub,
+          SignedDeviceList.signingInput(stripped.version, stripped.devices),
+          ml.mlSig,
+        ),
+        isTrue,
+      );
+      // A reader's two checks both refuse it.
+      expect(await stripped.verify(), isFalse);
+      expect(await ml.verifies(stripped, mlPub), isFalse);
+    },
+  );
 
   test(
       '3. with its ML-DSA deleted too, there is nothing post-quantum to check '

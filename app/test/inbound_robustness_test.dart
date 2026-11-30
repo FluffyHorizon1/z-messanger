@@ -77,17 +77,21 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {
-          'PORT': '$port',
-          'LOG_LEVEL': 'silent',
-          'METRICS_TOKEN': 'z-apptest-metrics',
-        });
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {
+        'PORT': '$port',
+        'LOG_LEVEL': 'silent',
+        'METRICS_TOKEN': 'z-apptest-metrics',
+      },
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -116,28 +120,34 @@ void main() {
         return dirs[name] = d;
       });
 
-  Future<ChatService> start(String name,
-      {Transport Function(ZIdentity)? transportFor}) async {
+  Future<ChatService> start(
+    String name, {
+    Transport Function(ZIdentity)? transportFor,
+  }) async {
     final vault = await Vault.open(rootOverride: await dirFor(name));
     final stored = await vault.kvGet('identity');
     final id = stored == null
         ? await ZIdentity.generate()
         : await ZIdentity.fromJson(
-            (jsonDecode(stored) as Map).cast<String, Object?>());
+            (jsonDecode(stored) as Map).cast<String, Object?>(),
+          );
     if (stored == null) await vault.kvPut('identity', jsonEncode(id.toJson()));
     final svc = await ChatService.init(
-        vault: vault,
-        identity: id,
-        displayName: name,
-        transport: transportFor?.call(id) ??
-            Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'));
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: transportFor?.call(id) ??
+          Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'),
+    );
     live.add(svc);
     return svc;
   }
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {Duration timeout = const Duration(seconds: 30),
-      required String what}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    Duration timeout = const Duration(seconds: 30),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -151,8 +161,9 @@ void main() {
     // /metrics is token-gated (P1-14): the relay is spawned with
     // METRICS_TOKEN set to this value above. A refused scrape fails loudly
     // rather than reading as a relay that never empties.
-    final req =
-        await HttpClient().getUrl(Uri.parse('http://127.0.0.1:$port/metrics'));
+    final req = await HttpClient().getUrl(
+      Uri.parse('http://127.0.0.1:$port/metrics'),
+    );
     req.headers.set('authorization', 'Bearer z-apptest-metrics');
     final res = await req.close();
     final text = await res.transform(utf8.decoder).join();
@@ -169,25 +180,31 @@ void main() {
 
   /// Nothing undelivered at the relay and no client holding an outbox row:
   /// for online clients, every envelope has been processed and acknowledged.
-  Future<void> quiet(List<ChatService> all,
-      {required String what,
-      Duration timeout = const Duration(seconds: 90)}) async {
+  Future<void> quiet(
+    List<ChatService> all, {
+    required String what,
+    Duration timeout = const Duration(seconds: 90),
+  }) async {
     var calm = 0;
-    await waitUntil(() async {
-      for (final s in all) {
-        await s.flushOutbox();
-        if ((await s.vault.db.query('outbox', limit: 1)).isNotEmpty ||
-            (await s.vault.db.query('group_fanout', limit: 1)).isNotEmpty) {
+    await waitUntil(
+      () async {
+        for (final s in all) {
+          await s.flushOutbox();
+          if ((await s.vault.db.query('outbox', limit: 1)).isNotEmpty ||
+              (await s.vault.db.query('group_fanout', limit: 1)).isNotEmpty) {
+            calm = 0;
+            return false;
+          }
+        }
+        if (await metric('z_queued_envelopes') != 0) {
           calm = 0;
           return false;
         }
-      }
-      if (await metric('z_queued_envelopes') != 0) {
-        calm = 0;
-        return false;
-      }
-      return ++calm >= 3;
-    }, timeout: timeout, what: what);
+        return ++calm >= 3;
+      },
+      timeout: timeout,
+      what: what,
+    );
   }
 
   Future<void> settled(List<ChatService> all) async {
@@ -217,8 +234,10 @@ void main() {
   Future<(ChatService, ChatService)> pair(String tag) async {
     final a = await start('A$tag');
     final b = await start('B$tag');
-    await waitUntil(() => a.transport.isConnected && b.transport.isConnected,
-        what: 'both connect');
+    await waitUntil(
+      () => a.transport.isConnected && b.transport.isConnected,
+      what: 'both connect',
+    );
     await befriend(a, b);
     await settled([a, b]);
     return (a, b);
@@ -226,21 +245,30 @@ void main() {
 
   List<String> texts(ChatService s, String rid) => [
         for (final m in s.messagesByChat[rid] ?? const <ChatMessage>[])
-          if (m.kind == 'text') m.body
+          if (m.kind == 'text') m.body,
       ];
 
   /// Post raw sealed envelopes straight into [to]'s mailbox, from an anonymous
   /// socket, the way anyone holding the routing id can. Each is sealed to
   /// [to], stamped with sender [fromRid] so [to] routes it to that contact.
-  Future<void> post(ChatService to, String fromRid, List<String> transport,
-      {bool alreadySealed = false}) async {
+  Future<void> post(
+    ChatService to,
+    String fromRid,
+    List<String> transport, {
+    bool alreadySealed = false,
+  }) async {
     final c = await RelayClient.connectAnonymous(
-        'ws://127.0.0.1:$port', await ZIdentity.generate());
+      'ws://127.0.0.1:$port',
+      await ZIdentity.generate(),
+    );
     for (final p in transport) {
       final blob = alreadySealed
           ? p
           : await SealedEnvelope.seal(
-              toXPub: to.identity.xPub, fromRid: fromRid, payload: p);
+              toXPub: to.identity.xPub,
+              fromRid: fromRid,
+              payload: p,
+            );
       await c.send(to: to.myRid, id: newMessageId(), payload: blob);
     }
     await c.close();
@@ -249,75 +277,98 @@ void main() {
   /// Deliver [badBytes] to [b] as an authenticated-but-malformed inner from
   /// [a]: encrypt it on the real a→b session and post the sealed envelope.
   Future<void> deliverBadInner(
-      ChatService a, ChatService b, Uint8List badBytes) async {
+    ChatService a,
+    ChatService b,
+    Uint8List badBytes,
+  ) async {
     final sealed = await a.debugSealRaw(b.myRid, badBytes);
     await post(b, a.myRid, [sealed], alreadySealed: true);
   }
 
   Uint8List raw(String json) => Uint8List.fromList(utf8.encode(json));
 
-  test('1. wrong member types are acknowledged, and the chat goes on',
-      () async {
-    final (a, b) = await pair('1');
-    await a.sendText(b.myRid, 'before');
-    await waitUntil(() => texts(b, a.myRid).contains('before'),
-        what: 'the first message arrives');
+  test(
+    '1. wrong member types are acknowledged, and the chat goes on',
+    () async {
+      final (a, b) = await pair('1');
+      await a.sendText(b.myRid, 'before');
+      await waitUntil(
+        () => texts(b, a.myRid).contains('before'),
+        what: 'the first message arrives',
+      );
 
-    // A spread of wrong-typed members across several kinds, each a validly
-    // encrypted envelope whose plaintext an honest client would never emit.
-    final mid = newMessageId();
-    for (final bad in <String>[
-      '{"k":123,"mid":"$mid","ts":1}', // kind not a string
-      '{"k":"text","mid":"$mid","ts":1,"body":5}', // body not a string
-      '{"k":"read","mid":"$mid","ts":1,"mids":5}', // mids not a list
-      '{"k":"read","mid":"$mid","ts":1,"mids":[1,2]}', // mids not strings
-      '{"k":"del","mid":"$mid","ts":1,"mids":{"x":1}}', // mids not a list
-      '{"k":"timer","mid":"$mid","ts":1,"sec":"soon"}', // sec not a number
-      '{"k":"gmsg","mid":"$mid","ts":1,"gid":9,"body":"x"}', // gid not a string
-    ]) {
-      await deliverBadInner(a, b, raw(bad));
-    }
+      // A spread of wrong-typed members across several kinds, each a validly
+      // encrypted envelope whose plaintext an honest client would never emit.
+      final mid = newMessageId();
+      for (final bad in <String>[
+        '{"k":123,"mid":"$mid","ts":1}', // kind not a string
+        '{"k":"text","mid":"$mid","ts":1,"body":5}', // body not a string
+        '{"k":"read","mid":"$mid","ts":1,"mids":5}', // mids not a list
+        '{"k":"read","mid":"$mid","ts":1,"mids":[1,2]}', // mids not strings
+        '{"k":"del","mid":"$mid","ts":1,"mids":{"x":1}}', // mids not a list
+        '{"k":"timer","mid":"$mid","ts":1,"sec":"soon"}', // sec not a number
+        '{"k":"gmsg","mid":"$mid","ts":1,"gid":9,"body":"x"}', // gid not a string
+      ]) {
+        await deliverBadInner(a, b, raw(bad));
+      }
 
-    await quiet([a, b], what: 'the malformed envelopes drain');
-    expect(await metric('z_queued_envelopes'), 0,
-        reason: 'no malformed envelope is left wedging the mailbox');
+      await quiet([a, b], what: 'the malformed envelopes drain');
+      expect(
+        await metric('z_queued_envelopes'),
+        0,
+        reason: 'no malformed envelope is left wedging the mailbox',
+      );
 
-    await a.sendText(b.myRid, 'after');
-    await waitUntil(() => texts(b, a.myRid).contains('after'),
-        what: 'the next valid message arrives');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      await a.sendText(b.myRid, 'after');
+      await waitUntil(
+        () => texts(b, a.myRid).contains('after'),
+        what: 'the next valid message arrives',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  test('2. a non-finite number is acknowledged, and the chat goes on',
-      () async {
-    final (a, b) = await pair('2');
-    await a.sendText(b.myRid, 'before');
-    await waitUntil(() => texts(b, a.myRid).contains('before'),
-        what: 'the first message arrives');
+  test(
+    '2. a non-finite number is acknowledged, and the chat goes on',
+    () async {
+      final (a, b) = await pair('2');
+      await a.sendText(b.myRid, 'before');
+      await waitUntil(
+        () => texts(b, a.myRid).contains('before'),
+        what: 'the first message arrives',
+      );
 
-    final mid = newMessageId();
-    for (final bad in <String>[
-      '{"k":"text","mid":"$mid","ts":1e999,"body":"hi"}', // ts not finite
-      '{"k":"text","mid":"$mid","ts":1,"ttl":1e999,"body":"hi"}', // ttl
-      '{"k":"timer","mid":"$mid","ts":1,"sec":1e999}', // a kind member
-      '{"k":"text","mid":"$mid","ts":1,"body":"x","dl":{"v":1e999,"h":"z"}}',
-    ]) {
-      await deliverBadInner(a, b, raw(bad));
-    }
+      final mid = newMessageId();
+      for (final bad in <String>[
+        '{"k":"text","mid":"$mid","ts":1e999,"body":"hi"}', // ts not finite
+        '{"k":"text","mid":"$mid","ts":1,"ttl":1e999,"body":"hi"}', // ttl
+        '{"k":"timer","mid":"$mid","ts":1,"sec":1e999}', // a kind member
+        '{"k":"text","mid":"$mid","ts":1,"body":"x","dl":{"v":1e999,"h":"z"}}',
+      ]) {
+        await deliverBadInner(a, b, raw(bad));
+      }
 
-    await quiet([a, b], what: 'the non-finite envelopes drain');
-    expect(await metric('z_queued_envelopes'), 0);
+      await quiet([a, b], what: 'the non-finite envelopes drain');
+      expect(await metric('z_queued_envelopes'), 0);
 
-    await a.sendText(b.myRid, 'after');
-    await waitUntil(() => texts(b, a.myRid).contains('after'),
-        what: 'the next valid message arrives');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      await a.sendText(b.myRid, 'after');
+      await waitUntil(
+        () => texts(b, a.myRid).contains('after'),
+        what: 'the next valid message arrives',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  test('3. an opener with a wrong-length key is acknowledged and leaves no '
+  test(
+      '3. an opener with a wrong-length key is acknowledged and leaves no '
       'session', () async {
     final (a, b) = await pair('3');
     await a.sendText(b.myRid, 'before');
-    await waitUntil(() => texts(b, a.myRid).contains('before'),
-        what: 'the first message arrives');
+    await waitUntil(
+      () => texts(b, a.myRid).contains('before'),
+      what: 'the first message arrives',
+    );
     final sessionsBefore = b.debugConversation(a.myRid)!.sessions.length;
 
     // A session opener whose ephemeral key is 31 bytes, not 32: it can never
@@ -326,203 +377,282 @@ void main() {
     // matches the key, so the check it fails is the length.
     final ek = randomBytes(31);
     final sid = await sessionIdFromEk(ek);
-    final opener = base64Encode(utf8.encode(jsonEncode({
-      'v': 1,
-      't': 'r',
-      'sid': sid,
-      'ek': b64(ek),
-      'h': {'dh': b64(randomBytes(32)), 'n': 0, 'pn': 0},
-      'n': b64(Uint8List(24)),
-      'ct': b64(Uint8List(16)),
-      'mac': b64(Uint8List(16)),
-    })));
+    final opener = base64Encode(
+      utf8.encode(
+        jsonEncode({
+          'v': 1,
+          't': 'r',
+          'sid': sid,
+          'ek': b64(ek),
+          'h': {'dh': b64(randomBytes(32)), 'n': 0, 'pn': 0},
+          'n': b64(Uint8List(24)),
+          'ct': b64(Uint8List(16)),
+          'mac': b64(Uint8List(16)),
+        }),
+      ),
+    );
     await post(b, a.myRid, [opener]);
 
     await quiet([a, b], what: 'the malformed opener drains');
-    expect(await metric('z_queued_envelopes'), 0,
-        reason: 'the opener is acknowledged, not left wedging the mailbox');
-    expect(b.debugConversation(a.myRid)!.sessions.length, sessionsBefore,
-        reason: 'a failed opener commits no session');
+    expect(
+      await metric('z_queued_envelopes'),
+      0,
+      reason: 'the opener is acknowledged, not left wedging the mailbox',
+    );
+    expect(
+      b.debugConversation(a.myRid)!.sessions.length,
+      sessionsBefore,
+      reason: 'a failed opener commits no session',
+    );
 
     await a.sendText(b.myRid, 'after');
-    await waitUntil(() => texts(b, a.myRid).contains('after'),
-        what: 'the next valid message arrives');
+    await waitUntil(
+      () => texts(b, a.myRid).contains('after'),
+      what: 'the next valid message arrives',
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('4. 300 malformed envelopes do not fill the mailbox', () async {
-    final (a, b) = await pair('4');
-    for (var i = 0; i < 300; i++) {
-      await deliverBadInner(
-          a, b, raw('{"k":"text","mid":"${newMessageId()}","ts":1,"body":$i}'));
-    }
-    await quiet([a, b], what: 'all 300 malformed envelopes drain',
-        timeout: const Duration(minutes: 3));
-    expect(await metric('z_queued_envelopes'), 0,
-        reason: '300 malformed envelopes leave nothing queued');
+  test(
+    '4. 300 malformed envelopes do not fill the mailbox',
+    () async {
+      final (a, b) = await pair('4');
+      for (var i = 0; i < 300; i++) {
+        await deliverBadInner(
+          a,
+          b,
+          raw('{"k":"text","mid":"${newMessageId()}","ts":1,"body":$i}'),
+        );
+      }
+      await quiet(
+        [a, b],
+        what: 'all 300 malformed envelopes drain',
+        timeout: const Duration(minutes: 3),
+      );
+      expect(
+        await metric('z_queued_envelopes'),
+        0,
+        reason: '300 malformed envelopes leave nothing queued',
+      );
 
-    await a.sendText(b.myRid, 'survivor');
-    await waitUntil(() => texts(b, a.myRid).contains('survivor'),
-        what: 'a valid message after the flood arrives');
-  }, timeout: const Timeout(Duration(minutes: 5)));
+      await a.sendText(b.myRid, 'survivor');
+      await waitUntil(
+        () => texts(b, a.myRid).contains('survivor'),
+        what: 'a valid message after the flood arrives',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 
-  test('5. a transient vault failure on self-sync is redelivered, not lost',
-      () async {
-    // A phone holding the account root, a laptop linked to it, and a contact.
-    final phone = await start('phone5');
-    final carol = await start('carol5');
-    await waitUntil(
+  test(
+    '5. a transient vault failure on self-sync is redelivered, not lost',
+    () async {
+      // A phone holding the account root, a laptop linked to it, and a contact.
+      final phone = await start('phone5');
+      final carol = await start('carol5');
+      await waitUntil(
         () => phone.transport.isConnected && carol.transport.isConnected,
-        what: 'phone and carol connect');
+        what: 'phone and carol connect',
+      );
 
-    final account = await phone.accountIdentity();
-    final laptopId = await ZIdentity.generate();
-    final laptopCert = await account.signDeviceCert(
+      final account = await phone.accountIdentity();
+      final laptopId = await ZIdentity.generate();
+      final laptopCert = await account.signDeviceCert(
         deviceEdPub: laptopId.edPub,
         deviceXPub: laptopId.xPub,
-        deviceId: 'laptop');
-    final lvault = await Vault.open(rootOverride: await dirFor('laptop5'));
-    await lvault.kvPut('identity', jsonEncode(laptopId.toJson()));
-    final myMl = await phone.pqAccountPublic();
-    final acct = myMl == null ? account : account.withAccountMlPub(myMl);
-    final enrolled = await AccountIdentity.fromEnrollment(
-      accountEdPub: acct.accountEdPub,
-      accountMlPub: acct.accountMlPub,
-      deviceEdSeed: laptopId.edSeed,
-      deviceXSeed: laptopId.xSeed,
-      deviceId: 'laptop',
-      deviceCert: laptopCert,
-    );
-    await lvault.kvPut('account', jsonEncode(enrolled.toJson()));
-    await lvault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
-    final laptop = await ChatService.init(
+        deviceId: 'laptop',
+      );
+      final lvault = await Vault.open(rootOverride: await dirFor('laptop5'));
+      await lvault.kvPut('identity', jsonEncode(laptopId.toJson()));
+      final myMl = await phone.pqAccountPublic();
+      final acct = myMl == null ? account : account.withAccountMlPub(myMl);
+      final enrolled = await AccountIdentity.fromEnrollment(
+        accountEdPub: acct.accountEdPub,
+        accountMlPub: acct.accountMlPub,
+        deviceEdSeed: laptopId.edSeed,
+        deviceXSeed: laptopId.xSeed,
+        deviceId: 'laptop',
+        deviceCert: laptopCert,
+      );
+      await lvault.kvPut('account', jsonEncode(enrolled.toJson()));
+      await lvault.kvPut(
+        'my_devices',
+        jsonEncode([account.deviceCert.toJson()]),
+        sensitive: false,
+      );
+      final laptop = await ChatService.init(
         vault: lvault,
         identity: laptopId,
         displayName: 'laptop',
-        transport:
-            Transport(identity: laptopId, serverUrl: 'ws://127.0.0.1:$port'));
-    live.add(laptop);
-    await waitUntil(() => laptop.transport.isConnected, what: 'laptop connects');
-    await phone.addMyDevice(laptopCert);
-    // Befriend Carol AFTER linking, so the phone mirrors the new contact to
-    // the laptop — the laptop must hold Carol to file her mirrored message.
-    await befriend(phone, carol);
-    await settled([phone, carol]);
-    await waitUntil(() => laptop.contacts.containsKey(carol.myRid),
-        what: 'the laptop learns Carol');
-    // Let the link settle completely, so the ONLY thing queued for the laptop
-    // while it is away below is Carol's mirror — and the armed failure hits
-    // that envelope and no other.
-    await quiet([phone, carol, laptop], what: 'the link settles');
+        transport: Transport(
+          identity: laptopId,
+          serverUrl: 'ws://127.0.0.1:$port',
+        ),
+      );
+      live.add(laptop);
+      await waitUntil(
+        () => laptop.transport.isConnected,
+        what: 'laptop connects',
+      );
+      await phone.addMyDevice(laptopCert);
+      // Befriend Carol AFTER linking, so the phone mirrors the new contact to
+      // the laptop — the laptop must hold Carol to file her mirrored message.
+      await befriend(phone, carol);
+      await settled([phone, carol]);
+      await waitUntil(
+        () => laptop.contacts.containsKey(carol.myRid),
+        what: 'the laptop learns Carol',
+      );
+      // Let the link settle completely, so the ONLY thing queued for the laptop
+      // while it is away below is Carol's mirror — and the armed failure hits
+      // that envelope and no other.
+      await quiet([phone, carol, laptop], what: 'the link settles');
 
-    // The laptop goes offline; Carol speaks; the phone mirrors it to the
-    // laptop, which queues at the relay for the offline laptop.
-    await laptop.transport.stop();
-    await waitUntil(() => !laptop.transport.isConnected,
-        what: 'the laptop is offline');
-    await carol.sendText(phone.myRid, 'while the laptop was away');
-    await waitUntil(
+      // The laptop goes offline; Carol speaks; the phone mirrors it to the
+      // laptop, which queues at the relay for the offline laptop.
+      await laptop.transport.stop();
+      await waitUntil(
+        () => !laptop.transport.isConnected,
+        what: 'the laptop is offline',
+      );
+      await carol.sendText(phone.myRid, 'while the laptop was away');
+      await waitUntil(
         () => texts(phone, carol.myRid).contains('while the laptop was away'),
-        what: 'the phone received and mirrored it');
+        what: 'the phone received and mirrored it',
+      );
 
-    // Arm a one-shot vault-write failure, then bring the laptop back: the
-    // relay flushes the mirror, and the first store of it fails. On the old
-    // code that failure was swallowed and the envelope acknowledged away —
-    // the message lost from the relay and the device both. Now it is left
-    // with the relay, so a reconnect redelivers it and it lands.
-    expect(laptop.debugFailNextSyncSave(), isTrue,
-        reason: 'the laptop has self-sync (a device is linked)');
-    laptop.transport.start();
-    // The first flush delivers the mirror and its store fails once.
-    await waitUntil(() => laptop.debugSyncSaveFailures == 1,
+      // Arm a one-shot vault-write failure, then bring the laptop back: the
+      // relay flushes the mirror, and the first store of it fails. On the old
+      // code that failure was swallowed and the envelope acknowledged away —
+      // the message lost from the relay and the device both. Now it is left
+      // with the relay, so a reconnect redelivers it and it lands.
+      expect(
+        laptop.debugFailNextSyncSave(),
+        isTrue,
+        reason: 'the laptop has self-sync (a device is linked)',
+      );
+      laptop.transport.start();
+      // The first flush delivers the mirror and its store fails once.
+      await waitUntil(
+        () => laptop.debugSyncSaveFailures == 1,
         what: 'the transient save failure fired on first delivery',
-        timeout: const Duration(seconds: 60));
-    // The envelope was left with the relay (not acknowledged away). The
-    // in-process relay reflushes only on a reconnect, so bounce the link to
-    // trigger the redelivery; the one-shot is spent, so this store succeeds
-    // and the message lands. On the old code the first delivery acknowledged
-    // the envelope away, so this reconnect brings nothing and the message is
-    // gone for good.
-    await laptop.transport.stop();
-    await waitUntil(() => !laptop.transport.isConnected, what: 'laptop offline');
-    laptop.transport.start();
-    await waitUntil(
+        timeout: const Duration(seconds: 60),
+      );
+      // The envelope was left with the relay (not acknowledged away). The
+      // in-process relay reflushes only on a reconnect, so bounce the link to
+      // trigger the redelivery; the one-shot is spent, so this store succeeds
+      // and the message lands. On the old code the first delivery acknowledged
+      // the envelope away, so this reconnect brings nothing and the message is
+      // gone for good.
+      await laptop.transport.stop();
+      await waitUntil(
+        () => !laptop.transport.isConnected,
+        what: 'laptop offline',
+      );
+      laptop.transport.start();
+      await waitUntil(
         () => texts(laptop, carol.myRid).contains('while the laptop was away'),
         what: 'the mirrored message survives a transient save failure',
-        timeout: const Duration(seconds: 90));
-  }, timeout: const Timeout(Duration(minutes: 5)));
+        timeout: const Duration(seconds: 90),
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 
-  test('6. the outbox retries after an internal refusal', () async {
-    // A transport whose sends are refused with `internal` a few times while
-    // the link is up, then succeed. The relay never says why in a way the
-    // sender can match to one envelope, so the outbox used to stop until the
-    // next reconnect; now it comes back on its own backoff timer.
-    var failsLeft = 0; // clean setup; the refusals are armed just before the send
-    final a = await start('A6', transportFor: (id) {
-      return _FlakyTransport(id, 'ws://127.0.0.1:$port', () {
-        if (failsLeft > 0) {
-          failsLeft--;
-          return true;
-        }
-        return false;
-      });
-    });
-    final b = await start('B6');
-    await waitUntil(() => a.transport.isConnected && b.transport.isConnected,
-        what: 'both connect');
-    a.outboxRetryDelay = const Duration(milliseconds: 400);
-    await befriend(a, b);
-    await settled([a, b]);
+  test(
+    '6. the outbox retries after an internal refusal',
+    () async {
+      // A transport whose sends are refused with `internal` a few times while
+      // the link is up, then succeed. The relay never says why in a way the
+      // sender can match to one envelope, so the outbox used to stop until the
+      // next reconnect; now it comes back on its own backoff timer.
+      var failsLeft =
+          0; // clean setup; the refusals are armed just before the send
+      final a = await start(
+        'A6',
+        transportFor: (id) {
+          return _FlakyTransport(id, 'ws://127.0.0.1:$port', () {
+            if (failsLeft > 0) {
+              failsLeft--;
+              return true;
+            }
+            return false;
+          });
+        },
+      );
+      final b = await start('B6');
+      await waitUntil(
+        () => a.transport.isConnected && b.transport.isConnected,
+        what: 'both connect',
+      );
+      a.outboxRetryDelay = const Duration(milliseconds: 400);
+      await befriend(a, b);
+      await settled([a, b]);
 
-    failsLeft = 3; // now arm the refusals for the real send
-    await a.sendText(b.myRid, 'through the internal errors');
-    await waitUntil(
+      failsLeft = 3; // now arm the refusals for the real send
+      await a.sendText(b.myRid, 'through the internal errors');
+      await waitUntil(
         () => texts(b, a.myRid).contains('through the internal errors'),
         what: 'the outbox retried past the internal refusals',
-        timeout: const Duration(seconds: 60));
-    expect(a.transport.isConnected, isTrue,
-        reason: 'no reconnect was needed: the retry timer did it');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+        timeout: const Duration(seconds: 60),
+      );
+      expect(
+        a.transport.isConnected,
+        isTrue,
+        reason: 'no reconnect was needed: the retry timer did it',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  test('7. a held 1:1 edit is delivered when the conflict is answered',
-      () async {
-    final (a, b) = await pair('7');
-    await a.sendText(b.myRid, 'original');
-    await waitUntil(() => texts(b, a.myRid).contains('original'),
-        what: 'the original arrives');
-    final mid = a.messagesByChat[b.myRid]!
-        .firstWhere((m) => m.body == 'original')
-        .mid;
+  test(
+    '7. a held 1:1 edit is delivered when the conflict is answered',
+    () async {
+      final (a, b) = await pair('7');
+      await a.sendText(b.myRid, 'original');
+      await waitUntil(
+        () => texts(b, a.myRid).contains('original'),
+        what: 'the original arrives',
+      );
+      final mid = a.messagesByChat[b.myRid]!
+          .firstWhere((m) => m.body == 'original')
+          .mid;
 
-    // A transparency conflict holds sends to B. The edit applies locally at
-    // once; the send is held.
-    a.kt.debugForceConflict(b.myRid);
-    expect(a.kt.sendsHeld(b.myRid), isTrue);
-    await a.editMessage(b.myRid, mid, 'edited while held');
-    // The edit is applied locally and queued durably, not sent, while the
-    // conflict stands: an observable (a fan-out row for B) rather than a wait.
-    await waitUntil(
-        () async => (await a.vault.db.query('group_fanout',
-                where: 'rid = ?', whereArgs: [b.myRid]))
+      // A transparency conflict holds sends to B. The edit applies locally at
+      // once; the send is held.
+      a.kt.debugForceConflict(b.myRid);
+      expect(a.kt.sendsHeld(b.myRid), isTrue);
+      await a.editMessage(b.myRid, mid, 'edited while held');
+      // The edit is applied locally and queued durably, not sent, while the
+      // conflict stands: an observable (a fan-out row for B) rather than a wait.
+      await waitUntil(
+        () async => (await a.vault.db.query(
+          'group_fanout',
+          where: 'rid = ?',
+          whereArgs: [b.myRid],
+        ))
             .isNotEmpty,
-        what: 'the held edit is queued durably');
-    expect(
+        what: 'the held edit is queued durably',
+      );
+      expect(
         b.messagesByChat[a.myRid]!.firstWhere((m) => m.mid == mid).body,
         'original',
-        reason: 'the edit is held, not delivered, while the conflict stands');
+        reason: 'the edit is held, not delivered, while the conflict stands',
+      );
 
-    // Answer the conflict: the held edit drains and reaches B.
-    await a.kt.acknowledgeConflict(b.myRid);
-    await waitUntil(
+      // Answer the conflict: the held edit drains and reaches B.
+      await a.kt.acknowledgeConflict(b.myRid);
+      await waitUntil(
         () =>
-            b.messagesByChat[a.myRid]!
-                .firstWhere((m) => m.mid == mid)
-                .body ==
+            b.messagesByChat[a.myRid]!.firstWhere((m) => m.mid == mid).body ==
             'edited while held',
-        what: 'the held edit is delivered once the conflict is answered');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+        what: 'the held edit is delivered once the conflict is answered',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  test('8. what a contact names ahead of its message is kept only within '
+  test(
+      '8. what a contact names ahead of its message is kept only within '
       'bounds', () async {
     final (a, b) = await pair('8');
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -543,13 +673,7 @@ void main() {
         'emo': '👍',
         'gid': text,
       },
-      {
-        'k': 'react',
-        'mid': newMessageId(),
-        'ts': now,
-        'rt': long,
-        'emo': '👍',
-      },
+      {'k': 'react', 'mid': newMessageId(), 'ts': now, 'rt': long, 'emo': '👍'},
       {
         'k': 'dlv',
         'mid': newMessageId(),
@@ -571,28 +695,41 @@ void main() {
     // receipt naming that id. Not the reaction or the receipts naming the
     // over-long one.
     final held = b.debugEarlyHeld;
-    expect({
-      'reactions': [
-        for (final r in held.reactions)
-          (r.thread, r.mid, r.sender, r.gid?.length),
-      ],
-      'receipts': [
-        for (final m in held.receipts) m.length > 64 ? '${m.length} chars' : m,
-      ],
-    }, {
-      'reactions': [(a.myRid, ahead, a.myRid, null)],
-      'receipts': [ahead],
-    }, reason: 'held within bounds: no over-long id, and no gid kept');
+    expect(
+      {
+        'reactions': [
+          for (final r in held.reactions)
+            (r.thread, r.mid, r.sender, r.gid?.length),
+        ],
+        'receipts': [
+          for (final m in held.receipts)
+            m.length > 64 ? '${m.length} chars' : m,
+        ],
+      },
+      {
+        'reactions': [(a.myRid, ahead, a.myRid, null)],
+        'receipts': [ahead],
+      },
+      reason: 'held within bounds: no over-long id, and no gid kept',
+    );
 
     // What is kept still counts when its message lands.
     await a.debugSendRawInner(
-        b.myRid, InnerMessage.text(ahead, now, 'the one it named'));
-    await waitUntil(() => b.debugEarlyHeld.reactions.isEmpty,
-        what: 'the message lands and takes the reaction kept for it');
-    final named =
-        (await b.loadMessages(a.myRid)).firstWhere((m) => m.mid == ahead);
-    expect({for (final r in named.reactions) r.senderRid: r.emoji},
-        {a.myRid: '👍'});
+      b.myRid,
+      InnerMessage.text(ahead, now, 'the one it named'),
+    );
+    await waitUntil(
+      () => b.debugEarlyHeld.reactions.isEmpty,
+      what: 'the message lands and takes the reaction kept for it',
+    );
+    final named = (await b.loadMessages(
+      a.myRid,
+    ))
+        .firstWhere((m) => m.mid == ahead);
+    expect(
+      {for (final r in named.reactions) r.senderRid: r.emoji},
+      {a.myRid: '👍'},
+    );
   }, timeout: const Timeout(Duration(minutes: 3)));
 }
 
@@ -604,8 +741,11 @@ class _FlakyTransport extends Transport {
   final bool Function() shouldFail;
 
   @override
-  Future<void> send(
-      {required String to, required String id, required String payload}) {
+  Future<void> send({
+    required String to,
+    required String id,
+    required String payload,
+  }) {
     if (shouldFail()) {
       throw RelayException('internal');
     }

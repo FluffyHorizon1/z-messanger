@@ -40,13 +40,17 @@ void main() {
     final portProbe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = portProbe.port;
     await portProbe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -70,8 +74,10 @@ void main() {
     final vault = await Vault.open(rootOverride: dir);
     final identity = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(identity.toJson()));
-    final transport =
-        Transport(identity: identity, serverUrl: 'ws://127.0.0.1:$port');
+    final transport = Transport(
+      identity: identity,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
       vault: vault,
       identity: identity,
@@ -81,8 +87,10 @@ void main() {
     return svc;
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 20)}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -92,72 +100,76 @@ void main() {
     }
   }
 
-  test('concurrent bidirectional sends never lose or corrupt messages',
-      () async {
-    final alice = await makeClient('alice');
-    final bob = await makeClient('bob');
+  test(
+    'concurrent bidirectional sends never lose or corrupt messages',
+    () async {
+      final alice = await makeClient('alice');
+      final bob = await makeClient('bob');
 
-    // Wait for both to link to the relay.
-    await waitUntil(() =>
-        alice.transport.isConnected && bob.transport.isConnected);
+      // Wait for both to link to the relay.
+      await waitUntil(
+        () => alice.transport.isConnected && bob.transport.isConnected,
+      );
 
-    // Exchange verified contact codes both ways.
-    final aliceCode = await alice.myContactCode();
-    final bobCode = await bob.myContactCode();
-    await alice.addContactFromCode(bobCode);
-    await bob.addContactFromCode(aliceCode);
-    final aliceRid = alice.myRid;
-    final bobRid = bob.myRid;
+      // Exchange verified contact codes both ways.
+      final aliceCode = await alice.myContactCode();
+      final bobCode = await bob.myContactCode();
+      await alice.addContactFromCode(bobCode);
+      await bob.addContactFromCode(aliceCode);
+      final aliceRid = alice.myRid;
+      final bobRid = bob.myRid;
 
-    // Let the initial hello handshake settle.
-    await Future<void>.delayed(const Duration(seconds: 1));
+      // Let the initial hello handshake settle.
+      await Future<void>.delayed(const Duration(seconds: 1));
 
-    const n = 15;
-    // Fire a burst from BOTH sides concurrently — the stressful case that used
-    // to corrupt the ratchet.
-    final futures = <Future<void>>[];
-    for (var i = 0; i < n; i++) {
-      futures.add(alice.sendText(bobRid, 'a$i'));
-      futures.add(bob.sendText(aliceRid, 'b$i'));
-    }
-    await Future.wait(futures);
+      const n = 15;
+      // Fire a burst from BOTH sides concurrently — the stressful case that used
+      // to corrupt the ratchet.
+      final futures = <Future<void>>[];
+      for (var i = 0; i < n; i++) {
+        futures.add(alice.sendText(bobRid, 'a$i'));
+        futures.add(bob.sendText(aliceRid, 'b$i'));
+      }
+      await Future.wait(futures);
 
-    // Bob must receive all of Alice's a0..a14; Alice all of Bob's b0..b14.
-    Future<List<String>> incoming(ChatService svc, String rid) async {
-      final msgs = await svc.loadMessages(rid);
-      return msgs
-          .where((m) => !m.outgoing && m.kind == 'text')
-          .map((m) => m.body)
-          .toList();
-    }
+      // Bob must receive all of Alice's a0..a14; Alice all of Bob's b0..b14.
+      Future<List<String>> incoming(ChatService svc, String rid) async {
+        final msgs = await svc.loadMessages(rid);
+        return msgs
+            .where((m) => !m.outgoing && m.kind == 'text')
+            .map((m) => m.body)
+            .toList();
+      }
 
-    // Poll until Bob and Alice have all 15 inbound, or timeout.
-    await waitUntil(() {
-      final bobGot = bob.messagesByChat[aliceRid]
-              ?.where((m) => !m.outgoing && m.kind == 'text')
-              .length ??
-          0;
-      final aliceGot = alice.messagesByChat[bobRid]
-              ?.where((m) => !m.outgoing && m.kind == 'text')
-              .length ??
-          0;
-      return bobGot >= n && aliceGot >= n;
-    });
+      // Poll until Bob and Alice have all 15 inbound, or timeout.
+      await waitUntil(() {
+        final bobGot = bob.messagesByChat[aliceRid]
+                ?.where((m) => !m.outgoing && m.kind == 'text')
+                .length ??
+            0;
+        final aliceGot = alice.messagesByChat[bobRid]
+                ?.where((m) => !m.outgoing && m.kind == 'text')
+                .length ??
+            0;
+        return bobGot >= n && aliceGot >= n;
+      });
 
-    final bobInbox = await incoming(bob, aliceRid);
-    final aliceInbox = await incoming(alice, bobRid);
+      final bobInbox = await incoming(bob, aliceRid);
+      final aliceInbox = await incoming(alice, bobRid);
 
-    // No loss, no duplication.
-    expect(bobInbox.length, n, reason: 'Bob lost/dup messages: $bobInbox');
-    expect(aliceInbox.length, n, reason: 'Alice lost/dup: $aliceInbox');
-    expect(bobInbox.toSet(), {for (var i = 0; i < n; i++) 'a$i'});
-    expect(aliceInbox.toSet(), {for (var i = 0; i < n; i++) 'b$i'});
+      // No loss, no duplication.
+      expect(bobInbox.length, n, reason: 'Bob lost/dup messages: $bobInbox');
+      expect(aliceInbox.length, n, reason: 'Alice lost/dup: $aliceInbox');
+      expect(bobInbox.toSet(), {for (var i = 0; i < n; i++) 'a$i'});
+      expect(aliceInbox.toSet(), {for (var i = 0; i < n; i++) 'b$i'});
 
-    // In-order (ratchet indices preserved).
-    expect(bobInbox, [for (var i = 0; i < n; i++) 'a$i']);
-    expect(aliceInbox, [for (var i = 0; i < n; i++) 'b$i']);
+      // In-order (ratchet indices preserved).
+      expect(bobInbox, [for (var i = 0; i < n; i++) 'a$i']);
+      expect(aliceInbox, [for (var i = 0; i < n; i++) 'b$i']);
 
-    await alice.transport.stop();
-    await bob.transport.stop();
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      await alice.transport.stop();
+      await bob.transport.stop();
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }

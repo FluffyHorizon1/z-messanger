@@ -10,8 +10,11 @@ import 'dart:typed_data';
 const int voiceSampleRate = 16000;
 
 /// Wrap little-endian 16-bit PCM in a canonical 44-byte WAV header.
-Uint8List wavFromPcm16(Uint8List pcm,
-    {int sampleRate = voiceSampleRate, int channels = 1}) {
+Uint8List wavFromPcm16(
+  Uint8List pcm, {
+  int sampleRate = voiceSampleRate,
+  int channels = 1,
+}) {
   final byteRate = sampleRate * channels * 2;
   final b = BytesBuilder();
   void u32(int v) =>
@@ -36,8 +39,11 @@ Uint8List wavFromPcm16(Uint8List pcm,
 
 /// Whole seconds (rounded up, so a sent note never reads 0:00) of a PCM16
 /// buffer at [sampleRate].
-int pcm16DurationSec(int pcmByteLength,
-    {int sampleRate = voiceSampleRate, int channels = 1}) {
+int pcm16DurationSec(
+  int pcmByteLength, {
+  int sampleRate = voiceSampleRate,
+  int channels = 1,
+}) {
   final bytesPerSec = sampleRate * channels * 2;
   return ((pcmByteLength + bytesPerSec - 1) ~/ bytesPerSec);
 }

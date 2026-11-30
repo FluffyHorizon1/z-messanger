@@ -62,8 +62,12 @@ class _ConnectTabState extends State<ConnectTab> {
       // 42.3's refusals of a contact code, the open's refusals, a write the
       // vault refused, and anything else in one line.
       if (mounted) {
-        setState(() =>
-            _error = connectActionFailureText(AppLocalizations.of(context), e));
+        setState(
+          () => _error = connectActionFailureText(
+            AppLocalizations.of(context),
+            e,
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -78,8 +82,9 @@ class _ConnectTabState extends State<ConnectTab> {
     try {
       await invites.discard(invite);
     } catch (e) {
-      messenger
-          .showSnackBar(SnackBar(content: Text(connectStopFailureText(l, e))));
+      messenger.showSnackBar(
+        SnackBar(content: Text(connectStopFailureText(l, e))),
+      );
     }
   }
 
@@ -87,7 +92,8 @@ class _ConnectTabState extends State<ConnectTab> {
     await Clipboard.setData(ClipboardData(text: value));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context).connectCopied)));
+      SnackBar(content: Text(AppLocalizations.of(context).connectCopied)),
+    );
   }
 
   /// Hand the invite to whatever the two people already use.
@@ -99,9 +105,11 @@ class _ConnectTabState extends State<ConnectTab> {
     if (await ShareText.share(link)) return;
     await Clipboard.setData(ClipboardData(text: link));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content:
-            Text(AppLocalizations.of(context).connectSharedToClipboard)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context).connectSharedToClipboard),
+      ),
+    );
   }
 
   @override
@@ -113,12 +121,18 @@ class _ConnectTabState extends State<ConnectTab> {
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-          24, 24, 24, 24 + MediaQuery.paddingOf(context).bottom),
+        24,
+        24,
+        24,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l.connectIntro,
-              style: TextStyle(color: context.z.textSecondary, height: 1.5)),
+          Text(
+            l.connectIntro,
+            style: TextStyle(color: context.z.textSecondary, height: 1.5),
+          ),
           const SizedBox(height: 20),
           FilledButton.icon(
             style: FilledButton.styleFrom(
@@ -143,12 +157,15 @@ class _ConnectTabState extends State<ConnectTab> {
             label: Text(l.connectCreate),
           ),
           const SizedBox(height: 8),
-          Text(l.connectOneTime,
-              style:
-                  TextStyle(color: context.z.textSecondary, fontSize: 12)),
+          Text(
+            l.connectOneTime,
+            style: TextStyle(color: context.z.textSecondary, fontSize: 12),
+          ),
           const Divider(height: 40),
-          Text(l.connectOpenTitle,
-              style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(
+            l.connectOpenTitle,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 12),
           TextField(
             controller: _openCtrl,
@@ -183,8 +200,10 @@ class _ConnectTabState extends State<ConnectTab> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(l.connectPendingTitle,
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(
+                l.connectPendingTitle,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
               TextButton(
                 onPressed: _busy ? null : () => _run(invites.pump),
                 child: Text(l.connectCheck),
@@ -192,8 +211,10 @@ class _ConnectTabState extends State<ConnectTab> {
             ],
           ),
           if (invites.invites.isEmpty)
-            Text(l.connectNoInvites,
-                style: TextStyle(color: context.z.textSecondary))
+            Text(
+              l.connectNoInvites,
+              style: TextStyle(color: context.z.textSecondary),
+            )
           else
             for (final invite in invites.invites)
               _inviteCard(l, invites, invite),
@@ -216,7 +237,10 @@ class _ConnectTabState extends State<ConnectTab> {
   }
 
   Widget _inviteCard(
-      AppLocalizations l, ConnectInvites invites, PendingInvite invite) {
+    AppLocalizations l,
+    ConnectInvites invites,
+    PendingInvite invite,
+  ) {
     final status = switch (invite.progress) {
       ConnectProgress.expired => l.connectExpired,
       ConnectProgress.aborted => l.connectAborted,
@@ -238,9 +262,10 @@ class _ConnectTabState extends State<ConnectTab> {
     // is a bearer token that no longer works, and leaving it on screen to be
     // copied is an invitation to send it to somebody.
     final left = Duration(
-        milliseconds: invite.createdMs +
-            connectInviteLifetime.inMilliseconds -
-            DateTime.now().millisecondsSinceEpoch);
+      milliseconds: invite.createdMs +
+          connectInviteLifetime.inMilliseconds -
+          DateTime.now().millisecondsSinceEpoch,
+    );
     // Answered once its run is at the digits, whatever the last round
     // returned: the round that reaches them sets the run's session and then
     // writes the run down, acknowledges what it read and closes before it
@@ -262,32 +287,37 @@ class _ConnectTabState extends State<ConnectTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(status,
-                style: TextStyle(
-                    color: unanswered
-                        ? context.z.textSecondary
-                        : context.z.warn)),
+            Text(
+              status,
+              style: TextStyle(
+                color: unanswered ? context.z.textSecondary : context.z.warn,
+              ),
+            ),
             // ADR 0020: which of my invites are links to a group, named here
             // on my own screen and nowhere else. Discard below revokes it.
             if (invite.mine && invite.gid != null) ...[
               const SizedBox(height: 4),
               Text(
-                  l.connectGroupLinkLabel(
-                      context.read<ChatService>().groups[invite.gid]?.name ??
-                          ''),
-                  style: TextStyle(fontSize: 12, color: context.z.accent)),
+                l.connectGroupLinkLabel(
+                  context.read<ChatService>().groups[invite.gid]?.name ?? '',
+                ),
+                style: TextStyle(fontSize: 12, color: context.z.accent),
+              ),
             ],
             if (unanswered) ...[
               const SizedBox(height: 4),
               // The one number a person needs to decide whether to send it
               // again. "Pending" said nothing about which hour of the 24 it
               // was in.
-              Text(remainingText(l, left),
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: left.inHours < 1
-                          ? context.z.warn
-                          : context.z.textSecondary)),
+              Text(
+                remainingText(l, left),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: left.inHours < 1
+                      ? context.z.warn
+                      : context.z.textSecondary,
+                ),
+              ),
             ],
             if (live && invite.lastFailure != null) ...[
               const SizedBox(height: 4),
@@ -296,16 +326,20 @@ class _ConnectTabState extends State<ConnectTab> {
               // had refused every step since the invite was made. Said as a
               // kind, in the reader's words: the relay, this device's vault,
               // or anything else.
-              Text(connectRoundFailureText(l, invite.lastFailure!),
-                  style: TextStyle(fontSize: 12, color: context.z.warn)),
+              Text(
+                connectRoundFailureText(l, invite.lastFailure!),
+                style: TextStyle(fontSize: 12, color: context.z.warn),
+              ),
             ],
             // ADR 0024: opened from a link, and nothing sent yet. What
             // connecting sends, and to whom, said before the person says
             // yes — and the yes is this button, not the tap on the link.
             if (live && invite.held) ...[
               const SizedBox(height: 10),
-              Text(l.connectHeldBody,
-                  style: const TextStyle(fontSize: 13, height: 1.4)),
+              Text(
+                l.connectHeldBody,
+                style: const TextStyle(fontSize: 13, height: 1.4),
+              ),
               const SizedBox(height: 10),
               Align(
                 alignment: Alignment.centerLeft,
@@ -319,24 +353,32 @@ class _ConnectTabState extends State<ConnectTab> {
             ],
             if (invite.mine && live) ...[
               const SizedBox(height: 12),
-              Text(l.connectLinkLabel,
-                  style: TextStyle(
-                      fontSize: 12, color: context.z.textSecondary)),
-              SelectableText(invite.link,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+              Text(
+                l.connectLinkLabel,
+                style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+              ),
+              SelectableText(
+                invite.link,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
               const SizedBox(height: 10),
-              Text(l.connectCodeLabel,
-                  style: TextStyle(
-                      fontSize: 12, color: context.z.textSecondary)),
-              SelectableText(invite.code,
-                  style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 16,
-                      letterSpacing: 1.5)),
+              Text(
+                l.connectCodeLabel,
+                style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+              ),
+              SelectableText(
+                invite.code,
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 16,
+                  letterSpacing: 1.5,
+                ),
+              ),
               const SizedBox(height: 10),
-              Text(l.connectQrLabel,
-                  style: TextStyle(
-                      fontSize: 12, color: context.z.textSecondary)),
+              Text(
+                l.connectQrLabel,
+                style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+              ),
               const SizedBox(height: 6),
               // The third rendering of the SAME secret — the link, verbatim,
               // so a photograph of the screen is the same bearer token the
@@ -344,9 +386,10 @@ class _ConnectTabState extends State<ConnectTab> {
               // theme: a scanner needs the contrast, not the palette.
               Center(child: InviteQr(link: invite.link)),
               const SizedBox(height: 6),
-              Text(l.connectSameSecret,
-                  style: TextStyle(
-                      fontSize: 12, color: context.z.textSecondary)),
+              Text(
+                l.connectSameSecret,
+                style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+              ),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -425,8 +468,7 @@ class _ConnectConfirmPanelState extends State<ConnectConfirmPanel> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (said != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(said)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(said)));
     }
   }
 
@@ -459,9 +501,10 @@ class _ConnectConfirmPanelState extends State<ConnectConfirmPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l.connectConfirmTitle,
-                style: const TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.w700)),
+            Text(
+              l.connectConfirmTitle,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
             // ADR 0020: an invite that also brings me into a group says so
             // HERE, first, before the digits — going ahead below is what
             // lets my bundle reach that group's members, so this is the
@@ -482,13 +525,18 @@ class _ConnectConfirmPanelState extends State<ConnectConfirmPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ExcludeSemantics(
-                      child: Icon(Icons.group_add_outlined,
-                          size: 20, color: context.z.accent),
+                      child: Icon(
+                        Icons.group_add_outlined,
+                        size: 20,
+                        color: context.z.accent,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(l.connectGroupNotice,
-                          style: const TextStyle(fontSize: 13, height: 1.4)),
+                      child: Text(
+                        l.connectGroupNotice,
+                        style: const TextStyle(fontSize: 13, height: 1.4),
+                      ),
                     ),
                   ],
                 ),
@@ -499,10 +547,15 @@ class _ConnectConfirmPanelState extends State<ConnectConfirmPanel> {
             // relay itself, so skipping the comparison trusts it too.
             if (invite.unbound) ...[
               const SizedBox(height: 12),
-              Text(l.connectOldInvite,
-                  key: const ValueKey('connect-old-invite'),
-                  style: TextStyle(
-                      fontSize: 13, height: 1.4, color: context.z.warn)),
+              Text(
+                l.connectOldInvite,
+                key: const ValueKey('connect-old-invite'),
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: context.z.warn,
+                ),
+              ),
             ],
             // ADR 0012: who actually took the invite, and the bearer-token
             // caveat — the person who accepted may not be who you sent it to.
@@ -513,8 +566,10 @@ class _ConnectConfirmPanelState extends State<ConnectConfirmPanel> {
                 color: context.z.surfaceAlt,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Text(l.connectWhoAccepted(peerName),
-                  style: const TextStyle(fontSize: 13, height: 1.4)),
+              child: Text(
+                l.connectWhoAccepted(peerName),
+                style: const TextStyle(fontSize: 13, height: 1.4),
+              ),
             ),
             // ADR 0020, the inviter's side of a group link: which group, and
             // what going ahead will do — join them to it, or make them a
@@ -533,11 +588,12 @@ class _ConnectConfirmPanelState extends State<ConnectConfirmPanel> {
                             : l.connectGroupLinkNotAdmin(groupName),
                 key: const ValueKey('connect-group-link-outcome'),
                 style: TextStyle(
-                    fontSize: 13,
-                    height: 1.4,
-                    color: open && invite.joinerKnowsGroup && canAdd
-                        ? null
-                        : context.z.warn),
+                  fontSize: 13,
+                  height: 1.4,
+                  color: open && invite.joinerKnowsGroup && canAdd
+                      ? null
+                      : context.z.warn,
+                ),
               ),
             ],
             const SizedBox(height: 16),
@@ -545,16 +601,18 @@ class _ConnectConfirmPanelState extends State<ConnectConfirmPanel> {
               child: SelectableText(
                 sas,
                 style: TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 32,
-                    letterSpacing: 4,
-                    color: context.z.accent),
+                  fontFamily: 'monospace',
+                  fontSize: 32,
+                  letterSpacing: 4,
+                  color: context.z.accent,
+                ),
               ),
             ),
             const SizedBox(height: 16),
-            Text(l.connectConfirmBody(peerName),
-                style:
-                    TextStyle(color: context.z.textSecondary, height: 1.5)),
+            Text(
+              l.connectConfirmBody(peerName),
+              style: TextStyle(color: context.z.textSecondary, height: 1.5),
+            ),
             // ADR 0020: the joiner's choice, beside the buttons it changes —
             // join the group, or connect as a contact only. The inviter is
             // told which, either way.
@@ -566,9 +624,13 @@ class _ConnectConfirmPanelState extends State<ConnectConfirmPanel> {
                 title: Text(l.connectJoinGroup),
                 subtitle: _join
                     ? null
-                    : Text(l.connectJoinGroupOff(peerName),
+                    : Text(
+                        l.connectJoinGroupOff(peerName),
                         style: TextStyle(
-                            fontSize: 12, color: context.z.textSecondary)),
+                          fontSize: 12,
+                          color: context.z.textSecondary,
+                        ),
+                      ),
                 value: _join,
                 onChanged: _busy ? null : (v) => setState(() => _join = v),
               ),
@@ -607,9 +669,10 @@ class _ConnectConfirmPanelState extends State<ConnectConfirmPanel> {
               child: Text(l.connectNotYet),
             ),
             const SizedBox(height: 6),
-            Text(l.connectUnverifiedNote,
-                style:
-                    TextStyle(fontSize: 12, color: context.z.textSecondary)),
+            Text(
+              l.connectUnverifiedNote,
+              style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+            ),
             const SizedBox(height: 16),
             OutlinedButton(
               style: OutlinedButton.styleFrom(
@@ -626,8 +689,10 @@ class _ConnectConfirmPanelState extends State<ConnectConfirmPanel> {
               child: Text(l.connectMismatch),
             ),
             const SizedBox(height: 6),
-            Text(l.connectMismatchWarning,
-                style: TextStyle(fontSize: 12, color: context.z.danger)),
+            Text(
+              l.connectMismatchWarning,
+              style: TextStyle(fontSize: 12, color: context.z.danger),
+            ),
           ],
         ),
       ),
@@ -652,14 +717,20 @@ class ConnectLinkWaits extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Divider(height: 40),
-        Text(l.connectLinkWaitsTitle,
-            style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(
+          l.connectLinkWaitsTitle,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
         for (final w in waits)
           ListTile(
             key: ValueKey('connect-link-wait-${w.id}'),
             contentPadding: EdgeInsets.zero,
-            title: Text(l.connectLinkWait(chat.contacts[w.rid]?.name ?? '',
-                chat.groups[w.gid]?.name ?? '')),
+            title: Text(
+              l.connectLinkWait(
+                chat.contacts[w.rid]?.name ?? '',
+                chat.groups[w.gid]?.name ?? '',
+              ),
+            ),
             trailing: TextButton(
               onPressed: () async {
                 final name = chat.contacts[w.rid]?.name ?? '';
@@ -673,15 +744,19 @@ class ConnectLinkWaits extends StatelessWidget {
                   // as it was (ChatService.cancelLinkJoin), and the person
                   // is told so in their words.
                   messenger.showSnackBar(
-                      SnackBar(content: Text(connectStopFailureText(l, e))));
+                    SnackBar(content: Text(connectStopFailureText(l, e))),
+                  );
                   return;
                 }
                 // Their answer can have come, and the add begun, since this
                 // row was drawn: then it is too late, and that is what the
                 // person is told — not nothing.
                 if (stop == LinkWaitStop.adding) {
-                  messenger.showSnackBar(SnackBar(
-                      content: Text(l.connectLinkWaitTooLate(name, group))));
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(l.connectLinkWaitTooLate(name, group)),
+                    ),
+                  );
                 }
               },
               child: Text(l.connectLinkWaitStop),

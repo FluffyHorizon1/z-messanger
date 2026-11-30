@@ -53,7 +53,7 @@ import 'package:z_protocol/z_protocol.dart';
 
 Uint8List _hex(String s) => Uint8List.fromList([
       for (var i = 0; i < s.length; i += 2)
-        int.parse(s.substring(i, i + 2), radix: 16)
+        int.parse(s.substring(i, i + 2), radix: 16),
     ]);
 
 Uint8List _cat(List<List<int>> parts) =>
@@ -71,9 +71,13 @@ final _x = X25519();
 /// until 2026-10-28.
 Future<bool> _lenient(List<int> pub, List<int> msg, List<int> sig) async {
   try {
-    return await _ed.verify(msg,
-        signature: Signature(sig,
-            publicKey: SimplePublicKey(pub, type: KeyPairType.ed25519)));
+    return await _ed.verify(
+      msg,
+      signature: Signature(
+        sig,
+        publicKey: SimplePublicKey(pub, type: KeyPairType.ed25519),
+      ),
+    );
   } catch (_) {
     return false;
   }
@@ -83,8 +87,9 @@ Future<bool> _lenient(List<int> pub, List<int> msg, List<int> sig) async {
 final Uint8List _forged = Uint8List(64)..[0] = 1;
 
 /// The point of order 2.
-final Uint8List _order2 =
-    _hex('ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f');
+final Uint8List _order2 = _hex(
+  'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+);
 
 /// The eight Ed25519 points of small order, each in its one canonical
 /// spelling: the identity, the point of order 2, the two of order 4 and the
@@ -121,11 +126,11 @@ const _weakXHex = [
 ];
 
 Future<Uint8List> _xPub(String tag, int i) async => Uint8List.fromList(
-    (await (await _x.newKeyPairFromSeed(_seed(tag, i))).extractPublicKey())
-        .bytes);
+      (await (await _x.newKeyPairFromSeed(_seed(tag, i))).extractPublicKey())
+          .bytes,
+    );
 
-Uint8List _bindInput(List<int> xPub) =>
-    _cat([utf8.encode(bindContext), xPub]);
+Uint8List _bindInput(List<int> xPub) => _cat([utf8.encode(bindContext), xPub]);
 
 /// The first i for which the library's verifier takes [_forged] under [key]
 /// over every message [messages] gives for it: one in every i for a key of
@@ -133,7 +138,9 @@ Uint8List _bindInput(List<int> xPub) =>
 /// Null for a key no forgery verifies under in that verifier — a second
 /// spelling, which it refuses (y ≥ p) before any arithmetic.
 Future<int?> _forgeable(
-    Uint8List key, Future<List<Uint8List>> Function(int i) messages) async {
+  Uint8List key,
+  Future<List<Uint8List>> Function(int i) messages,
+) async {
   for (var i = 0; i < 256; i++) {
     var all = true;
     for (final m in await messages(i)) {
@@ -149,11 +156,17 @@ Future<int?> _forgeable(
 
 /// Asserts what makes each case below a forgery and not a mere bad key:
 /// the library's verifier, which the door asked until 2026-10-28, takes it.
-Future<void> _libraryTakes(Uint8List key, List<Uint8List> messages,
-    {required String why}) async {
+Future<void> _libraryTakes(
+  Uint8List key,
+  List<Uint8List> messages, {
+  required String why,
+}) async {
   for (final m in messages) {
-    expect(await _lenient(key, m, _forged), isTrue,
-        reason: '$why: the library\'s verifier takes R = identity, S = 0');
+    expect(
+      await _lenient(key, m, _forged),
+      isTrue,
+      reason: '$why: the library\'s verifier takes R = identity, S = 0',
+    );
   }
 }
 
@@ -171,28 +184,41 @@ Future<ContactBundle> _bundleUnder(Uint8List k, {bool check = true}) async {
   if (check && i != null) {
     await _libraryTakes(k, [_bindInput(x)], why: 'binding');
   }
-  return ContactBundle(edPub: k, xPub: x, bindingSig: _forged, displayName: 'K');
+  return ContactBundle(
+    edPub: k,
+    xPub: x,
+    bindingSig: _forged,
+    displayName: 'K',
+  );
 }
 
 /// A certificate for an honest device "signed" by the account key [k].
-Future<DeviceCertificate> _certUnderAccount(Uint8List k,
-    {required ZIdentity device, String tag = 'c'}) async {
+Future<DeviceCertificate> _certUnderAccount(
+  Uint8List k, {
+  required ZIdentity device,
+  String tag = 'c',
+}) async {
   final i = await _forgeable(
-      k,
-      (i) async => [
-            DeviceCertificate.signingInput(device.edPub, device.xPub, '$tag$i')
-          ]);
+    k,
+    (i) async => [
+      DeviceCertificate.signingInput(device.edPub, device.xPub, '$tag$i'),
+    ],
+  );
   final id = '$tag${i ?? 0}';
   if (i != null) {
     await _libraryTakes(
-        k, [DeviceCertificate.signingInput(device.edPub, device.xPub, id)],
+        k,
+        [
+          DeviceCertificate.signingInput(device.edPub, device.xPub, id),
+        ],
         why: 'certificate');
   }
   return DeviceCertificate(
-      deviceEdPub: device.edPub,
-      deviceXPub: device.xPub,
-      deviceId: id,
-      sig: _forged);
+    deviceEdPub: device.edPub,
+    deviceXPub: device.xPub,
+    deviceId: id,
+    sig: _forged,
+  );
 }
 
 /// A one-device list `{sig}` under the account key [k], everything forged.
@@ -200,14 +226,26 @@ Future<SignedDeviceList> _listUnderAccount(Uint8List k) async {
   final device = await ZIdentity.generate();
   final cert = await _certUnderAccount(k, device: device);
   final v = await _forgeable(
-      k, (j) async => [SignedDeviceList.signingInput(j + 2, [cert])]);
+    k,
+    (j) async => [
+      SignedDeviceList.signingInput(j + 2, [cert]),
+    ],
+  );
   final version = (v ?? 0) + 2;
   if (v != null) {
-    await _libraryTakes(k, [SignedDeviceList.signingInput(version, [cert])],
+    await _libraryTakes(
+        k,
+        [
+          SignedDeviceList.signingInput(version, [cert]),
+        ],
         why: 'list');
   }
   return SignedDeviceList(
-      accountEdPub: k, version: version, devices: [cert], sig: _forged);
+    accountEdPub: k,
+    version: version,
+    devices: [cert],
+    sig: _forged,
+  );
 }
 
 /// A post-quantum code whose ed — the device, and with no `acct` the
@@ -217,19 +255,27 @@ Future<ContactBundleV3> _codeUnderDevice(Uint8List k) async {
   final x = await _xPub('v', i ?? 0);
   Uint8List commit(int j) => Uint8List.fromList(_sha256(utf8.encode('pqc $j')));
   final j = await _forgeable(
-      k, (j) async => [pqCommitSigningInput(k, commit(j))]);
+    k,
+    (j) async => [pqCommitSigningInput(k, commit(j))],
+  );
   final c = commit(j ?? 0);
   if (i != null && j != null) {
-    await _libraryTakes(k, [_bindInput(x), pqCommitSigningInput(k, c)],
+    await _libraryTakes(
+        k,
+        [
+          _bindInput(x),
+          pqCommitSigningInput(k, c),
+        ],
         why: 'code');
   }
   return ContactBundleV3(
-      edPub: k,
-      xPub: x,
-      bindingSig: _forged,
-      pqCommit: c,
-      pqCommitSig: _forged,
-      displayName: 'K');
+    edPub: k,
+    xPub: x,
+    bindingSig: _forged,
+    pqCommit: c,
+    pqCommitSig: _forged,
+    displayName: 'K',
+  );
 }
 
 /// An honest device's account-anchored code naming the account key [k],
@@ -238,16 +284,20 @@ Future<ContactBundleV3> _codeUnderAccount(Uint8List k) async {
   final dev = await ZIdentity.generate();
   final cert = await _certUnderAccount(k, device: dev, tag: 'a');
   final c = Uint8List.fromList(_sha256(utf8.encode('pqc anchored')));
-  final pqcs = await _ed.sign(pqCommitSigningInput(k, c), keyPair: dev.edKeyPair);
+  final pqcs = await _ed.sign(
+    pqCommitSigningInput(k, c),
+    keyPair: dev.edKeyPair,
+  );
   return ContactBundleV3(
-      edPub: dev.edPub,
-      xPub: dev.xPub,
-      bindingSig: await dev.bindingSignature(),
-      pqCommit: c,
-      pqCommitSig: Uint8List.fromList(pqcs.bytes),
-      displayName: 'anchored',
-      declaredAccountEdPub: k,
-      deviceCert: cert);
+    edPub: dev.edPub,
+    xPub: dev.xPub,
+    bindingSig: await dev.bindingSignature(),
+    pqCommit: c,
+    pqCommitSig: Uint8List.fromList(pqcs.bytes),
+    displayName: 'anchored',
+    declaredAccountEdPub: k,
+    deviceCert: cert,
+  );
 }
 
 /// A request from the identity [k], to [to]: its bundle's binding and the
@@ -255,10 +305,16 @@ Future<ContactBundleV3> _codeUnderAccount(Uint8List k) async {
 Future<ContactRequest> _requestFrom(Uint8List k, String to) async {
   final bundle = await _bundleUnder(k);
   final t = await _forgeable(
-      k, (t) async => [ContactRequest.signingInput(bundle, to, 1000 + t)]);
+    k,
+    (t) async => [ContactRequest.signingInput(bundle, to, 1000 + t)],
+  );
   final ts = 1000 + (t ?? 0);
   if (t != null) {
-    await _libraryTakes(k, [ContactRequest.signingInput(bundle, to, ts)],
+    await _libraryTakes(
+        k,
+        [
+          ContactRequest.signingInput(bundle, to, ts),
+        ],
         why: 'request');
   }
   return ContactRequest(bundle: bundle, toRid: to, ts: ts, sig: _forged);
@@ -268,32 +324,46 @@ Future<ContactRequest> _requestFrom(Uint8List k, String to) async {
 /// [k]: the root's binding and the account's certificate for the device
 /// forged, the request and its `asig` the device's own.
 Future<(ContactRequest, ZIdentity)> _requestAnchoredTo(
-    Uint8List k, String to) async {
+  Uint8List k,
+  String to,
+) async {
   final me = await ZIdentity.generate();
   final root = await _bundleUnder(k);
   final cert = await _certUnderAccount(k, device: me, tag: 'r');
   final req = await ContactRequest.create(
-      me: me, toRid: to, ts: 5000, root: root, cert: cert);
+    me: me,
+    toRid: to,
+    ts: 5000,
+    root: root,
+    cert: cert,
+  );
   return (req, me);
 }
 
 const _to = 'the-recipient-routing-id';
 
 void main() {
-  test('1. the forged triple — order-2 A, identity R, S = 0 — is refused at '
+  test(
+      '1. the forged triple — order-2 A, identity R, S = 0 — is refused at '
       'every door', () async {
     final k = _order2;
     // A sample of messages, each taken: the triple verifies over anything.
-    for (final m in [Uint8List(0), _hex('00'), utf8.encode('z-bind-v1:xxxxx')]) {
+    for (final m in [
+      Uint8List(0),
+      _hex('00'),
+      utf8.encode('z-bind-v1:xxxxx'),
+    ]) {
       expect(await _lenient(k, m, _forged), isTrue);
       expect(ed25519VerifyStrict(k, m, _forged), isFalse);
     }
 
     final bundle = await _bundleUnder(k);
     expect(await bundle.verify(), isFalse, reason: 'ContactBundle.verify');
-    await expectLater(ContactBundle.decode(bundle.encode()),
-        throwsA(isA<FormatException>()),
-        reason: 'ContactBundle.decode');
+    await expectLater(
+      ContactBundle.decode(bundle.encode()),
+      throwsA(isA<FormatException>()),
+      reason: 'ContactBundle.decode',
+    );
 
     final device = await ZIdentity.generate();
     final cert = await _certUnderAccount(k, device: device);
@@ -303,173 +373,278 @@ void main() {
     final listed = [cert];
     final shapes = {
       '{sig}': SignedDeviceList(
-          accountEdPub: k, version: 7, devices: listed, sig: _forged),
+        accountEdPub: k,
+        version: 7,
+        devices: listed,
+        sig: _forged,
+      ),
       '{sig, sig2}': SignedDeviceList(
-          accountEdPub: k,
-          version: 7,
-          devices: listed,
-          sig: _forged,
-          sig2: _forged),
+        accountEdPub: k,
+        version: 7,
+        devices: listed,
+        sig: _forged,
+        sig2: _forged,
+      ),
       '{sig3}': SignedDeviceList(
-          accountEdPub: k, version: 7, devices: listed, sig3: _forged),
+        accountEdPub: k,
+        version: 7,
+        devices: listed,
+        sig3: _forged,
+      ),
     };
     for (final e in shapes.entries) {
       final l = e.value;
-      await _libraryTakes(k, [
-        SignedDeviceList.signingInput(7, listed),
-        SignedDeviceList.signingInputV2(7, listed),
-        SignedDeviceList.signingInputV3(7, listed),
-      ], why: e.key);
+      await _libraryTakes(
+          k,
+          [
+            SignedDeviceList.signingInput(7, listed),
+            SignedDeviceList.signingInputV2(7, listed),
+            SignedDeviceList.signingInputV3(7, listed),
+          ],
+          why: e.key);
       expect(await l.verify(), isFalse, reason: 'SignedDeviceList ${e.key}');
       expect(
-          await SignedDeviceList.fromJson(
-                  (jsonDecode(jsonEncode(l.toJson())) as Map)
-                      .cast<String, Object?>())
-              .verify(),
-          isFalse,
-          reason: 'SignedDeviceList ${e.key}, from the wire');
+        await SignedDeviceList.fromJson(
+          (jsonDecode(jsonEncode(l.toJson())) as Map).cast<String, Object?>(),
+        ).verify(),
+        isFalse,
+        reason: 'SignedDeviceList ${e.key}, from the wire',
+      );
     }
 
     final code = await _codeUnderDevice(k);
-    expect(await code.commitSignatureValid(), isFalse,
-        reason: 'commitSignatureValid');
+    expect(
+      await code.commitSignatureValid(),
+      isFalse,
+      reason: 'commitSignatureValid',
+    );
     for (final c in [code.encode(), code.encodeStrict()]) {
       await expectLater(
-          ContactBundleV3.decode(c), throwsA(isA<FormatException>()),
-          reason: 'ContactBundleV3.decode');
-      await expectLater(scanContactCode(c), throwsA(isA<FormatException>()),
-          reason: 'scanContactCode');
+        ContactBundleV3.decode(c),
+        throwsA(isA<FormatException>()),
+        reason: 'ContactBundleV3.decode',
+      );
+      await expectLater(
+        scanContactCode(c),
+        throwsA(isA<FormatException>()),
+        reason: 'scanContactCode',
+      );
     }
     final anchored = await _codeUnderAccount(k);
-    await expectLater(ContactBundleV3.decode(anchored.encode()),
-        throwsA(isA<FormatException>()),
-        reason: 'ContactBundleV3.decode, the account key');
+    await expectLater(
+      ContactBundleV3.decode(anchored.encode()),
+      throwsA(isA<FormatException>()),
+      reason: 'ContactBundleV3.decode, the account key',
+    );
 
     final req = await _requestFrom(k, _to);
     final from = await req.bundle.routingId();
-    expect(await req.verify(expectedTo: _to, sealedFrom: from), isFalse,
-        reason: 'ContactRequest.verify');
+    expect(
+      await req.verify(expectedTo: _to, sealedFrom: from),
+      isFalse,
+      reason: 'ContactRequest.verify',
+    );
     final wire = ContactRequest.tryParse(req.encode())!;
-    expect(await wire.verify(expectedTo: _to, sealedFrom: from), isFalse,
-        reason: 'ContactRequest.verify, from the wire');
+    expect(
+      await wire.verify(expectedTo: _to, sealedFrom: from),
+      isFalse,
+      reason: 'ContactRequest.verify, from the wire',
+    );
 
     final (anchoredReq, me) = await _requestAnchoredTo(k, _to);
     expect(
-        await anchoredReq.verify(
-            expectedTo: _to, sealedFrom: await me.routingId()),
-        isTrue,
-        reason: 'the request itself is honest');
+      await anchoredReq.verify(
+        expectedTo: _to,
+        sealedFrom: await me.routingId(),
+      ),
+      isTrue,
+      reason: 'the request itself is honest',
+    );
     expect(await anchoredReq.anchor(), isNull, reason: 'ContactRequest.anchor');
   });
 
-  test('2. every door refuses every Ed25519 key of small order, in every '
+  test(
+      '2. every door refuses every Ed25519 key of small order, in every '
       'place, and a second spelling', () async {
     final keys = <String, (Uint8List, bool)>{
       for (final h in _smallOrderHex) 'small order $h': (_hex(h), true),
-      for (final h in _secondSpellingHex) 'second spelling $h': (_hex(h), false),
+      for (final h in _secondSpellingHex)
+        'second spelling $h': (_hex(h), false),
     };
     final honest = await AccountIdentity.generate();
     for (final MapEntry(key: name, value: (k, small)) in keys.entries) {
       expect(handleStrongEdKey(k), isFalse, reason: name);
       final forgeable = await _forgeable(k, (i) async => [Uint8List(i)]);
-      expect(forgeable != null, small,
-          reason: '$name: the library\'s verifier takes a forgery under a '
-              'key of small order, and none under a second spelling');
+      expect(
+        forgeable != null,
+        small,
+        reason: '$name: the library\'s verifier takes a forgery under a '
+            'key of small order, and none under a second spelling',
+      );
 
       // A bundle's ed, and the code it is.
       final bundle = await _bundleUnder(k);
       expect(await bundle.verify(), isFalse, reason: '$name: bundle');
-      await expectLater(ContactBundle.decode(bundle.encode()),
-          throwsA(isA<FormatException>()),
-          reason: '$name: zc1. code');
-      await expectLater(AccountBundle.decode(bundle.encode()),
-          throwsA(isA<FormatException>()),
-          reason: '$name: zc1. code read as an account');
+      await expectLater(
+        ContactBundle.decode(bundle.encode()),
+        throwsA(isA<FormatException>()),
+        reason: '$name: zc1. code',
+      );
+      await expectLater(
+        AccountBundle.decode(bundle.encode()),
+        throwsA(isA<FormatException>()),
+        reason: '$name: zc1. code read as an account',
+      );
 
       // A certificate's account key, its ded, and its ded as the signer of
       // its proof of possession.
       final device = await ZIdentity.generate();
       final cert = await _certUnderAccount(k, device: device);
-      expect(await cert.verify(k), isFalse, reason: '$name: certificate, account');
+      expect(
+        await cert.verify(k),
+        isFalse,
+        reason: '$name: certificate, account',
+      );
       final signedFor = await honest.signDeviceCert(
-          deviceEdPub: k, deviceXPub: device.xPub, deviceId: 'ded');
-      expect(await signedFor.verify(honest.accountEdPub), isFalse,
-          reason: '$name: certificate, ded (the account signed it)');
+        deviceEdPub: k,
+        deviceXPub: device.xPub,
+        deviceId: 'ded',
+      );
+      expect(
+        await signedFor.verify(honest.accountEdPub),
+        isFalse,
+        reason: '$name: certificate, ded (the account signed it)',
+      );
       final p = await _forgeable(
-          k,
-          (i) async => [
-                DeviceCertificate.popInput(
-                    honest.accountEdPub, k, device.xPub, 'pop$i')
-              ]);
+        k,
+        (i) async => [
+          DeviceCertificate.popInput(
+            honest.accountEdPub,
+            k,
+            device.xPub,
+            'pop$i',
+          ),
+        ],
+      );
       final popId = 'pop${p ?? 0}';
       final popped = (await honest.signDeviceCert(
-              deviceEdPub: k, deviceXPub: device.xPub, deviceId: popId))
+        deviceEdPub: k,
+        deviceXPub: device.xPub,
+        deviceId: popId,
+      ))
           .withPop(_forged);
       if (p != null) {
-        await _libraryTakes(k, [
-          DeviceCertificate.popInput(honest.accountEdPub, k, device.xPub, popId)
-        ], why: '$name: proof of possession');
+        await _libraryTakes(
+            k,
+            [
+              DeviceCertificate.popInput(
+                honest.accountEdPub,
+                k,
+                device.xPub,
+                popId,
+              ),
+            ],
+            why: '$name: proof of possession');
       }
-      expect(await popped.verify(honest.accountEdPub), isFalse,
-          reason: '$name: certificate, ded signing its proof');
-      expect(await popped.provesPossession(honest.accountEdPub), isFalse,
-          reason: '$name: proves nothing');
+      expect(
+        await popped.verify(honest.accountEdPub),
+        isFalse,
+        reason: '$name: certificate, ded signing its proof',
+      );
+      expect(
+        await popped.provesPossession(honest.accountEdPub),
+        isFalse,
+        reason: '$name: proves nothing',
+      );
 
       // A list's acct, and a listed ded the account signed.
       final list = await _listUnderAccount(k);
       expect(await list.verify(), isFalse, reason: '$name: list, account');
-      final honestList = await honest.signDeviceList(
-          [honest.deviceCert, signedFor], 3);
-      expect(await honestList.verify(), isFalse,
-          reason: '$name: list naming the key as a device');
+      final honestList = await honest.signDeviceList([
+        honest.deviceCert,
+        signedFor,
+      ], 3);
+      expect(
+        await honestList.verify(),
+        isFalse,
+        reason: '$name: list naming the key as a device',
+      );
       final v2Only = await honest.signDeviceList(
-          [honest.deviceCert, signedFor], 3,
-          v2Only: true);
-      expect(await v2Only.verify(), isFalse,
-          reason: '$name: v2-only list naming the key as a device');
+        [honest.deviceCert, signedFor],
+        3,
+        v2Only: true,
+      );
+      expect(
+        await v2Only.verify(),
+        isFalse,
+        reason: '$name: v2-only list naming the key as a device',
+      );
 
       // An account code's acct, and a device in it the account signed.
       final acctCode = AccountBundle(accountEdPub: k, devices: [cert]).encode();
       await expectLater(
-          AccountBundle.decode(acctCode), throwsA(isA<FormatException>()),
-          reason: '$name: zc2. account');
+        AccountBundle.decode(acctCode),
+        throwsA(isA<FormatException>()),
+        reason: '$name: zc2. account',
+      );
       final devCode = AccountBundle(
-          accountEdPub: honest.accountEdPub,
-          devices: [honest.deviceCert, signedFor]).encode();
+        accountEdPub: honest.accountEdPub,
+        devices: [honest.deviceCert, signedFor],
+      ).encode();
       await expectLater(
-          AccountBundle.decode(devCode), throwsA(isA<FormatException>()),
-          reason: '$name: zc2. device');
+        AccountBundle.decode(devCode),
+        throwsA(isA<FormatException>()),
+        reason: '$name: zc2. device',
+      );
 
       // A post-quantum code's ed (and with it the commitment's signer), and
       // its acct.
       final code = await _codeUnderDevice(k);
-      expect(await code.commitSignatureValid(), isFalse,
-          reason: '$name: commitment signature');
-      await expectLater(ContactBundleV3.decode(code.encode()),
-          throwsA(isA<FormatException>()),
-          reason: '$name: post-quantum code, ed');
+      expect(
+        await code.commitSignatureValid(),
+        isFalse,
+        reason: '$name: commitment signature',
+      );
+      await expectLater(
+        ContactBundleV3.decode(code.encode()),
+        throwsA(isA<FormatException>()),
+        reason: '$name: post-quantum code, ed',
+      );
       final anchored = await _codeUnderAccount(k);
-      await expectLater(ContactBundleV3.decode(anchored.encode()),
-          throwsA(isA<FormatException>()),
-          reason: '$name: post-quantum code, acct');
+      await expectLater(
+        ContactBundleV3.decode(anchored.encode()),
+        throwsA(isA<FormatException>()),
+        reason: '$name: post-quantum code, acct',
+      );
 
       // A request's bundle, and its anchor's root.
       final req = await _requestFrom(k, _to);
       expect(
-          await req.verify(
-              expectedTo: _to, sealedFrom: await req.bundle.routingId()),
-          isFalse,
-          reason: '$name: request');
+        await req.verify(
+          expectedTo: _to,
+          sealedFrom: await req.bundle.routingId(),
+        ),
+        isFalse,
+        reason: '$name: request',
+      );
       final (anchoredReq, _) = await _requestAnchoredTo(k, _to);
-      expect(await anchoredReq.anchor(), isNull,
-          reason: '$name: request anchor');
+      expect(
+        await anchoredReq.anchor(),
+        isNull,
+        reason: '$name: request anchor',
+      );
     }
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('3. honest keys and signatures pass every door, and the library and '
+  test(
+      '3. honest keys and signatures pass every door, and the library and '
       'the rule agree on each', () async {
-    Future<void> agree(List<int> pub, List<int> msg, List<int> sig,
-        String why) async {
+    Future<void> agree(
+      List<int> pub,
+      List<int> msg,
+      List<int> sig,
+      String why,
+    ) async {
       expect(ed25519VerifyStrict(pub, msg, sig), isTrue, reason: why);
       expect(await _lenient(pub, msg, sig), isTrue, reason: why);
     }
@@ -482,36 +657,53 @@ void main() {
       await agree(id.edPub, _bindInput(id.xPub), bundle.bindingSig, 'binding');
       final decoded = await ContactBundle.decode(bundle.encode());
       expect(decoded.displayName, 'Ann $round');
-      expect((await AccountBundle.decode(bundle.encode())).devices.single.legacy,
-          isTrue);
+      expect(
+        (await AccountBundle.decode(bundle.encode())).devices.single.legacy,
+        isTrue,
+      );
 
       // An account, a linked device with its proof, and its lists.
       final a = await AccountIdentity.generate();
       final laptop = await ZIdentity.generate();
       final cert = await a.signDeviceCert(
-          deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'l$round');
-      final proven = cert.withPop(await cert.makePop(laptop.edSeed, a.accountEdPub));
+        deviceEdPub: laptop.edPub,
+        deviceXPub: laptop.xPub,
+        deviceId: 'l$round',
+      );
+      final proven = cert.withPop(
+        await cert.makePop(laptop.edSeed, a.accountEdPub),
+      );
       expect(await a.deviceCert.verify(a.accountEdPub), isTrue);
       expect(await proven.verify(a.accountEdPub), isTrue);
       expect(await proven.provesPossession(a.accountEdPub), isTrue);
       await agree(
-          a.accountEdPub,
-          DeviceCertificate.signingInput(laptop.edPub, laptop.xPub, 'l$round'),
-          proven.sig,
-          'certificate');
+        a.accountEdPub,
+        DeviceCertificate.signingInput(laptop.edPub, laptop.xPub, 'l$round'),
+        proven.sig,
+        'certificate',
+      );
       await agree(
+        laptop.edPub,
+        DeviceCertificate.popInput(
+          a.accountEdPub,
           laptop.edPub,
-          DeviceCertificate.popInput(
-              a.accountEdPub, laptop.edPub, laptop.xPub, 'l$round'),
-          proven.pop!,
-          'proof');
+          laptop.xPub,
+          'l$round',
+        ),
+        proven.pop!,
+        'proof',
+      );
       for (final v2Only in [false, true]) {
-        final list =
-            await a.signDeviceList([a.deviceCert, proven], 2, v2Only: v2Only);
+        final list = await a.signDeviceList(
+          [a.deviceCert, proven],
+          2,
+          v2Only: v2Only,
+        );
         expect(await list.verify(), isTrue, reason: 'v2Only $v2Only');
         final back = SignedDeviceList.fromJson(
-            (jsonDecode(jsonEncode(list.toJson())) as Map)
-                .cast<String, Object?>());
+          (jsonDecode(jsonEncode(list.toJson())) as Map)
+              .cast<String, Object?>(),
+        );
         expect(await back.verify(), isTrue, reason: 'v2Only $v2Only, wire');
       }
       final acctCode = a.toAccountBundle(otherDevices: [proven]).encode();
@@ -519,16 +711,25 @@ void main() {
 
       // Post-quantum codes, a root's and a linked device's.
       final pq = await HybridKeyPair.fromSeeds(
-          edSeed: a.accountEdSeed!, mlSeed: _seed('ml', round));
+        edSeed: a.accountEdSeed!,
+        mlSeed: _seed('ml', round),
+      );
       final rootId = await ZIdentity.fromSeeds(
-          edSeed: a.accountEdSeed!, xSeed: a.deviceXSeed);
+        edSeed: a.accountEdSeed!,
+        xSeed: a.deviceXSeed,
+      );
       final rootCode = await ContactBundleV3.forIdentity(rootId, pq.publicKey);
       expect(await rootCode.commitSignatureValid(), isTrue);
-      expect((await ContactBundleV3.decode(rootCode.encode())).commitSigned,
-          isTrue);
+      expect(
+        (await ContactBundleV3.decode(rootCode.encode())).commitSigned,
+        isTrue,
+      );
       final linkedCode = await ContactBundleV3.forIdentity(
-          laptop, pq.publicKey,
-          accountEdPub: a.accountEdPub, cert: proven);
+        laptop,
+        pq.publicKey,
+        accountEdPub: a.accountEdPub,
+        cert: proven,
+      );
       final read = await ContactBundleV3.decode(linkedCode.encodeStrict());
       expect(read.accountEdPub, a.accountEdPub);
       expect(await read.commitSignatureValid(), isTrue);
@@ -536,30 +737,47 @@ void main() {
       // Requests, the device's own and one anchored to its account.
       final req = await ContactRequest.create(me: id, toRid: _to);
       expect(
-          await ContactRequest.tryParse(req.encode())!
-              .verify(expectedTo: _to, sealedFrom: await id.routingId()),
-          isTrue);
+        await ContactRequest.tryParse(
+          req.encode(),
+        )!
+            .verify(expectedTo: _to, sealedFrom: await id.routingId()),
+        isTrue,
+      );
       final rootBundle = await rootId.bundle();
       final anchoredReq = await ContactRequest.create(
-          me: laptop, toRid: _to, root: rootBundle, cert: proven);
+        me: laptop,
+        toRid: _to,
+        root: rootBundle,
+        cert: proven,
+      );
       expect(
-          await anchoredReq.verify(
-              expectedTo: _to, sealedFrom: await laptop.routingId()),
-          isTrue);
+        await anchoredReq.verify(
+          expectedTo: _to,
+          sealedFrom: await laptop.routingId(),
+        ),
+        isTrue,
+      );
       final anchor = await anchoredReq.anchor();
       expect(anchor, isNotNull);
       expect(anchor!.accountEdPub, a.accountEdPub);
 
       // The hybrid signature's classical half.
-      final hs = await pq.sign(Uint8List.fromList(utf8.encode('hybrid $round')));
+      final hs = await pq.sign(
+        Uint8List.fromList(utf8.encode('hybrid $round')),
+      );
       expect(
-          await hybridVerify(
-              pq.publicKey, Uint8List.fromList(utf8.encode('hybrid $round')), hs),
-          isTrue);
+        await hybridVerify(
+          pq.publicKey,
+          Uint8List.fromList(utf8.encode('hybrid $round')),
+          hs,
+        ),
+        isTrue,
+      );
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('4. a listed device whose X25519 key is not strong is refused, built '
+  test(
+      '4. a listed device whose X25519 key is not strong is refused, built '
       'and from the wire, and pairing will not certify one', () async {
     final a = await AccountIdentity.generate();
     final laptop = await ZIdentity.generate();
@@ -569,12 +787,13 @@ void main() {
       for (final h in _weakXHex) h: _hex(h),
       'top bit set': topBit,
     };
-    Future<bool> fromWireCert(DeviceCertificate c) => DeviceCertificate.fromJson(
-            (jsonDecode(jsonEncode(c.toJson())) as Map).cast<String, Object?>())
-        .verify(a.accountEdPub);
+    Future<bool> fromWireCert(DeviceCertificate c) =>
+        DeviceCertificate.fromJson(
+          (jsonDecode(jsonEncode(c.toJson())) as Map).cast<String, Object?>(),
+        ).verify(a.accountEdPub);
     Future<bool> fromWireList(SignedDeviceList l) => SignedDeviceList.fromJson(
-            (jsonDecode(jsonEncode(l.toJson())) as Map).cast<String, Object?>())
-        .verify();
+          (jsonDecode(jsonEncode(l.toJson())) as Map).cast<String, Object?>(),
+        ).verify();
 
     for (final MapEntry(key: name, value: dx) in {
       ...cases,
@@ -583,21 +802,33 @@ void main() {
       final strong = identical(dx, honestX);
       expect(handleStrongXKey(dx), strong, reason: name);
       final cert = await a.signDeviceCert(
-          deviceEdPub: laptop.edPub, deviceXPub: dx, deviceId: 'l');
-      final proven = cert.withPop(await cert.makePop(laptop.edSeed, a.accountEdPub));
+        deviceEdPub: laptop.edPub,
+        deviceXPub: dx,
+        deviceId: 'l',
+      );
+      final proven = cert.withPop(
+        await cert.makePop(laptop.edSeed, a.accountEdPub),
+      );
       // The account's signature over it is genuine whatever the key.
       expect(
-          ed25519VerifyStrict(a.accountEdPub,
-              DeviceCertificate.signingInput(laptop.edPub, dx, 'l'), cert.sig),
-          isTrue,
-          reason: name);
+        ed25519VerifyStrict(
+          a.accountEdPub,
+          DeviceCertificate.signingInput(laptop.edPub, dx, 'l'),
+          cert.sig,
+        ),
+        isTrue,
+        reason: name,
+      );
       for (final c in [cert, proven]) {
         expect(await c.verify(a.accountEdPub), strong, reason: name);
         expect(await fromWireCert(c), strong, reason: '$name, wire');
       }
       for (final v2Only in [false, true]) {
-        final list =
-            await a.signDeviceList([a.deviceCert, proven], 4, v2Only: v2Only);
+        final list = await a.signDeviceList(
+          [a.deviceCert, proven],
+          4,
+          v2Only: v2Only,
+        );
         expect(await list.verify(), strong, reason: '$name, list');
         expect(await fromWireList(list), strong, reason: '$name, list, wire');
       }
@@ -625,83 +856,126 @@ void main() {
         final (_, session) = await PairingResponder.respond(hello);
         expect(session.peerDeviceXPub, dx, reason: 'v1 $why');
       } else {
-        await expectLater(PairingResponder.respond(hello),
-            throwsA(isA<PairingAbort>().having(
-                (e) => e.message, 'message', contains('weak device key: $what'))),
-            reason: 'v1 $why');
+        await expectLater(
+          PairingResponder.respond(hello),
+          throwsA(
+            isA<PairingAbort>().having(
+              (e) => e.message,
+              'message',
+              contains('weak device key: $what'),
+            ),
+          ),
+          reason: 'v1 $why',
+        );
       }
       // v2: the opening, under a commitment that matches it.
       final open = {...hello};
-      final c2 = _sha256(_cat([
-        utf8.encode('z-pair-commit-v2:'),
-        eph,
-        ded,
-        dx,
-        utf8.encode('linked'),
-      ]));
+      final c2 = _sha256(
+        _cat([
+          utf8.encode('z-pair-commit-v2:'),
+          eph,
+          ded,
+          dx,
+          utf8.encode('linked'),
+        ]),
+      );
       final (_, r2) = await PairingResponderV2.reply({'c': b64(c2)});
       if (what == null) {
         expect((await r2.accept(open)).peerDeviceEdPub, ded, reason: 'v2 $why');
       } else {
-        await expectLater(r2.accept(open),
-            throwsA(isA<PairingAbort>().having(
-                (e) => e.message, 'message', contains('weak device key: $what'))),
-            reason: 'v2 $why');
+        await expectLater(
+          r2.accept(open),
+          throwsA(
+            isA<PairingAbort>().having(
+              (e) => e.message,
+              'message',
+              contains('weak device key: $what'),
+            ),
+          ),
+          reason: 'v2 $why',
+        );
       }
       // v3: the same, keyed by the code and covering the KEM key.
       final code = PairingCode.generate();
       final (_, ek) = pqGenerate();
       final sk = Uint8List(32)..[0] = 7;
       final mac = await Hmac.sha256().calculateMac(
-          _cat([
-            utf8.encode('z-pair-commit-v3:'),
-            eph,
-            ded,
-            dx,
-            _sha256(ek),
-            sk,
-            utf8.encode('linked'),
-          ]),
-          secretKey: SecretKey(await code.pairKey()));
-      final (_, r3) = await PairingResponderV3.reply(
-          {'c': b64(mac.bytes), 'ek': b64(ek)},
-          code: code);
+        _cat([
+          utf8.encode('z-pair-commit-v3:'),
+          eph,
+          ded,
+          dx,
+          _sha256(ek),
+          sk,
+          utf8.encode('linked'),
+        ]),
+        secretKey: SecretKey(await code.pairKey()),
+      );
+      final (_, r3) = await PairingResponderV3.reply({
+        'c': b64(mac.bytes),
+        'ek': b64(ek),
+      }, code: code);
       final open3 = {...open, 'sk': b64(sk)};
       if (what == null) {
         expect((await r3.accept(open3)).peerDeviceXPub, dx, reason: 'v3 $why');
       } else {
-        await expectLater(r3.accept(open3),
-            throwsA(isA<PairingAbort>().having(
-                (e) => e.message, 'message', contains('weak device key: $what'))),
-            reason: 'v3 $why');
+        await expectLater(
+          r3.accept(open3),
+          throwsA(
+            isA<PairingAbort>().having(
+              (e) => e.message,
+              'message',
+              contains('weak device key: $what'),
+            ),
+          ),
+          reason: 'v3 $why',
+        );
       }
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('5. every malformed shape of the four parsers, and of the two code '
+  test(
+      '5. every malformed shape of the four parsers, and of the two code '
       'decoders, is a FormatException, never a TypeError', () async {
     final a = await AccountIdentity.generate();
     final laptop = await ZIdentity.generate();
     final cert = await a.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'l');
+      deviceEdPub: laptop.edPub,
+      deviceXPub: laptop.xPub,
+      deviceId: 'l',
+    );
     final certJson =
         (jsonDecode(jsonEncode(cert.toJson())) as Map).cast<String, Object?>();
     final list = await a.signDeviceList([a.deviceCert, cert], 2);
     final listJson =
         (jsonDecode(jsonEncode(list.toJson())) as Map).cast<String, Object?>();
-    final acctJson = (jsonDecode(jsonEncode(
-            a.toAccountBundle(displayName: 'A', otherDevices: [cert]).toJson()))
-        as Map).cast<String, Object?>();
+    final acctJson = (jsonDecode(
+      jsonEncode(
+        a.toAccountBundle(displayName: 'A', otherDevices: [cert]).toJson(),
+      ),
+    ) as Map)
+        .cast<String, Object?>();
 
     // The controls parse.
     expect(DeviceCertificate.fromJson(certJson).deviceId, 'l');
     expect(SignedDeviceList.fromJson(listJson).version, 2);
     expect(AccountBundle.fromJson(acctJson).devices.length, 2);
 
-    const wrong = <Object?>[null, 5, 1.5, true, <Object?>[], <String, Object?>{}];
+    const wrong = <Object?>[
+      null,
+      5,
+      1.5,
+      true,
+      <Object?>[],
+      <String, Object?>{},
+    ];
     Map<String, Object?> without(Map<String, Object?> j, String k) =>
         {...j}..remove(k);
-    Map<String, Object?> withValue(Map<String, Object?> j, String k, Object? v) =>
+    Map<String, Object?> withValue(
+      Map<String, Object?> j,
+      String k,
+      Object? v,
+    ) =>
         {...j, k: v};
 
     void refuses(Object Function() parse, String why) {
@@ -714,23 +988,35 @@ void main() {
     final badCerts = <(String, Object?)>[
       for (final k in ['ded', 'dx', 'id', 'sig']) ...[
         ('$k missing', without(certJson, k)),
-        for (final v in wrong) ('$k = ${jsonEncode(v)}', withValue(certJson, k, v)),
+        for (final v in wrong)
+          ('$k = ${jsonEncode(v)}', withValue(certJson, k, v)),
       ],
       for (final k in ['ded', 'dx', 'sig'])
         ('$k not base64', withValue(certJson, k, '!!not base64!!')),
-      for (final v in wrong) ('pop = ${jsonEncode(v)}', withValue(certJson, 'pop', v)),
+      for (final v in wrong)
+        ('pop = ${jsonEncode(v)}', withValue(certJson, 'pop', v)),
     ];
     for (final (why, c) in badCerts) {
       refuses(
-          () => DeviceCertificate.fromJson((c as Map).cast<String, Object?>()),
-          'certificate: $why');
+        () => DeviceCertificate.fromJson((c as Map).cast<String, Object?>()),
+        'certificate: $why',
+      );
     }
 
     final badLists = <(String, Map<String, Object?>)>[
-      for (final k in ['acct', 'ver', 'devs']) ('$k missing', without(listJson, k)),
-      for (final v in wrong) ('acct = ${jsonEncode(v)}', withValue(listJson, 'acct', v)),
+      for (final k in ['acct', 'ver', 'devs'])
+        ('$k missing', without(listJson, k)),
+      for (final v in wrong)
+        ('acct = ${jsonEncode(v)}', withValue(listJson, 'acct', v)),
       ('acct not base64', withValue(listJson, 'acct', '!!')),
-      for (final v in <Object?>['2', null, true, 2.5, <Object?>[], <String, Object?>{}])
+      for (final v in <Object?>[
+        '2',
+        null,
+        true,
+        2.5,
+        <Object?>[],
+        <String, Object?>{},
+      ])
         ('ver = ${jsonEncode(v)}', withValue(listJson, 'ver', v)),
       ('ver = 1e999', withValue(listJson, 'ver', double.infinity)),
       ('ver = NaN', withValue(listJson, 'ver', double.nan)),
@@ -738,22 +1024,30 @@ void main() {
       for (final v in <Object?>[null, 5, 'x', <String, Object?>{}])
         ('devs = ${jsonEncode(v)}', withValue(listJson, 'devs', v)),
       for (final v in <Object?>[null, 5, 'x', <Object?>[]])
-        ('a device = ${jsonEncode(v)}', withValue(listJson, 'devs', [certJson, v])),
+        (
+          'a device = ${jsonEncode(v)}',
+          withValue(listJson, 'devs', [certJson, v]),
+        ),
       for (final (why, c) in badCerts)
         ('a device whose $why', withValue(listJson, 'devs', [certJson, c])),
       for (final k in ['sig', 'sig2', 'sig3'])
-        for (final v in wrong) ('$k = ${jsonEncode(v)}', withValue(listJson, k, v)),
+        for (final v in wrong)
+          ('$k = ${jsonEncode(v)}', withValue(listJson, k, v)),
     ];
     for (final (why, l) in badLists) {
       refuses(() => SignedDeviceList.fromJson(l), 'list: $why');
     }
     // A whole number written with a fraction part is the number it is, as
     // it always was.
-    expect(SignedDeviceList.fromJson(withValue(listJson, 'ver', 2.0)).version, 2);
+    expect(
+      SignedDeviceList.fromJson(withValue(listJson, 'ver', 2.0)).version,
+      2,
+    );
 
     final badAccounts = <(String, Map<String, Object?>)>[
       for (final k in ['acct', 'devs']) ('$k missing', without(acctJson, k)),
-      for (final v in wrong) ('acct = ${jsonEncode(v)}', withValue(acctJson, 'acct', v)),
+      for (final v in wrong)
+        ('acct = ${jsonEncode(v)}', withValue(acctJson, 'acct', v)),
       for (final v in <Object?>[null, 5, 'x', <String, Object?>{}])
         ('devs = ${jsonEncode(v)}', withValue(acctJson, 'devs', v)),
       for (final v in <Object?>[5, 'x', <Object?>[]])
@@ -768,15 +1062,21 @@ void main() {
       // The same members read out of a `zc2.` code.
       final code = 'zc2.${b64url(utf8.encode(jsonEncode({'v': 2, ...j})))}';
       await expectLater(
-          AccountBundle.decode(code), throwsA(isA<FormatException>()),
-          reason: 'zc2. code: $why');
+        AccountBundle.decode(code),
+        throwsA(isA<FormatException>()),
+        reason: 'zc2. code: $why',
+      );
     }
 
     // A `zc1.` code's members.
     final id = await ZIdentity.generate();
-    final v1 = (jsonDecode(utf8.decode(unb64url(
-                (await id.bundle(displayName: 'B')).encode().substring(4))))
-            as Map)
+    final v1 = (jsonDecode(
+      utf8.decode(
+        unb64url(
+          (await id.bundle(displayName: 'B')).encode().substring(4),
+        ),
+      ),
+    ) as Map)
         .cast<String, Object?>();
     String zc1(Object? j) => 'zc1.${b64url(utf8.encode(jsonEncode(j)))}';
     expect((await ContactBundle.decode(zc1(v1))).displayName, 'B');
@@ -792,18 +1092,25 @@ void main() {
       ('a string, not an object', 'zc1'),
     ];
     for (final (why, j) in badCodes) {
-      await expectLater(ContactBundle.decode(zc1(j)),
-          throwsA(isA<FormatException>()),
-          reason: 'zc1. code: $why');
-      await expectLater(AccountBundle.decode(zc1(j)),
-          throwsA(isA<FormatException>()),
-          reason: 'zc1. code read as an account: $why');
+      await expectLater(
+        ContactBundle.decode(zc1(j)),
+        throwsA(isA<FormatException>()),
+        reason: 'zc1. code: $why',
+      );
+      await expectLater(
+        AccountBundle.decode(zc1(j)),
+        throwsA(isA<FormatException>()),
+        reason: 'zc1. code read as an account: $why',
+      );
     }
 
     // The archive header.
     final header = ZArchive.buildHeader(
-        salt: Uint8List(16), noncePrefix: Uint8List(16), schema: 13,
-        createdMs: 1);
+      salt: Uint8List(16),
+      noncePrefix: Uint8List(16),
+      schema: 13,
+      createdMs: 1,
+    );
     final hj = (jsonDecode(utf8.decode(header)) as Map).cast<String, Object?>();
     expect(ZArchive.parseHeader(header)['schema'], 13);
     Uint8List line(Object? j) => Uint8List.fromList(utf8.encode(jsonEncode(j)));
@@ -815,7 +1122,8 @@ void main() {
       ('z missing', line(without(hj, 'z'))),
       for (final k in ['salt', 'np']) ...[
         ('$k missing', line(without(hj, k))),
-        for (final v in wrong) ('$k = ${jsonEncode(v)}', line(withValue(hj, k, v))),
+        for (final v in wrong)
+          ('$k = ${jsonEncode(v)}', line(withValue(hj, k, v))),
         ('$k not base64', line(withValue(hj, k, '!!'))),
         ('$k 15 bytes', line(withValue(hj, k, b64(Uint8List(15))))),
         ('$k 17 bytes', line(withValue(hj, k, b64(Uint8List(17))))),
@@ -825,7 +1133,9 @@ void main() {
       refuses(() => ZArchive.parseHeader(h), 'archive header: $why');
     }
     // A newer major is still said as such, whatever else it carries.
-    expect(() => ZArchive.parseHeader(line({...without(hj, 'salt'), 'v': 2})),
-        throwsA(isA<ArchiveTooNewException>()));
+    expect(
+      () => ZArchive.parseHeader(line({...without(hj, 'salt'), 'v': 2})),
+      throwsA(isA<ArchiveTooNewException>()),
+    );
   });
 }

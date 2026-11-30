@@ -29,9 +29,12 @@ import 'connect_invites.dart';
 /// invite was opened into the vault, on any host and by `http` as well as
 /// `https`, lock or no lock, and its screen pushed under the lock's.
 class DeepLinks {
-  DeepLinks(this._invites,
-      {MethodChannel? channel, bool Function()? introLinks, AppLock? lock})
-      : _channel = channel ?? const MethodChannel(channelName),
+  DeepLinks(
+    this._invites, {
+    MethodChannel? channel,
+    bool Function()? introLinks,
+    AppLock? lock,
+  })  : _channel = channel ?? const MethodChannel(channelName),
         _introLinks = introLinks,
         _lock = lock {
     lock?.addListener(_onLock);

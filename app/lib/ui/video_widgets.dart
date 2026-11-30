@@ -27,8 +27,12 @@ class VideoNoteBody extends StatefulWidget {
   /// (`ChatService.readAttachment`); a test hands in bytes directly.
   final Future<Uint8List> Function(BuildContext, String fid)? readBytes;
 
-  const VideoNoteBody(
-      {super.key, required this.fid, required this.meta, this.readBytes});
+  const VideoNoteBody({
+    super.key,
+    required this.fid,
+    required this.meta,
+    this.readBytes,
+  });
 
   static Future<Uint8List> _fromVault(BuildContext context, String fid) =>
       context.read<ChatService>().readAttachment(fid);
@@ -65,7 +69,9 @@ class _VideoNoteBodyState extends State<VideoNoteBody> {
     VideoPlayerController? ctrl;
     try {
       final bytes = await (widget.readBytes ?? VideoNoteBody._fromVault)(
-          context, widget.fid);
+        context,
+        widget.fid,
+      );
       srv = await LoopbackMediaServer.start(bytes, widget.meta.mime);
       ctrl = VideoPlayerController.networkUrl(srv.uri);
       await ctrl.initialize();
@@ -114,8 +120,10 @@ class _VideoNoteBodyState extends State<VideoNoteBody> {
     final l = AppLocalizations.of(context);
     final name = widget.meta.name.isEmpty ? l.chatVideo : widget.meta.name;
     if (_failed) {
-      return Text(l.videoNoPlayback,
-          style: TextStyle(fontSize: 12, color: context.z.textSecondary));
+      return Text(
+        l.videoNoPlayback,
+        style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+      );
     }
     final c = _ctrl;
     final playing = c?.value.isPlaying ?? false;
@@ -148,16 +156,20 @@ class _VideoNoteBodyState extends State<VideoNoteBody> {
                   width: 34,
                   height: 34,
                   child: CircularProgressIndicator(
-                      strokeWidth: 2, color: context.z.accent),
+                    strokeWidth: 2,
+                    color: context.z.accent,
+                  ),
                 )
               else
                 IconButton(
                   iconSize: 44,
                   color: Colors.white,
                   tooltip: playing ? l.chatPauseVideo : l.chatPlayVideo,
-                  icon: Icon(playing
-                      ? Icons.pause_circle_filled
-                      : Icons.play_circle_fill),
+                  icon: Icon(
+                    playing
+                        ? Icons.pause_circle_filled
+                        : Icons.play_circle_fill,
+                  ),
                   onPressed: _toggle,
                 ),
               if (c != null && c.value.isInitialized)
@@ -165,10 +177,11 @@ class _VideoNoteBodyState extends State<VideoNoteBody> {
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  child: VideoProgressIndicator(c,
-                      allowScrubbing: true,
-                      colors: VideoProgressColors(
-                          playedColor: context.z.accent)),
+                  child: VideoProgressIndicator(
+                    c,
+                    allowScrubbing: true,
+                    colors: VideoProgressColors(playedColor: context.z.accent),
+                  ),
                 ),
             ],
           ),

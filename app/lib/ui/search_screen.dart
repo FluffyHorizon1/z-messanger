@@ -111,8 +111,7 @@ class _SearchScreenState extends State<SearchScreen> {
       return _Hint(icon: Icons.search, text: l.searchIntro);
     }
     if (_hits.isEmpty) {
-      return _Hint(
-          icon: Icons.search_off, text: l.searchNoResults(_query));
+      return _Hint(icon: Icons.search_off, text: l.searchNoResults(_query));
     }
     return ListView.separated(
       itemCount: _hits.length,
@@ -143,26 +142,35 @@ class _HitTile extends StatelessWidget {
         backgroundColor: context.z.surfaceAlt,
         child: hit.isGroup
             ? Icon(Icons.group, color: context.z.accent, size: 20)
-            : Text(hit.title.isNotEmpty ? hit.title[0].toUpperCase() : '?',
+            : Text(
+                hit.title.isNotEmpty ? hit.title[0].toUpperCase() : '?',
                 style: TextStyle(
-                    color: context.z.accent, fontWeight: FontWeight.w700)),
+                  color: context.z.accent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
       ),
       title: Row(
         children: [
           Expanded(
-            child: Text(hit.title,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
+            child: Text(
+              hit.title,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
-          Text(time(hit.ts),
-              style: TextStyle(fontSize: 12, color: context.z.textSecondary)),
+          Text(
+            time(hit.ts),
+            style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+          ),
         ],
       ),
       subtitle: _Highlighted(text: '$prefix${hit.snippet}', query: query),
       onTap: () => Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-            builder: (_) => ChatScreen(rid: hit.rid, focusMid: hit.mid)),
+          builder: (_) => ChatScreen(rid: hit.rid, focusMid: hit.mid),
+        ),
       ),
     );
   }
@@ -184,10 +192,15 @@ class _Highlighted extends StatelessWidget {
       final at = lower.indexOf(q, i);
       if (at < 0) break;
       if (at > i) spans.add(TextSpan(text: text.substring(i, at)));
-      spans.add(TextSpan(
+      spans.add(
+        TextSpan(
           text: text.substring(at, at + q.length),
-          style:
-              TextStyle(color: context.z.accent, fontWeight: FontWeight.w700)));
+          style: TextStyle(
+            color: context.z.accent,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
       i = at + q.length;
     }
     if (i < text.length) spans.add(TextSpan(text: text.substring(i)));
@@ -215,9 +228,11 @@ class _Hint extends StatelessWidget {
           children: [
             Icon(icon, size: 48, color: context.z.textSecondary),
             const SizedBox(height: 16),
-            Text(text,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.z.textSecondary, height: 1.5)),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.z.textSecondary, height: 1.5),
+            ),
           ],
         ),
       ),

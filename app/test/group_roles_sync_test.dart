@@ -63,13 +63,17 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -104,13 +108,15 @@ void main() {
         (stored == null
             ? await ZIdentity.generate()
             : await ZIdentity.fromJson(
-                (jsonDecode(stored) as Map).cast<String, Object?>()));
+                (jsonDecode(stored) as Map).cast<String, Object?>(),
+              ));
     if (stored == null) await vault.kvPut('identity', jsonEncode(id.toJson()));
     final svc = await ChatService.init(
-        vault: vault,
-        identity: id,
-        displayName: name,
-        transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'));
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'),
+    );
     live.add(svc);
     return svc;
   }
@@ -126,9 +132,11 @@ void main() {
     return start(name, identity: id);
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 30),
-      required String what}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 30),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -187,12 +195,18 @@ void main() {
   /// Link a new device to [main]'s account (as history_sync_test links one):
   /// its own identity, the account's certificate for it, the main device as
   /// its one sibling — and the main device told, so its contacts learn it.
-  Future<ChatService> link(ChatService main, String name,
-      {ZIdentity? identity}) async {
+  Future<ChatService> link(
+    ChatService main,
+    String name, {
+    ZIdentity? identity,
+  }) async {
     final devId = identity ?? await ZIdentity.generate();
     final account = await main.accountIdentity();
     final cert = await account.signDeviceCert(
-        deviceEdPub: devId.edPub, deviceXPub: devId.xPub, deviceId: name);
+      deviceEdPub: devId.edPub,
+      deviceXPub: devId.xPub,
+      deviceId: name,
+    );
     final d = await Directory.systemTemp.createTemp('z_sync_').then((x) {
       temps.add(x);
       return dirs[name] = x;
@@ -207,14 +221,17 @@ void main() {
       deviceCert: cert,
     );
     await vault.kvPut('account', jsonEncode(enrolled.toJson()));
-    await vault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([account.deviceCert.toJson()]),
+      sensitive: false,
+    );
     final svc = await ChatService.init(
-        vault: vault,
-        identity: devId,
-        displayName: name,
-        transport:
-            Transport(identity: devId, serverUrl: 'ws://127.0.0.1:$port'));
+      vault: vault,
+      identity: devId,
+      displayName: name,
+      transport: Transport(identity: devId, serverUrl: 'ws://127.0.0.1:$port'),
+    );
     live.add(svc);
     await waitUntil(() => svc.transport.isConnected, what: '$name connects');
     await main.addMyDevice(cert);
@@ -225,28 +242,39 @@ void main() {
   /// returns once every member holds it.
   Future<String> groupOf(ChatService owner, List<ChatService> members) async {
     final all = [owner, ...members];
-    await waitUntil(() => all.every((s) => s.transport.isConnected),
-        what: 'everyone connects');
+    await waitUntil(
+      () => all.every((s) => s.transport.isConnected),
+      what: 'everyone connects',
+    );
     for (final m in members) {
       await befriend(owner, m);
     }
     await settled(all);
-    final gid =
-        await owner.createGroup('Crew', [for (final m in members) m.myRid]);
-    await waitUntil(() => members.every((m) => m.groups.containsKey(gid)),
-        what: 'every member holds the group');
+    final gid = await owner.createGroup('Crew', [
+      for (final m in members) m.myRid,
+    ]);
+    await waitUntil(
+      () => members.every((m) => m.groups.containsKey(gid)),
+      what: 'every member holds the group',
+    );
     return gid;
   }
 
   Future<void> atVersion(
-          List<ChatService> all, String gid, int ver, String what) =>
-      waitUntil(() => all.every((s) => s.groups[gid]?.ver == ver),
-          what: '$what (every device at version $ver)');
+    List<ChatService> all,
+    String gid,
+    int ver,
+    String what,
+  ) =>
+      waitUntil(
+        () => all.every((s) => s.groups[gid]?.ver == ver),
+        what: '$what (every device at version $ver)',
+      );
 
   List<Map<String, Object?>> banners(ChatService s, String gid) => [
         for (final m in s.messagesByChat[gid] ?? const [])
           if (m.kind == 'system' && m.body.startsWith('{'))
-            (jsonDecode(m.body) as Map).cast<String, Object?>()
+            (jsonDecode(m.body) as Map).cast<String, Object?>(),
       ];
 
   int countKind(ChatService s, String gid, String kind) =>
@@ -254,7 +282,7 @@ void main() {
 
   List<String> texts(ChatService s, String gid) => [
         for (final m in s.messagesByChat[gid] ?? const [])
-          if (m.kind == 'gtext') m.body
+          if (m.kind == 'gtext') m.body,
       ];
 
   /// A member entry as a list writes one.
@@ -268,16 +296,22 @@ void main() {
 
   /// Whom [s]'s queued fan-out for [gid] is addressed to.
   Future<Set<String>> queuedFor(ChatService s, String gid) async => {
-        for (final r in await s.vault.db.query('group_fanout',
-            columns: ['rid'], where: 'gid = ?', whereArgs: [gid]))
-          r['rid'] as String
+        for (final r in await s.vault.db.query(
+          'group_fanout',
+          columns: ['rid'],
+          where: 'gid = ?',
+          whereArgs: [gid],
+        ))
+          r['rid'] as String,
       };
 
   /// Take [s]'s queued copies for [rid] out of its fan-out queue unsent:
   /// they never arrive.
-  Future<int> lose(ChatService s, String gid, String rid) =>
-      s.vault.db.delete('group_fanout',
-          where: 'gid = ? AND rid = ?', whereArgs: [gid, rid]);
+  Future<int> lose(ChatService s, String gid, String rid) => s.vault.db.delete(
+        'group_fanout',
+        where: 'gid = ? AND rid = ?',
+        whereArgs: [gid, rid],
+      );
 
   /// Roles as one comparable string: the owner and the admins by account,
   /// the roles version and the version.
@@ -288,85 +322,110 @@ void main() {
         'rv=${g.rolesVer} ver=${g.ver}';
   }
 
-  test('1. a co-admin on her laptop is one member, and her removal is total',
-      () async {
-    final owen = await start('Owen1');
-    final ann = await start('Ann1');
-    final bob = await start('Bob1');
-    await waitUntil(() => [owen, ann, bob].every((s) => s.transport.isConnected),
-        what: 'everyone connects');
-    await befriend(owen, ann);
-    await befriend(owen, bob);
-    await befriend(ann, bob);
-    await settled([owen, ann, bob]);
-    final laptop = await link(ann, 'AnnLaptop1');
-    await knowsVersion(owen, ann.myRid, 1);
-    await knowsVersion(bob, ann.myRid, 1);
+  test(
+    '1. a co-admin on her laptop is one member, and her removal is total',
+    () async {
+      final owen = await start('Owen1');
+      final ann = await start('Ann1');
+      final bob = await start('Bob1');
+      await waitUntil(
+        () => [owen, ann, bob].every((s) => s.transport.isConnected),
+        what: 'everyone connects',
+      );
+      await befriend(owen, ann);
+      await befriend(owen, bob);
+      await befriend(ann, bob);
+      await settled([owen, ann, bob]);
+      final laptop = await link(ann, 'AnnLaptop1');
+      await knowsVersion(owen, ann.myRid, 1);
+      await knowsVersion(bob, ann.myRid, 1);
 
-    final gid = await owen.createGroup('Crew', [ann.myRid, bob.myRid]);
-    await waitUntil(
+      final gid = await owen.createGroup('Crew', [ann.myRid, bob.myRid]);
+      await waitUntil(
         () => [ann, bob, laptop].every((s) => s.groups.containsKey(gid)),
-        what: "the group reaches Ann, Bob and Ann's laptop");
-    await owen.promoteAdmin(gid, ann.myRid);
-    final every = [owen, ann, bob, laptop];
-    await atVersion(every, gid, owen.groups[gid]!.ver, 'Ann made an admin');
-    expect(laptop.groups[gid]!.iAmAdmin, isTrue);
+        what: "the group reaches Ann, Bob and Ann's laptop",
+      );
+      await owen.promoteAdmin(gid, ann.myRid);
+      final every = [owen, ann, bob, laptop];
+      await atVersion(every, gid, owen.groups[gid]!.ver, 'Ann made an admin');
+      expect(laptop.groups[gid]!.iAmAdmin, isTrue);
 
-    // Ann changes the group from her laptop.
-    await laptop.renameGroup(gid, 'Renamed on the laptop');
-    await waitUntil(
-        () => every.every((s) => s.groups[gid]!.name == 'Renamed on the laptop'),
-        what: "the laptop's rename lands everywhere");
-    for (final s in [owen, bob]) {
-      final g = s.groups[gid]!;
-      expect(g.memberRids, isNot(contains(laptop.myRid)),
-          reason: '${s.displayName}: her laptop is not a second member');
-      expect(s.contacts.containsKey(laptop.myRid), isFalse,
-          reason: '${s.displayName}: nor a second contact');
-      expect(g.by, ann.myRid, reason: "${s.displayName}: it is Ann's list");
-      expect(g.memberRids, contains(ann.myRid));
-    }
-    expect(ann.groups[gid]!.by, '', reason: "her phone holds it as her own");
-    expect(ann.groups[gid]!.memberRids, {owen.myRid, bob.myRid});
-
-    // The owner removes Ann. Nothing of hers is left in anyone's group.
-    await owen.removeGroupMember(gid, ann.myRid);
-    await waitUntil(
+      // Ann changes the group from her laptop.
+      await laptop.renameGroup(gid, 'Renamed on the laptop');
+      await waitUntil(
         () =>
-            [ann, laptop].every((s) =>
-                s.groups[gid]!.left &&
-                countKind(s, gid, SystemKind.removedFrom) == 1) &&
+            every.every((s) => s.groups[gid]!.name == 'Renamed on the laptop'),
+        what: "the laptop's rename lands everywhere",
+      );
+      for (final s in [owen, bob]) {
+        final g = s.groups[gid]!;
+        expect(
+          g.memberRids,
+          isNot(contains(laptop.myRid)),
+          reason: '${s.displayName}: her laptop is not a second member',
+        );
+        expect(
+          s.contacts.containsKey(laptop.myRid),
+          isFalse,
+          reason: '${s.displayName}: nor a second contact',
+        );
+        expect(g.by, ann.myRid, reason: "${s.displayName}: it is Ann's list");
+        expect(g.memberRids, contains(ann.myRid));
+      }
+      expect(ann.groups[gid]!.by, '', reason: "her phone holds it as her own");
+      expect(ann.groups[gid]!.memberRids, {owen.myRid, bob.myRid});
+
+      // The owner removes Ann. Nothing of hers is left in anyone's group.
+      await owen.removeGroupMember(gid, ann.myRid);
+      await waitUntil(
+        () =>
+            [ann, laptop].every(
+              (s) =>
+                  s.groups[gid]!.left &&
+                  countKind(s, gid, SystemKind.removedFrom) == 1,
+            ) &&
             !bob.groups[gid]!.memberRids.contains(ann.myRid),
-        what: 'both her devices show her removed, and Bob holds the new list');
-    final hers = {ann.myRid, laptop.myRid};
-    for (final s in [owen, bob]) {
-      await s.waitForGroupFanout(gid);
-      s.debugPauseGroupFanout = true;
-      await s.sendGroupText(gid, '${s.displayName}, after Ann');
-      final rows = await queuedFor(s, gid);
-      expect(rows.intersection(hers), isEmpty,
-          reason: '${s.displayName} queues nothing to any device of hers');
-      expect(rows, isNotEmpty);
-      s.debugPauseGroupFanout = false;
-      await s.drainGroupFanoutForTest();
-    }
-    await waitUntil(
+        what: 'both her devices show her removed, and Bob holds the new list',
+      );
+      final hers = {ann.myRid, laptop.myRid};
+      for (final s in [owen, bob]) {
+        await s.waitForGroupFanout(gid);
+        s.debugPauseGroupFanout = true;
+        await s.sendGroupText(gid, '${s.displayName}, after Ann');
+        final rows = await queuedFor(s, gid);
+        expect(
+          rows.intersection(hers),
+          isEmpty,
+          reason: '${s.displayName} queues nothing to any device of hers',
+        );
+        expect(rows, isNotEmpty);
+        s.debugPauseGroupFanout = false;
+        await s.drainGroupFanoutForTest();
+      }
+      await waitUntil(
         () =>
             texts(bob, gid).contains('Owen1, after Ann') &&
             texts(owen, gid).contains('Bob1, after Ann'),
-        what: 'the others hear each other');
-    for (final s in [ann, laptop]) {
-      expect(texts(s, gid).where((t) => t.contains('after Ann')), isEmpty,
-          reason: '${s.displayName} hears neither');
-    }
-  });
+        what: 'the others hear each other',
+      );
+      for (final s in [ann, laptop]) {
+        expect(
+          texts(s, gid).where((t) => t.contains('after Ann')),
+          isEmpty,
+          reason: '${s.displayName} hears neither',
+        );
+      }
+    },
+  );
 
   test("2. the owner's linked device cannot change the roles", () async {
     final owen = await start('Owen2');
     final ada = await start('Ada2');
     final bob = await start('Bob2');
-    await waitUntil(() => [owen, ada, bob].every((s) => s.transport.isConnected),
-        what: 'everyone connects');
+    await waitUntil(
+      () => [owen, ada, bob].every((s) => s.transport.isConnected),
+      what: 'everyone connects',
+    );
     await befriend(owen, ada);
     await befriend(owen, bob);
     await settled([owen, ada, bob]);
@@ -375,8 +434,10 @@ void main() {
     await knowsVersion(bob, owen.myRid, 1);
     final gid = await owen.createGroup('Crew', [ada.myRid, bob.myRid]);
     final every = [owen, laptop, ada, bob];
-    await waitUntil(() => every.every((s) => s.groups.containsKey(gid)),
-        what: 'the group everywhere, the laptop included');
+    await waitUntil(
+      () => every.every((s) => s.groups.containsKey(gid)),
+      what: 'the group everywhere, the laptop included',
+    );
     expect(laptop.groups[gid]!.iAmOwner, isTrue, reason: 'it is his group');
     expect(laptop.canChangeGroupRolesHere, isFalse);
     expect(owen.canChangeGroupRolesHere, isTrue);
@@ -396,244 +457,286 @@ void main() {
     expect(laptop.groups[gid]!.adminRids, {'', ada.myRid});
     await laptop.demoteAdmin(gid, ada.myRid);
     await laptop.removeGroupMember(gid, ada.myRid);
-    expect(laptop.groups[gid]!.ver, ver + 1,
-        reason: 'taking a role away is a change to the roles too');
+    expect(
+      laptop.groups[gid]!.ver,
+      ver + 1,
+      reason: 'taking a role away is a change to the roles too',
+    );
     expect(await queuedFor(laptop, gid), isEmpty);
 
     // The name is anyone's to change who may issue a list, from any device.
     await laptop.renameGroup(gid, 'From the laptop');
     await waitUntil(
-        () => every.every((s) => s.groups[gid]!.name == 'From the laptop'),
-        what: "the laptop's rename lands everywhere");
+      () => every.every((s) => s.groups[gid]!.name == 'From the laptop'),
+      what: "the laptop's rename lands everywhere",
+    );
     for (final s in every) {
       expect(s.groups[gid]!.rolesVer, 1, reason: s.displayName);
     }
   });
 
-  test('3. one admin on two devices at once: every device keeps the same one',
-      () async {
-    final owen = await start('Owen3');
-    final ann = await start('Ann3');
-    final cat = await start('Cat3');
-    final dan = await start('Dan3');
-    final gid = await groupOf(owen, [ann, cat, dan]);
-    final laptop = await link(ann, 'AnnLaptop3');
-    for (final s in [owen, cat, dan]) {
-      await knowsVersion(s, ann.myRid, 1);
-    }
-    // The laptop follows the group from its next list on.
-    await owen.promoteAdmin(gid, ann.myRid);
-    final every = [owen, ann, laptop, cat, dan];
-    final ver = owen.groups[gid]!.ver;
-    await atVersion(every, gid, ver, 'Ann made an admin');
+  test(
+    '3. one admin on two devices at once: every device keeps the same one',
+    () async {
+      final owen = await start('Owen3');
+      final ann = await start('Ann3');
+      final cat = await start('Cat3');
+      final dan = await start('Dan3');
+      final gid = await groupOf(owen, [ann, cat, dan]);
+      final laptop = await link(ann, 'AnnLaptop3');
+      for (final s in [owen, cat, dan]) {
+        await knowsVersion(s, ann.myRid, 1);
+      }
+      // The laptop follows the group from its next list on.
+      await owen.promoteAdmin(gid, ann.myRid);
+      final every = [owen, ann, laptop, cat, dan];
+      final ver = owen.groups[gid]!.ver;
+      await atVersion(every, gid, ver, 'Ann made an admin');
 
-    // Before her two devices have synced, Ann renames on each — her phone's
-    // list reaching Cat first, her laptop's reaching Dan first.
-    final phoneGo = Completer<void>();
-    final laptopGo = Completer<void>();
-    ann.debugBeforeGroupMirror = () => phoneGo.future;
-    laptop.debugBeforeGroupMirror = () => laptopGo.future;
-    final danRid = dan.myRid, catRid = cat.myRid;
-    ann.debugHoldGroupFanout = (rid, _) => rid == danRid;
-    laptop.debugHoldGroupFanout = (rid, _) => rid == catRid;
-    await ann.renameGroup(gid, 'Named on the phone');
-    await laptop.renameGroup(gid, 'Named on the laptop');
-    expect(ann.groups[gid]!.ver, ver + 1);
-    expect(laptop.groups[gid]!.ver, ver + 1);
-    final phoneDigest = ann.groups[gid]!.digest;
-    final laptopDigest = laptop.groups[gid]!.digest;
-    expect(phoneDigest, isNot(laptopDigest));
-    await waitUntil(
+      // Before her two devices have synced, Ann renames on each — her phone's
+      // list reaching Cat first, her laptop's reaching Dan first.
+      final phoneGo = Completer<void>();
+      final laptopGo = Completer<void>();
+      ann.debugBeforeGroupMirror = () => phoneGo.future;
+      laptop.debugBeforeGroupMirror = () => laptopGo.future;
+      final danRid = dan.myRid, catRid = cat.myRid;
+      ann.debugHoldGroupFanout = (rid, _) => rid == danRid;
+      laptop.debugHoldGroupFanout = (rid, _) => rid == catRid;
+      await ann.renameGroup(gid, 'Named on the phone');
+      await laptop.renameGroup(gid, 'Named on the laptop');
+      expect(ann.groups[gid]!.ver, ver + 1);
+      expect(laptop.groups[gid]!.ver, ver + 1);
+      final phoneDigest = ann.groups[gid]!.digest;
+      final laptopDigest = laptop.groups[gid]!.digest;
+      expect(phoneDigest, isNot(laptopDigest));
+      await waitUntil(
         () =>
             cat.groups[gid]!.name == 'Named on the phone' &&
             dan.groups[gid]!.name == 'Named on the laptop',
-        what: 'Cat and Dan each hold a different one');
+        what: 'Cat and Dan each hold a different one',
+      );
 
-    // Everything is let through.
-    ann.debugHoldGroupFanout = null;
-    laptop.debugHoldGroupFanout = null;
-    ann.debugBeforeGroupMirror = null;
-    laptop.debugBeforeGroupMirror = null;
-    phoneGo.complete();
-    laptopGo.complete();
-    await ann.retryGroupFanout();
-    await laptop.retryGroupFanout();
-    final phoneWins = phoneDigest.compareTo(laptopDigest) < 0;
-    final winner = phoneWins ? 'Named on the phone' : 'Named on the laptop';
-    await waitUntil(() => every.every((s) => s.groups[gid]!.name == winner),
-        what: 'every device keeps the same one: $winner');
-    for (final s in every) {
-      expect(s.groups[gid]!.ver, ver + 1, reason: s.displayName);
-      expect(s.groups[gid]!.digest, phoneWins ? phoneDigest : laptopDigest,
-          reason: s.displayName);
-    }
-    final loser = phoneWins ? laptop : ann;
-    final kept = phoneWins ? ann : laptop;
-    await waitUntil(
+      // Everything is let through.
+      ann.debugHoldGroupFanout = null;
+      laptop.debugHoldGroupFanout = null;
+      ann.debugBeforeGroupMirror = null;
+      laptop.debugBeforeGroupMirror = null;
+      phoneGo.complete();
+      laptopGo.complete();
+      await ann.retryGroupFanout();
+      await laptop.retryGroupFanout();
+      final phoneWins = phoneDigest.compareTo(laptopDigest) < 0;
+      final winner = phoneWins ? 'Named on the phone' : 'Named on the laptop';
+      await waitUntil(
+        () => every.every((s) => s.groups[gid]!.name == winner),
+        what: 'every device keeps the same one: $winner',
+      );
+      for (final s in every) {
+        expect(s.groups[gid]!.ver, ver + 1, reason: s.displayName);
+        expect(
+          s.groups[gid]!.digest,
+          phoneWins ? phoneDigest : laptopDigest,
+          reason: s.displayName,
+        );
+      }
+      final loser = phoneWins ? laptop : ann;
+      final kept = phoneWins ? ann : laptop;
+      await waitUntil(
         () => countKind(loser, gid, SystemKind.changeOverriddenMine) == 1,
-        what: 'the device whose change lost is told');
-    expect(countKind(kept, gid, SystemKind.changeOverriddenMine), 0);
-    for (final s in [owen, cat, dan]) {
-      expect(countKind(s, gid, SystemKind.changeOverriddenBy), 0,
-          reason: '${s.displayName} issued nothing');
-    }
-  });
+        what: 'the device whose change lost is told',
+      );
+      expect(countKind(kept, gid, SystemKind.changeOverriddenMine), 0);
+      for (final s in [owen, cat, dan]) {
+        expect(
+          countKind(s, gid, SystemKind.changeOverriddenBy),
+          0,
+          reason: '${s.displayName} issued nothing',
+        );
+      }
+    },
+  );
 
-  test('4. two role lists from one owner at one roles version converge',
-      () async {
-    final owen = await start('Owen4');
-    final ada = await start('Ada4');
-    final bob = await start('Bob4');
-    final m1 = await start('M1x4');
-    final m2 = await start('M2x4');
-    final gid = await groupOf(owen, [ada, bob, m1, m2]);
-    final ver = owen.groups[gid]!.ver;
-    final members = [
-      for (final s in [owen, ada, bob, m1, m2]) await entry(s)
-    ];
-    // Both open roles version 1 at the same version: one hands the group to
-    // Ada, the other makes Bob an admin.
-    final transfer = {
-      'gid': gid,
-      'name': 'Crew',
-      'ver': ver + 1,
-      'owner': ada.myRid,
-      'admins': [ada.myRid, owen.myRid]..sort(),
-      'rv': 1,
-      'members': members,
-    };
-    final promo = {
-      'gid': gid,
-      'name': 'Crew',
-      'ver': ver + 1,
-      'owner': owen.myRid,
-      'admins': [owen.myRid, bob.myRid]..sort(),
-      'rv': 1,
-      'members': members,
-    };
-    for (final s in [ada, m1]) {
-      await owen.debugSendRawInner(s.myRid, invite(transfer));
-    }
-    for (final s in [bob, m2]) {
-      await owen.debugSendRawInner(s.myRid, invite(promo));
-    }
-    final four = [ada, bob, m1, m2];
-    await waitUntil(() => four.every((s) => s.groups[gid]!.rolesVer == 1),
-        what: 'the first of each lands');
-    for (final s in [ada, m1]) {
-      await owen.debugSendRawInner(s.myRid, invite(promo));
-    }
-    for (final s in [bob, m2]) {
-      await owen.debugSendRawInner(s.myRid, invite(transfer));
-    }
-    await waitUntil(
+  test(
+    '4. two role lists from one owner at one roles version converge',
+    () async {
+      final owen = await start('Owen4');
+      final ada = await start('Ada4');
+      final bob = await start('Bob4');
+      final m1 = await start('M1x4');
+      final m2 = await start('M2x4');
+      final gid = await groupOf(owen, [ada, bob, m1, m2]);
+      final ver = owen.groups[gid]!.ver;
+      final members = [
+        for (final s in [owen, ada, bob, m1, m2]) await entry(s),
+      ];
+      // Both open roles version 1 at the same version: one hands the group to
+      // Ada, the other makes Bob an admin.
+      final transfer = {
+        'gid': gid,
+        'name': 'Crew',
+        'ver': ver + 1,
+        'owner': ada.myRid,
+        'admins': [ada.myRid, owen.myRid]..sort(),
+        'rv': 1,
+        'members': members,
+      };
+      final promo = {
+        'gid': gid,
+        'name': 'Crew',
+        'ver': ver + 1,
+        'owner': owen.myRid,
+        'admins': [owen.myRid, bob.myRid]..sort(),
+        'rv': 1,
+        'members': members,
+      };
+      for (final s in [ada, m1]) {
+        await owen.debugSendRawInner(s.myRid, invite(transfer));
+      }
+      for (final s in [bob, m2]) {
+        await owen.debugSendRawInner(s.myRid, invite(promo));
+      }
+      final four = [ada, bob, m1, m2];
+      await waitUntil(
+        () => four.every((s) => s.groups[gid]!.rolesVer == 1),
+        what: 'the first of each lands',
+      );
+      for (final s in [ada, m1]) {
+        await owen.debugSendRawInner(s.myRid, invite(promo));
+      }
+      for (final s in [bob, m2]) {
+        await owen.debugSendRawInner(s.myRid, invite(transfer));
+      }
+      await waitUntil(
         () => four.every((s) => s.debugListsJudgedFrom(gid, owen.myRid) >= 3),
-        what: 'the second of each is judged');
-    final names = {
-      for (final s in [owen, ada, bob, m1, m2]) s.myRid: s.displayName
-    };
-    final winner = Group.listDigest(transfer).compareTo(Group.listDigest(promo)) < 0
-        ? 'transfer'
-        : 'promotion';
-    final expected = winner == 'transfer'
-        ? 'owner=Ada4 admins=[Ada4, Owen4] rv=1 ver=${ver + 1}'
-        : 'owner=Owen4 admins=[Bob4, Owen4] rv=1 ver=${ver + 1}';
-    await waitUntil(
+        what: 'the second of each is judged',
+      );
+      final names = {
+        for (final s in [owen, ada, bob, m1, m2]) s.myRid: s.displayName,
+      };
+      final winner =
+          Group.listDigest(transfer).compareTo(Group.listDigest(promo)) < 0
+              ? 'transfer'
+              : 'promotion';
+      final expected = winner == 'transfer'
+          ? 'owner=Ada4 admins=[Ada4, Owen4] rv=1 ver=${ver + 1}'
+          : 'owner=Owen4 admins=[Bob4, Owen4] rv=1 ver=${ver + 1}';
+      await waitUntil(
         () => four.every((s) => rolesOf(s, gid, names) == expected),
-        what: 'every member ends on the $winner: $expected');
-    for (final s in four) {
-      expect(s.debugHeldBackLists(gid), 0, reason: s.displayName);
-    }
-  });
+        what: 'every member ends on the $winner: $expected',
+      );
+      for (final s in four) {
+        expect(s.debugHeldBackLists(gid), 0, reason: s.displayName);
+      }
+    },
+  );
 
-  test("5. a member that missed the owner's leave asks, and catches up",
-      () async {
-    final owen = await start('Owen5');
-    final ada = await start('Ada5'); // co-admin, runs the group afterwards
-    final ben = await start('Ben5');
-    final mo = await start('Mo5'); // never gets the owner's leave
-    final gid = await groupOf(owen, [ada, ben, mo]);
-    final all = [owen, ada, ben, mo];
-    await owen.promoteAdmin(gid, ada.myRid);
-    final ver = owen.groups[gid]!.ver;
-    await atVersion(all, gid, ver, 'Ada made an admin');
-    await owen.waitForGroupFanout(gid);
+  test(
+    "5. a member that missed the owner's leave asks, and catches up",
+    () async {
+      final owen = await start('Owen5');
+      final ada = await start('Ada5'); // co-admin, runs the group afterwards
+      final ben = await start('Ben5');
+      final mo = await start('Mo5'); // never gets the owner's leave
+      final gid = await groupOf(owen, [ada, ben, mo]);
+      final all = [owen, ada, ben, mo];
+      await owen.promoteAdmin(gid, ada.myRid);
+      final ver = owen.groups[gid]!.ver;
+      await atVersion(all, gid, ver, 'Ada made an admin');
+      await owen.waitForGroupFanout(gid);
 
-    // Owen leaves; his leave reaches Ada and Ben, and Mo's copy is lost.
-    final moRid = mo.myRid;
-    owen.debugHoldGroupFanout =
-        (rid, inner) => rid == moRid && inner.kind == 'gleave';
-    await owen.leaveGroup(gid);
-    await waitUntil(
-        () => [ada, ben]
-            .every((s) => !s.groups[gid]!.memberRids.contains(owen.myRid)),
-        what: 'Ada and Ben hear the leave');
-    expect(await lose(owen, gid, moRid), 1);
-    owen.debugHoldGroupFanout = null;
-    expect(mo.groups[gid]!.memberRids, contains(owen.myRid));
+      // Owen leaves; his leave reaches Ada and Ben, and Mo's copy is lost.
+      final moRid = mo.myRid;
+      owen.debugHoldGroupFanout =
+          (rid, inner) => rid == moRid && inner.kind == 'gleave';
+      await owen.leaveGroup(gid);
+      await waitUntil(
+        () => [
+          ada,
+          ben,
+        ].every((s) => !s.groups[gid]!.memberRids.contains(owen.myRid)),
+        what: 'Ada and Ben hear the leave',
+      );
+      expect(await lose(owen, gid, moRid), 1);
+      owen.debugHoldGroupFanout = null;
+      expect(mo.groups[gid]!.memberRids, contains(owen.myRid));
 
-    // Ada runs the group from here: renames, then removes Ben.
-    await ada.renameGroup(gid, 'Run by Ada');
-    await waitUntil(() => ben.groups[gid]!.name == 'Run by Ada',
-        what: 'Ben takes it');
-    await ada.removeGroupMember(gid, ben.myRid);
-    await waitUntil(() => ben.groups[gid]!.left, what: 'Ben is removed');
+      // Ada runs the group from here: renames, then removes Ben.
+      await ada.renameGroup(gid, 'Run by Ada');
+      await waitUntil(
+        () => ben.groups[gid]!.name == 'Run by Ada',
+        what: 'Ben takes it',
+      );
+      await ada.removeGroupMember(gid, ben.myRid);
+      await waitUntil(() => ben.groups[gid]!.left, what: 'Ben is removed');
 
-    // Mo could not take either while it held Owen as an admin in the group;
-    // it asked, Owen answered with his list and his leave, and Mo holds
-    // Ada's latest list.
-    await waitUntil(
+      // Mo could not take either while it held Owen as an admin in the group;
+      // it asked, Owen answered with his list and his leave, and Mo holds
+      // Ada's latest list.
+      await waitUntil(
         () =>
             mo.groups[gid]!.ver == ver + 2 &&
             mo.groups[gid]!.name == 'Run by Ada',
-        what: "Mo holds Ada's latest list");
-    final g = mo.groups[gid]!;
-    expect(g.memberRids, {ada.myRid});
-    expect(g.by, ada.myRid);
-    // What Mo still held is retried, and dropped, once a newer list is in.
-    await waitUntil(() => mo.debugHeldBackLists(gid) == 0,
-        what: 'nothing left held back');
-    await mo.waitForGroupFanout(gid);
-    mo.debugPauseGroupFanout = true;
-    await mo.sendGroupText(gid, 'Mo, after Ben was removed');
-    expect(await queuedFor(mo, gid), {ada.myRid},
-        reason: 'not Ben, whom Ada removed, nor Owen, who left');
-    mo.debugPauseGroupFanout = false;
-    await mo.drainGroupFanoutForTest();
-    await waitUntil(
+        what: "Mo holds Ada's latest list",
+      );
+      final g = mo.groups[gid]!;
+      expect(g.memberRids, {ada.myRid});
+      expect(g.by, ada.myRid);
+      // What Mo still held is retried, and dropped, once a newer list is in.
+      await waitUntil(
+        () => mo.debugHeldBackLists(gid) == 0,
+        what: 'nothing left held back',
+      );
+      await mo.waitForGroupFanout(gid);
+      mo.debugPauseGroupFanout = true;
+      await mo.sendGroupText(gid, 'Mo, after Ben was removed');
+      expect(
+        await queuedFor(mo, gid),
+        {ada.myRid},
+        reason: 'not Ben, whom Ada removed, nor Owen, who left',
+      );
+      mo.debugPauseGroupFanout = false;
+      await mo.drainGroupFanoutForTest();
+      await waitUntil(
         () => texts(ada, gid).contains('Mo, after Ben was removed'),
-        what: 'Ada hears Mo');
-  });
+        what: 'Ada hears Mo',
+      );
+    },
+  );
 
-  test("6. a member that missed a promotion asks the owner, and catches up",
-      () async {
-    final owen = await start('Owen6');
-    final pia = await start('Pia6'); // promoted, then renames
-    final dee = await start('Dee6'); // the promotion never reaches her
-    final gid = await groupOf(owen, [pia, dee]);
-    final ver = owen.groups[gid]!.ver;
-    await owen.waitForGroupFanout(gid);
+  test(
+    "6. a member that missed a promotion asks the owner, and catches up",
+    () async {
+      final owen = await start('Owen6');
+      final pia = await start('Pia6'); // promoted, then renames
+      final dee = await start('Dee6'); // the promotion never reaches her
+      final gid = await groupOf(owen, [pia, dee]);
+      final ver = owen.groups[gid]!.ver;
+      await owen.waitForGroupFanout(gid);
 
-    final deeRid = dee.myRid;
-    owen.debugHoldGroupFanout = (rid, _) => rid == deeRid;
-    await owen.promoteAdmin(gid, pia.myRid);
-    await waitUntil(() => pia.groups[gid]!.iAmAdmin, what: 'Pia is promoted');
-    expect(await lose(owen, gid, deeRid), 1);
-    owen.debugHoldGroupFanout = null;
+      final deeRid = dee.myRid;
+      owen.debugHoldGroupFanout = (rid, _) => rid == deeRid;
+      await owen.promoteAdmin(gid, pia.myRid);
+      await waitUntil(() => pia.groups[gid]!.iAmAdmin, what: 'Pia is promoted');
+      expect(await lose(owen, gid, deeRid), 1);
+      owen.debugHoldGroupFanout = null;
 
-    await pia.renameGroup(gid, 'Renamed by Pia');
-    expect(pia.groups[gid]!.ver, ver + 2);
-    await waitUntil(
+      await pia.renameGroup(gid, 'Renamed by Pia');
+      expect(pia.groups[gid]!.ver, ver + 2);
+      await waitUntil(
         () =>
             dee.groups[gid]!.name == 'Renamed by Pia' &&
             dee.groups[gid]!.ver == ver + 2,
-        what: "Dee holds Pia's change");
-    final g = dee.groups[gid]!;
-    expect(g.adminRids, {owen.myRid, pia.myRid});
-    expect(g.rolesVer, 1);
-    await waitUntil(() => dee.debugHeldBackLists(gid) == 0,
-        what: 'nothing left held back');
-  });
+        what: "Dee holds Pia's change",
+      );
+      final g = dee.groups[gid]!;
+      expect(g.adminRids, {owen.myRid, pia.myRid});
+      expect(g.rolesVer, 1);
+      await waitUntil(
+        () => dee.debugHeldBackLists(gid) == 0,
+        what: 'nothing left held back',
+      );
+    },
+  );
 
   test('7. a list held back survives a restart', () async {
     final owen = await start('Owen7');
@@ -652,8 +755,10 @@ void main() {
     await waitUntil(() => pia.groups[gid]!.iAmAdmin, what: 'Pia is promoted');
     await owen.transport.stop();
     await pia.removeGroupMember(gid, max.myRid);
-    await waitUntil(() => dee.debugHeldBackLists(gid) == 1,
-        what: "Dee holds Pia's removal back");
+    await waitUntil(
+      () => dee.debugHeldBackLists(gid) == 1,
+      what: "Dee holds Pia's removal back",
+    );
     expect(dee.groups[gid]!.memberRids, contains(max.myRid));
 
     // Dee's app is killed and opened again.
@@ -667,12 +772,15 @@ void main() {
     await waitUntil(() => owen.transport.isConnected, what: 'Owen is back');
     await owen.retryGroupFanout();
     await waitUntil(
-        () =>
-            dee.groups[gid]!.ver == ver + 2 &&
-            !dee.groups[gid]!.memberRids.contains(max.myRid),
-        what: "Dee applies Pia's removal of Max");
-    await waitUntil(() => dee.debugHeldBackLists(gid) == 0,
-        what: 'nothing left held back');
+      () =>
+          dee.groups[gid]!.ver == ver + 2 &&
+          !dee.groups[gid]!.memberRids.contains(max.myRid),
+      what: "Dee applies Pia's removal of Max",
+    );
+    await waitUntil(
+      () => dee.debugHeldBackLists(gid) == 0,
+      what: 'nothing left held back',
+    );
     await dee.waitForGroupFanout(gid);
     dee.debugPauseGroupFanout = true;
     await dee.sendGroupText(gid, 'Dee, after Max');
@@ -681,23 +789,29 @@ void main() {
     await dee.drainGroupFanoutForTest();
   });
 
-  test('8. a list not yet sent when the app stops goes out when it starts',
-      () async {
-    var owen = await start('Owen8');
-    final ada = await start('Ada8');
-    final ben = await start('Ben8');
-    final gid = await groupOf(owen, [ada, ben]);
-    await owen.waitForGroupFanout(gid);
+  test(
+    '8. a list not yet sent when the app stops goes out when it starts',
+    () async {
+      var owen = await start('Owen8');
+      final ada = await start('Ada8');
+      final ben = await start('Ben8');
+      final gid = await groupOf(owen, [ada, ben]);
+      await owen.waitForGroupFanout(gid);
 
-    owen.debugPauseGroupFanout = true;
-    await owen.renameGroup(gid, 'Queued, not sent');
-    expect(await queuedFor(owen, gid), {ada.myRid, ben.myRid},
-        reason: 'written down for every member before anything is sent');
-    owen = await restart(owen);
-    await waitUntil(
-        () => [ada, ben]
-            .every((s) => s.groups[gid]!.name == 'Queued, not sent'),
-        what: 'the list goes out from the queue on the next start');
-    await owen.waitForGroupFanout(gid);
-  });
+      owen.debugPauseGroupFanout = true;
+      await owen.renameGroup(gid, 'Queued, not sent');
+      expect(
+        await queuedFor(owen, gid),
+        {ada.myRid, ben.myRid},
+        reason: 'written down for every member before anything is sent',
+      );
+      owen = await restart(owen);
+      await waitUntil(
+        () =>
+            [ada, ben].every((s) => s.groups[gid]!.name == 'Queued, not sent'),
+        what: 'the list goes out from the queue on the next start',
+      );
+      await owen.waitForGroupFanout(gid);
+    },
+  );
 }

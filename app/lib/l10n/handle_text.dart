@@ -12,8 +12,11 @@ import 'app_localizations.dart';
 /// Why what was typed is not a handle (PROTOCOL §21.1), said so the person
 /// can fix it. [character] is the first character refused, for
 /// [HandleProblem.badCharacter].
-String handleProblemText(AppLocalizations l, HandleProblem p,
-        {String? character}) =>
+String handleProblemText(
+  AppLocalizations l,
+  HandleProblem p, {
+  String? character,
+}) =>
     switch (p) {
       HandleProblem.empty => l.hdlBadEmpty,
       HandleProblem.badCharacter => l.hdlBadCharacter(character ?? '?'),

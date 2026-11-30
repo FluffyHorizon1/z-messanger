@@ -24,16 +24,20 @@ class RequestsScreen extends StatelessWidget {
     // (PROTOCOL §21.8) with every other. Marking changes nothing on screen
     // and tells no listener, so this does not rebuild itself.
     if (requests.isNotEmpty) {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => service.markRequestsSeen());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => service.markRequestsSeen(),
+      );
     }
 
     return Scaffold(
       appBar: AppBar(title: Text(l.requestsTitle)),
       body: requests.isEmpty
           ? Center(
-              child: Text(l.requestsEmpty,
-                  style: TextStyle(color: context.z.textSecondary)))
+              child: Text(
+                l.requestsEmpty,
+                style: TextStyle(color: context.z.textSecondary),
+              ),
+            )
           : ListView(
               padding: const EdgeInsets.symmetric(vertical: 8),
               children: [
@@ -42,13 +46,13 @@ class RequestsScreen extends StatelessWidget {
                   child: Text(
                     l.requestsNote,
                     style: TextStyle(
-                        color: context.z.textSecondary,
-                        fontSize: 12.5,
-                        height: 1.4),
+                      color: context.z.textSecondary,
+                      fontSize: 12.5,
+                      height: 1.4,
+                    ),
                   ),
                 ),
-                for (final r in requests)
-                  _RequestCard(request: r),
+                for (final r in requests) _RequestCard(request: r),
               ],
             ),
     );
@@ -77,33 +81,43 @@ class _RequestCard extends StatelessWidget {
                 CircleAvatar(
                   radius: 22,
                   backgroundColor: context.z.surfaceAlt,
-                  child: Text(name[0].toUpperCase(),
-                      style: TextStyle(
-                          color: context.z.accent,
-                          fontWeight: FontWeight.w700)),
+                  child: Text(
+                    name[0].toUpperCase(),
+                    style: TextStyle(
+                      color: context.z.accent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(name,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w600, fontSize: 16)),
+                      Text(
+                        name,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                        ),
+                      ),
                       const SizedBox(height: 2),
                       // Phase 38: a request that came through the handle
                       // says which, so the person knows how they were found
                       // — and since phase 39 one through the public link
                       // says that.
                       Text(
-                          request.viaLink
-                              ? l.requestsViaLink
-                              : request.via == null
-                                  ? l.requestsWantsToConnect
-                                  : l.requestsVia(request.via!),
-                          style: TextStyle(
-                              color: context.z.textSecondary, fontSize: 13)),
+                        request.viaLink
+                            ? l.requestsViaLink
+                            : request.via == null
+                                ? l.requestsWantsToConnect
+                                : l.requestsVia(request.via!),
+                        style: TextStyle(
+                          color: context.z.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -115,13 +129,17 @@ class _RequestCard extends StatelessWidget {
               children: [
                 TextButton(
                   onPressed: () => service.blockRequest(request.rid),
-                  child: Text(l.requestBlock,
-                      style: TextStyle(color: context.z.danger)),
+                  child: Text(
+                    l.requestBlock,
+                    style: TextStyle(color: context.z.danger),
+                  ),
                 ),
                 TextButton(
                   onPressed: () => service.declineRequest(request.rid),
-                  child: Text(l.requestDecline,
-                      style: TextStyle(color: context.z.textSecondary)),
+                  child: Text(
+                    l.requestDecline,
+                    style: TextStyle(color: context.z.textSecondary),
+                  ),
                 ),
                 const SizedBox(width: 4),
                 FilledButton(

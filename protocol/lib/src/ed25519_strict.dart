@@ -43,16 +43,18 @@ import 'package:cryptography/dart.dart' show DartSha512;
 final BigInt _p = (BigInt.one << 255) - BigInt.from(19);
 final BigInt _l = (BigInt.one << 252) +
     BigInt.parse('27742317777372353535851937790883648493');
-final BigInt _d = (BigInt.from(-121665) *
-        BigInt.from(121666).modPow(_p - BigInt.two, _p)) %
-    _p;
+final BigInt _d =
+    (BigInt.from(-121665) * BigInt.from(121666).modPow(_p - BigInt.two, _p)) %
+        _p;
 final BigInt _d2 = (_d * BigInt.two) % _p;
-final BigInt _sqrtM1 =
-    BigInt.two.modPow((_p - BigInt.one) ~/ BigInt.from(4), _p);
+final BigInt _sqrtM1 = BigInt.two.modPow(
+  (_p - BigInt.one) ~/ BigInt.from(4),
+  _p,
+);
 
 Uint8List _hex(String s) => Uint8List.fromList([
       for (var i = 0; i < s.length; i += 2)
-        int.parse(s.substring(i, i + 2), radix: 16)
+        int.parse(s.substring(i, i + 2), radix: 16),
     ]);
 
 /// y (little-endian, sign bit cleared) of the eight Ed25519 points of order
@@ -186,8 +188,9 @@ _Pt? _decode(List<int> bytes) {
   final v = _m(_d * yy + BigInt.one);
   final v3 = _m(_m(v * v) * v);
   final v7 = _m(_m(v3 * v3) * v);
-  var x = _m(_m(u * v3) *
-      _m(u * v7).modPow((_p - BigInt.from(5)) ~/ BigInt.from(8), _p));
+  var x = _m(
+    _m(u * v3) * _m(u * v7).modPow((_p - BigInt.from(5)) ~/ BigInt.from(8), _p),
+  );
   final vxx = _m(v * _m(x * x));
   if (vxx != u) {
     if (vxx != _m(-u)) return null;
@@ -233,8 +236,7 @@ _Pt _doubleScalarMul(BigInt s, BigInt k, _Pt p) {
 
 /// Whether [sig] is [pub]'s signature over [message] under the one rule
 /// above. Never throws: anything that is not a valid signature is false.
-bool ed25519VerifyStrict(
-    List<int> pub, List<int> message, List<int> sig) {
+bool ed25519VerifyStrict(List<int> pub, List<int> message, List<int> sig) {
   if (pub.length != 32 || sig.length != 64) return false;
   if (!handleStrongEdKey(pub)) return false;
   final rBytes = sig.sublist(0, 32);
@@ -243,8 +245,11 @@ bool ed25519VerifyStrict(
   if (s >= _l) return false;
   final a = _decode(pub);
   if (a == null) return false;
-  final digest = const DartSha512()
-      .hashSync([...rBytes, ...pub, ...message]).bytes;
+  final digest = const DartSha512().hashSync([
+    ...rBytes,
+    ...pub,
+    ...message,
+  ]).bytes;
   final k = _le(digest) % _l;
   final r = _doubleScalarMul(s, k, _neg(a));
   return _same(_encode(r), rBytes);

@@ -127,7 +127,9 @@ Uint8List _bytesMember(Map<String, Object?> j, String key, String what) =>
 int _intMember(Map<String, Object?> j, String key, String what) {
   final v = j[key];
   if (v is int) return v;
-  if (v is double && v.isFinite && v == v.roundToDouble() &&
+  if (v is double &&
+      v.isFinite &&
+      v == v.roundToDouble() &&
       v.abs() <= 9007199254740992) {
     return v.toInt();
   }
@@ -137,7 +139,10 @@ int _intMember(Map<String, Object?> j, String key, String what) {
 /// [j]'s member [key], which must be a list of objects: the certificates of
 /// a list or an account.
 List<DeviceCertificate> _certsMember(
-    Map<String, Object?> j, String key, String what) {
+  Map<String, Object?> j,
+  String key,
+  String what,
+) {
   final v = j[key];
   if (v is! List) {
     throw FormatException('$what member "$key" is missing or not a list');
@@ -147,7 +152,7 @@ List<DeviceCertificate> _certsMember(
       if (d is Map)
         DeviceCertificate.fromJson(d.cast<String, Object?>())
       else
-        throw FormatException('$what member "$key" holds a non-object')
+        throw FormatException('$what member "$key" holds a non-object'),
   ];
 }
 
@@ -201,7 +206,10 @@ class DeviceCertificate {
   });
 
   static Uint8List signingInput(
-          Uint8List deviceEdPub, Uint8List deviceXPub, String deviceId) =>
+    Uint8List deviceEdPub,
+    Uint8List deviceXPub,
+    String deviceId,
+  ) =>
       concatBytes([
         utf8.encode(deviceCertContext),
         deviceEdPub,
@@ -214,8 +222,12 @@ class DeviceCertificate {
   /// then the id, which is last and so needs no length. It is the
   /// certificate's own statement ([signingInput]) with the account named in
   /// it, signed the other way round: by the device, about the account.
-  static Uint8List popInput(Uint8List accountEdPub, Uint8List deviceEdPub,
-          Uint8List deviceXPub, String deviceId) =>
+  static Uint8List popInput(
+    Uint8List accountEdPub,
+    Uint8List deviceEdPub,
+    Uint8List deviceXPub,
+    String deviceId,
+  ) =>
       concatBytes([
         utf8.encode(devicePopContext),
         accountEdPub,
@@ -229,11 +241,14 @@ class DeviceCertificate {
   /// seed is the device's, and a proof made with any other key does not
   /// verify ([verify]).
   Future<Uint8List> makePop(
-      Uint8List deviceEdSeed, Uint8List accountEdPub) async {
+    Uint8List deviceEdSeed,
+    Uint8List accountEdPub,
+  ) async {
     final kp = await _ed.newKeyPairFromSeed(deviceEdSeed);
     final s = await _ed.sign(
-        popInput(accountEdPub, deviceEdPub, deviceXPub, deviceId),
-        keyPair: kp);
+      popInput(accountEdPub, deviceEdPub, deviceXPub, deviceId),
+      keyPair: kp,
+    );
     return Uint8List.fromList(s.bytes);
   }
 
@@ -297,8 +312,11 @@ class DeviceCertificate {
       final p = pop;
       if (p == null) return true;
       if (p.length != 64) return false;
-      return ed25519VerifyStrict(deviceEdPub,
-          popInput(accountEdPub, deviceEdPub, deviceXPub, deviceId), p);
+      return ed25519VerifyStrict(
+        deviceEdPub,
+        popInput(accountEdPub, deviceEdPub, deviceXPub, deviceId),
+        p,
+      );
     } catch (_) {
       return false;
     }
@@ -353,7 +371,8 @@ class DeviceCertificate {
     final value = j['pop'];
     if (value is! String) {
       throw const FormatException(
-          'device certificate member "pop" is present but not a signature');
+        'device certificate member "pop" is present but not a signature',
+      );
     }
     return unb64(value);
   }
@@ -376,8 +395,9 @@ class AccountBundle {
   Future<String> accountId() async => b64url(await sha256Bytes(accountEdPub));
 
   /// The routing ids to fan a message out to (one per member device).
-  Future<List<String>> deviceRoutingIds() async =>
-      [for (final d in devices) await d.routingId()];
+  Future<List<String>> deviceRoutingIds() async => [
+        for (final d in devices) await d.routingId(),
+      ];
 
   /// Symmetric safety number vs. my account — stable across device changes,
   /// because it derives only from the two account keys.
@@ -421,7 +441,7 @@ class AccountBundle {
             deviceId: 'legacy-v1',
             sig: b.bindingSig,
             legacy: true,
-          )
+          ),
         ],
         displayName: b.displayName,
       );
@@ -431,9 +451,11 @@ class AccountBundle {
     }
     final Map<String, Object?> j;
     try {
-      j = jsonDecode(utf8
-              .decode(unb64url(trimmed.substring(accountCodePrefix.length))))
-          as Map<String, Object?>;
+      j = jsonDecode(
+        utf8.decode(
+          unb64url(trimmed.substring(accountCodePrefix.length)),
+        ),
+      ) as Map<String, Object?>;
     } catch (_) {
       throw const FormatException('corrupt contact code');
     }
@@ -448,21 +470,25 @@ class AccountBundle {
     for (final d in bundle.devices) {
       if (d.deviceEdPub.length == 32 && !handleStrongEdKey(d.deviceEdPub)) {
         throw const FormatException(
-            'account code key refused: not a strong Ed25519 key');
+          'account code key refused: not a strong Ed25519 key',
+        );
       }
       if (d.deviceXPub.length == 32 && !handleStrongXKey(d.deviceXPub)) {
         throw const FormatException(
-            'account code key refused: not a strong X25519 key');
+          'account code key refused: not a strong X25519 key',
+        );
       }
     }
     if (bundle.accountEdPub.length == 32 &&
         !handleStrongEdKey(bundle.accountEdPub)) {
       throw const FormatException(
-          'account code key refused: not a strong Ed25519 key');
+        'account code key refused: not a strong Ed25519 key',
+      );
     }
     if (!await bundle.verifyAll()) {
       throw const FormatException(
-          'account code failed verification (possible tampering)');
+        'account code failed verification (possible tampering)',
+      );
     }
     return bundle;
   }
@@ -577,8 +603,10 @@ class AccountIdentity {
   /// Migrate a v1 [ZIdentity] in place: the old Ed25519 becomes the account key
   /// AND device #1's key (routing id unchanged), and the old X25519 stays as
   /// device #1's ratchet key (existing sessions keep working).
-  static Future<AccountIdentity> fromV1(ZIdentity old,
-      {String? deviceId}) async {
+  static Future<AccountIdentity> fromV1(
+    ZIdentity old, {
+    String? deviceId,
+  }) async {
     final id = deviceId ?? b64url(randomBytes(9));
     final cert = await _signCert(
       accountEdSeed: old.edSeed,
@@ -609,8 +637,10 @@ class AccountIdentity {
   /// (ADR 0029), made once and passed here explicitly by the app, not a
   /// property of the library or of [devlistSignV2Only].
   Future<SignedDeviceList> signDeviceList(
-      List<DeviceCertificate> devices, int version,
-      {bool v2Only = false}) async {
+    List<DeviceCertificate> devices,
+    int version, {
+    bool v2Only = false,
+  }) async {
     final seed = accountEdSeed;
     if (seed == null) {
       throw StateError('this device does not hold the account root');
@@ -687,9 +717,8 @@ class AccountIdentity {
   /// The certificate this device presents for itself in a list: [deviceCert]
   /// with its proof of possession attached — or as it is, on device #1,
   /// which proves possession without one.
-  Future<DeviceCertificate> provenDeviceCert() async => isAccountKeyDevice
-      ? deviceCert
-      : deviceCert.withPop(await devicePop());
+  Future<DeviceCertificate> provenDeviceCert() async =>
+      isAccountKeyDevice ? deviceCert : deviceCert.withPop(await devicePop());
 
   /// A copy carrying the account's ML-DSA public key. Used when handing an
   /// enrollment to a new device: the key is public, so it travels even though
@@ -774,7 +803,8 @@ class AccountIdentity {
       deviceXPub: await _xPubFromSeed(deviceXSeed),
       deviceId: j['deviceId'] as String,
       deviceCert: DeviceCertificate.fromJson(
-          (j['deviceCert'] as Map).cast<String, Object?>()),
+        (j['deviceCert'] as Map).cast<String, Object?>(),
+      ),
     );
   }
 }
@@ -845,8 +875,10 @@ class SignedDeviceList {
   /// by a build that may have predated 2026-10-28 and checked none of it.
   bool get keysStrong =>
       handleStrongEdKey(accountEdPub) &&
-      devices.every((d) =>
-          handleStrongEdKey(d.deviceEdPub) && handleStrongXKey(d.deviceXPub));
+      devices.every(
+        (d) =>
+            handleStrongEdKey(d.deviceEdPub) && handleStrongXKey(d.deviceXPub),
+      );
 
   static Uint8List signingInput(int version, List<DeviceCertificate> devices) {
     final eds = [for (final d in devices) d.deviceEdPub]..sort(_lexCompare);
@@ -864,7 +896,9 @@ class SignedDeviceList {
   /// key, as in v1; within a device the id is length-prefixed with a u16 because
   /// it is variable and is not the last field of its element.
   static Uint8List signingInputV2(
-          int version, List<DeviceCertificate> devices) =>
+    int version,
+    List<DeviceCertificate> devices,
+  ) =>
       _v2Content('z-devlist-v2:', version, devices);
 
   /// The input a v2-only list's [sig3] is made over (ADR 0017 stage 2): byte
@@ -891,11 +925,16 @@ class SignedDeviceList {
   /// key signs begins with `z-devlist-`. The "v3" counts the inputs a list is
   /// signed over, not formats of its content: the content is v2's.
   static Uint8List signingInputV3(
-          int version, List<DeviceCertificate> devices) =>
+    int version,
+    List<DeviceCertificate> devices,
+  ) =>
       _v2Content('z-devlist-v3:', version, devices);
 
   static Uint8List _v2Content(
-      String context, int version, List<DeviceCertificate> devices) {
+    String context,
+    int version,
+    List<DeviceCertificate> devices,
+  ) {
     final sorted = [...devices]
       ..sort((a, b) => _lexCompare(a.deviceEdPub, b.deviceEdPub));
     return concatBytes([
@@ -960,8 +999,9 @@ class SignedDeviceList {
   Future<Uint8List> fingerprint() async =>
       Uint8List.sublistView(await sha256Bytes(commitmentInput), 0, 16);
 
-  Future<List<String>> routingIds() async =>
-      [for (final d in devices) await d.routingId()];
+  Future<List<String>> routingIds() async => [
+        for (final d in devices) await d.routingId(),
+      ];
 
   /// Whether the account signed this list: it has one of the three shapes
   /// ([hasValidShape]), every certificate verifies under the account key, and
@@ -1000,17 +1040,26 @@ class SignedDeviceList {
     try {
       if (s1 != null &&
           !ed25519VerifyStrict(
-              accountEdPub, signingInput(version, devices), s1)) {
+            accountEdPub,
+            signingInput(version, devices),
+            s1,
+          )) {
         return false;
       }
       if (s2 != null &&
           !ed25519VerifyStrict(
-              accountEdPub, signingInputV2(version, devices), s2)) {
+            accountEdPub,
+            signingInputV2(version, devices),
+            s2,
+          )) {
         return false;
       }
       if (s3 != null &&
           !ed25519VerifyStrict(
-              accountEdPub, signingInputV3(version, devices), s3)) {
+            accountEdPub,
+            signingInputV3(version, devices),
+            s3,
+          )) {
         return false;
       }
       return true;
@@ -1061,7 +1110,8 @@ class SignedDeviceList {
     final value = j[key];
     if (value is! String) {
       throw FormatException(
-          'device list member "$key" is present but not a signature');
+        'device list member "$key" is present but not a signature',
+      );
     }
     return unb64(value);
   }
@@ -1072,11 +1122,14 @@ class SignedDeviceList {
 /// a one-device account (version 1 over its single device) and to verify a
 /// gossiped claim. See [SignedDeviceList.fingerprint].
 Future<Uint8List> deviceListFingerprint(
-        int version, List<DeviceCertificate> devices) async =>
+  int version,
+  List<DeviceCertificate> devices,
+) async =>
     Uint8List.sublistView(
-        await sha256Bytes(SignedDeviceList.signingInput(version, devices)),
-        0,
-        16);
+      await sha256Bytes(SignedDeviceList.signingInput(version, devices)),
+      0,
+      16,
+    );
 
 /// The v2 device-list fingerprint (ADR 0010): the same truncated SHA-256, over
 /// [SignedDeviceList.signingInputV2], so it moves when a device's X25519 key or
@@ -1085,22 +1138,28 @@ Future<Uint8List> deviceListFingerprint(
 /// reports it now — one that carries `sig` reports [deviceListFingerprint], a
 /// v2-only one [deviceListFingerprintV3].
 Future<Uint8List> deviceListFingerprintV2(
-        int version, List<DeviceCertificate> devices) async =>
+  int version,
+  List<DeviceCertificate> devices,
+) async =>
     Uint8List.sublistView(
-        await sha256Bytes(SignedDeviceList.signingInputV2(version, devices)),
-        0,
-        16);
+      await sha256Bytes(SignedDeviceList.signingInputV2(version, devices)),
+      0,
+      16,
+    );
 
 /// The fingerprint a v2-only list reports (ADR 0017 stage 2): the same
 /// truncated SHA-256, over [SignedDeviceList.signingInputV3]. It moves with a
 /// device's ratchet key or id, as the v2 one does, and differs from every v1
 /// and v2 fingerprint of the same version and set.
 Future<Uint8List> deviceListFingerprintV3(
-        int version, List<DeviceCertificate> devices) async =>
+  int version,
+  List<DeviceCertificate> devices,
+) async =>
     Uint8List.sublistView(
-        await sha256Bytes(SignedDeviceList.signingInputV3(version, devices)),
-        0,
-        16);
+      await sha256Bytes(SignedDeviceList.signingInputV3(version, devices)),
+      0,
+      16,
+    );
 
 int _lexCompare(Uint8List a, Uint8List b) {
   for (var i = 0; i < a.length && i < b.length; i++) {

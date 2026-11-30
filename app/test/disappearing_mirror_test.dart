@@ -81,26 +81,43 @@ void main() {
 
   /// Hand every outbox row addressed to [to] over, as the relay would.
   Future<int> carry(ChatService from, ChatService to) async {
-    final rows = await from.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [to.myRid], orderBy: 'seq');
-    await from.vault.db
-        .delete('outbox', where: 'rid = ?', whereArgs: [to.myRid]);
+    final rows = await from.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+      orderBy: 'seq',
+    );
+    await from.vault.db.delete(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+    );
     for (final r in rows) {
-      await to.debugInbound(RelayInbound(
+      await to.debugInbound(
+        RelayInbound(
           id: r['id'] as String,
           from: '',
           payload: r['payload'] as String,
-          serverTs: DateTime.now().millisecondsSinceEpoch));
+          serverTs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
     }
     return rows.length;
   }
 
   /// A mirror to my own devices is queued after the send returns
   /// (`unawaited`), so wait for the row before carrying it.
-  Future<void> queued(ChatService from, ChatService to, {int atLeast = 1}) async {
+  Future<void> queued(
+    ChatService from,
+    ChatService to, {
+    int atLeast = 1,
+  }) async {
     for (var i = 0; i < 100; i++) {
-      final n = await from.vault.db
-          .query('outbox', where: 'rid = ?', whereArgs: [to.myRid]);
+      final n = await from.vault.db.query(
+        'outbox',
+        where: 'rid = ?',
+        whereArgs: [to.myRid],
+      );
       if (n.length >= atLeast) return;
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
@@ -117,7 +134,11 @@ void main() {
 
   /// A second device of [owner]'s account, offline, holding [owner]'s cert.
   Future<ChatService> runLinked(
-      ChatService owner, ZIdentity dev, DeviceCertificate cert, String name) async {
+    ChatService owner,
+    ZIdentity dev,
+    DeviceCertificate cert,
+    String name,
+  ) async {
     final dir = await Directory.systemTemp.createTemp('z_dm_$name');
     temps.add(dir);
     final vault = await Vault.open(rootOverride: dir);
@@ -132,8 +153,11 @@ void main() {
       deviceCert: cert,
     );
     await vault.kvPut('account', jsonEncode(enrolled.toJson()));
-    await vault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([account.deviceCert.toJson()]),
+      sensitive: false,
+    );
     final svc = await ChatService.init(
       vault: vault,
       identity: dev,
@@ -151,7 +175,11 @@ void main() {
   /// is queued by work the inbound path starts after acknowledging the
   /// message that completes it, so one quiet pass of [settle] can come
   /// before the replay is in the outbox.
-  Future<void> replayed(ChatService owner, ChatService dev, String devRid) async {
+  Future<void> replayed(
+    ChatService owner,
+    ChatService dev,
+    String devRid,
+  ) async {
     for (var i = 0; i < 100; i++) {
       await settle(owner, dev);
       if (!await owner.debugHistoryReplayPending(devRid)) {
@@ -164,8 +192,12 @@ void main() {
   }
 
   Future<Map<String, Object?>?> row(ChatService s, String mid) async {
-    final r = await s.vault.db
-        .query('messages', where: 'mid = ?', whereArgs: [mid], limit: 1);
+    final r = await s.vault.db.query(
+      'messages',
+      where: 'mid = ?',
+      whereArgs: [mid],
+      limit: 1,
+    );
     return r.isEmpty ? null : r.first;
   }
 
@@ -190,7 +222,10 @@ void main() {
     final ltId = await ZIdentity.generate();
     final account = await b.accountIdentity();
     final cert = await account.signDeviceCert(
-        deviceEdPub: ltId.edPub, deviceXPub: ltId.xPub, deviceId: 'lt');
+      deviceEdPub: ltId.edPub,
+      deviceXPub: ltId.xPub,
+      deviceId: 'lt',
+    );
     await b.addMyDevice(cert);
     final lt = await runLinked(b, ltId, cert, 'lt');
     await lt.addContactFromCode(await a.myContactCode());
@@ -205,110 +240,173 @@ void main() {
     return (a, b, lt);
   }
 
-  test('1. my own disappearing message is mirrored with its expiry, text and file',
-      () async {
-    final (a, b, lt) = await pairWithLaptop();
-    await b.setDisappearingTimer(a.myRid, 3600);
-    await settle(b, a);
-    await settle(b, lt);
+  test(
+    '1. my own disappearing message is mirrored with its expiry, text and file',
+    () async {
+      final (a, b, lt) = await pairWithLaptop();
+      await b.setDisappearingTimer(a.myRid, 3600);
+      await settle(b, a);
+      await settle(b, lt);
 
-    await b.sendText(a.myRid, 'gone in an hour');
-    final sent = sentAs(b, a.myRid, 'gone in an hour');
-    final mine = (await row(b, sent.mid))!;
-    expect(mine['expire_at_ms'] as int, greaterThan(0), reason: 'the original has a timer');
-    await queued(b, lt);
-    expect(await carry(b, lt), greaterThan(0), reason: 'a mirror was queued for the laptop');
-    final copy = await row(lt, sent.mid);
-    expect(copy, isNotNull, reason: 'the laptop holds the copy');
-    expect(copy!['expire_at_ms'], mine['expire_at_ms'],
-        reason: "the sender's copy on my other device goes when the original does");
-    expect(lt.messagesByChat[a.myRid]!.firstWhere((m) => m.mid == sent.mid).expireAtMs,
+      await b.sendText(a.myRid, 'gone in an hour');
+      final sent = sentAs(b, a.myRid, 'gone in an hour');
+      final mine = (await row(b, sent.mid))!;
+      expect(
+        mine['expire_at_ms'] as int,
+        greaterThan(0),
+        reason: 'the original has a timer',
+      );
+      await queued(b, lt);
+      expect(
+        await carry(b, lt),
+        greaterThan(0),
+        reason: 'a mirror was queued for the laptop',
+      );
+      final copy = await row(lt, sent.mid);
+      expect(copy, isNotNull, reason: 'the laptop holds the copy');
+      expect(
+        copy!['expire_at_ms'],
         mine['expire_at_ms'],
-        reason: 'and the loaded message says so, not only the row');
+        reason:
+            "the sender's copy on my other device goes when the original does",
+      );
+      expect(
+        lt.messagesByChat[a.myRid]!
+            .firstWhere((m) => m.mid == sent.mid)
+            .expireAtMs,
+        mine['expire_at_ms'],
+        reason: 'and the loaded message says so, not only the row',
+      );
 
-    // A file offer through the same door.
-    await b.sendFile(a.myRid, 'note.txt', Uint8List.fromList(List<int>.filled(2048, 0x78)), 'text/plain');
-    final offer = sentAs(b, a.myRid, 'note.txt');
-    final mineFile = (await row(b, offer.mid))!;
-    expect(mineFile['expire_at_ms'] as int, greaterThan(0));
-    await queued(b, lt);
-    await carry(b, lt);
-    final copyFile = await row(lt, offer.mid);
-    expect(copyFile, isNotNull);
-    expect(copyFile!['expire_at_ms'], mineFile['expire_at_ms'], reason: 'an offer keeps its timer too');
-  });
+      // A file offer through the same door.
+      await b.sendFile(
+        a.myRid,
+        'note.txt',
+        Uint8List.fromList(List<int>.filled(2048, 0x78)),
+        'text/plain',
+      );
+      final offer = sentAs(b, a.myRid, 'note.txt');
+      final mineFile = (await row(b, offer.mid))!;
+      expect(mineFile['expire_at_ms'] as int, greaterThan(0));
+      await queued(b, lt);
+      await carry(b, lt);
+      final copyFile = await row(lt, offer.mid);
+      expect(copyFile, isNotNull);
+      expect(
+        copyFile!['expire_at_ms'],
+        mineFile['expire_at_ms'],
+        reason: 'an offer keeps its timer too',
+      );
+    },
+  );
 
-  test("2. a contact's disappearing message from their linked device keeps its timer",
-      () async {
-    final (a, b, lt) = await pairWithLaptop();
-    // The laptop sets the timer for its own conversation with a, as a
-    // phone would; the message it sends carries `ttl` like any other.
-    await lt.setDisappearingTimer(a.myRid, 60);
-    await settle(lt, a);
-    final before = DateTime.now().millisecondsSinceEpoch;
-    await lt.sendText(a.myRid, 'from the laptop, briefly');
-    final sent = sentAs(lt, a.myRid, 'from the laptop, briefly');
-    expect(await carry(lt, a), greaterThan(0));
-    final got = await row(a, sent.mid);
-    expect(got, isNotNull, reason: 'arrived through the extra-device door');
-    final expireAt = got!['expire_at_ms'] as int;
-    expect(expireAt, greaterThanOrEqualTo(before + 60 * 1000),
-        reason: 'counted from my receipt, like a message from their phone');
-    expect(expireAt, lessThanOrEqualTo(DateTime.now().millisecondsSinceEpoch + 60 * 1000));
-    // For comparison: the same message from b's phone.
-    await b.setDisappearingTimer(a.myRid, 60);
-    await settle(b, a);
-    await b.sendText(a.myRid, 'from the phone, briefly');
-    final fromPhone = sentAs(b, a.myRid, 'from the phone, briefly');
-    await carry(b, a);
-    expect(((await row(a, fromPhone.mid))!['expire_at_ms'] as int), greaterThan(0));
-  });
+  test(
+    "2. a contact's disappearing message from their linked device keeps its timer",
+    () async {
+      final (a, b, lt) = await pairWithLaptop();
+      // The laptop sets the timer for its own conversation with a, as a
+      // phone would; the message it sends carries `ttl` like any other.
+      await lt.setDisappearingTimer(a.myRid, 60);
+      await settle(lt, a);
+      final before = DateTime.now().millisecondsSinceEpoch;
+      await lt.sendText(a.myRid, 'from the laptop, briefly');
+      final sent = sentAs(lt, a.myRid, 'from the laptop, briefly');
+      expect(await carry(lt, a), greaterThan(0));
+      final got = await row(a, sent.mid);
+      expect(got, isNotNull, reason: 'arrived through the extra-device door');
+      final expireAt = got!['expire_at_ms'] as int;
+      expect(
+        expireAt,
+        greaterThanOrEqualTo(before + 60 * 1000),
+        reason: 'counted from my receipt, like a message from their phone',
+      );
+      expect(
+        expireAt,
+        lessThanOrEqualTo(DateTime.now().millisecondsSinceEpoch + 60 * 1000),
+      );
+      // For comparison: the same message from b's phone.
+      await b.setDisappearingTimer(a.myRid, 60);
+      await settle(b, a);
+      await b.sendText(a.myRid, 'from the phone, briefly');
+      final fromPhone = sentAs(b, a.myRid, 'from the phone, briefly');
+      await carry(b, a);
+      expect(
+        ((await row(a, fromPhone.mid))!['expire_at_ms'] as int),
+        greaterThan(0),
+      );
+    },
+  );
 
-  test('3. the history replayed to a newly linked device carries each expiry, and not what has already gone',
-      () async {
-    final a = await makeClient('a3');
-    final b = await makeClient('b3');
-    await a.addContactFromCode(await b.myContactCode());
-    await b.addContactFromCode(await a.myContactCode());
-    await settle(a, b);
-    await b.sendText(a.myRid, 'kept for ever');
-    await settle(a, b);
-    await b.setDisappearingTimer(a.myRid, 3600);
-    await settle(b, a);
-    await b.sendText(a.myRid, 'kept for an hour');
-    final timed = sentAs(b, a.myRid, 'kept for an hour');
-    await settle(b, a);
-    // One whose hour has already passed, which the sweeper has not yet
-    // collected: written directly, as a row the sweeper is about to take.
-    await b.sendText(a.myRid, 'already gone');
-    final gone = sentAs(b, a.myRid, 'already gone');
-    await settle(b, a);
-    await b.vault.db.update('messages', {'expire_at_ms': DateTime.now().millisecondsSinceEpoch - 1},
-        where: 'mid = ?', whereArgs: [gone.mid]);
-    final timedRow = (await row(b, timed.mid))!;
+  test(
+    '3. the history replayed to a newly linked device carries each expiry, and not what has already gone',
+    () async {
+      final a = await makeClient('a3');
+      final b = await makeClient('b3');
+      await a.addContactFromCode(await b.myContactCode());
+      await b.addContactFromCode(await a.myContactCode());
+      await settle(a, b);
+      await b.sendText(a.myRid, 'kept for ever');
+      await settle(a, b);
+      await b.setDisappearingTimer(a.myRid, 3600);
+      await settle(b, a);
+      await b.sendText(a.myRid, 'kept for an hour');
+      final timed = sentAs(b, a.myRid, 'kept for an hour');
+      await settle(b, a);
+      // One whose hour has already passed, which the sweeper has not yet
+      // collected: written directly, as a row the sweeper is about to take.
+      await b.sendText(a.myRid, 'already gone');
+      final gone = sentAs(b, a.myRid, 'already gone');
+      await settle(b, a);
+      await b.vault.db.update(
+        'messages',
+        {'expire_at_ms': DateTime.now().millisecondsSinceEpoch - 1},
+        where: 'mid = ?',
+        whereArgs: [gone.mid],
+      );
+      final timedRow = (await row(b, timed.mid))!;
 
-    // Now the laptop is linked: b replays the recent history to it.
-    final ltId = await ZIdentity.generate();
-    final account = await b.accountIdentity();
-    final cert = await account.signDeviceCert(
-        deviceEdPub: ltId.edPub, deviceXPub: ltId.xPub, deviceId: 'lt3');
-    await b.vault.db.delete('outbox');
-    await b.addMyDevice(cert);
-    final ltRid = await ltId.routingId();
-    final lt = await runLinked(b, ltId, cert, 'lt3');
-    await lt.addContactFromCode(await a.myContactCode());
-    await replayed(b, lt, ltRid);
+      // Now the laptop is linked: b replays the recent history to it.
+      final ltId = await ZIdentity.generate();
+      final account = await b.accountIdentity();
+      final cert = await account.signDeviceCert(
+        deviceEdPub: ltId.edPub,
+        deviceXPub: ltId.xPub,
+        deviceId: 'lt3',
+      );
+      await b.vault.db.delete('outbox');
+      await b.addMyDevice(cert);
+      final ltRid = await ltId.routingId();
+      final lt = await runLinked(b, ltId, cert, 'lt3');
+      await lt.addContactFromCode(await a.myContactCode());
+      await replayed(b, lt, ltRid);
 
-    final bodies = [for (final m in lt.messagesByChat[a.myRid] ?? const <ChatMessage>[]) m.body];
-    expect(bodies, contains('kept for ever'));
-    expect(bodies, contains('kept for an hour'));
-    expect(bodies, isNot(contains('already gone')),
-        reason: 'a message that has disappeared on the sender does not reappear on the laptop');
-    expect((await row(lt, timed.mid))!['expire_at_ms'], timedRow['expire_at_ms'],
-        reason: 'the replayed copy goes at the same moment as the original');
-    final forever = lt.messagesByChat[a.myRid]!.firstWhere((m) => m.body == 'kept for ever');
-    expect((await row(lt, forever.mid))!['expire_at_ms'], 0, reason: 'and one with no timer has none');
-  });
+      final bodies = [
+        for (final m in lt.messagesByChat[a.myRid] ?? const <ChatMessage>[])
+          m.body,
+      ];
+      expect(bodies, contains('kept for ever'));
+      expect(bodies, contains('kept for an hour'));
+      expect(
+        bodies,
+        isNot(contains('already gone')),
+        reason:
+            'a message that has disappeared on the sender does not reappear on the laptop',
+      );
+      expect(
+        (await row(lt, timed.mid))!['expire_at_ms'],
+        timedRow['expire_at_ms'],
+        reason: 'the replayed copy goes at the same moment as the original',
+      );
+      final forever = lt.messagesByChat[a.myRid]!.firstWhere(
+        (m) => m.body == 'kept for ever',
+      );
+      expect(
+        (await row(lt, forever.mid))!['expire_at_ms'],
+        0,
+        reason: 'and one with no timer has none',
+      );
+    },
+  );
 
   test('4. the sweeper removes such a copy', () async {
     final (a, b, lt) = await pairWithLaptop();
@@ -329,7 +427,10 @@ void main() {
     expect(await row(lt, sent.mid), isNull, reason: 'the mirrored copy went');
     expect(await row(a, sent.mid), isNull, reason: 'the received one went');
     expect(await row(b, sent.mid), isNull, reason: 'and the original');
-    expect(lt.messagesByChat[a.myRid]!.any((m) => m.mid == sent.mid), isFalse,
-        reason: 'gone from the screen as well as the row');
+    expect(
+      lt.messagesByChat[a.myRid]!.any((m) => m.mid == sent.mid),
+      isFalse,
+      reason: 'gone from the screen as well as the row',
+    );
   });
 }

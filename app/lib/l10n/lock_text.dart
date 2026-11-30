@@ -19,6 +19,9 @@ LockPrompts lockPromptsFor(AppLocalizations l) => LockPrompts(
 /// exists or outside one: the OS unlock prompt at launch is shown before the
 /// first frame. [locales] defaults to the device's.
 AppLocalizations deviceLocalizations([List<Locale>? locales]) =>
-    lookupAppLocalizations(basicLocaleListResolution(
+    lookupAppLocalizations(
+      basicLocaleListResolution(
         locales ?? WidgetsBinding.instance.platformDispatcher.locales,
-        AppLocalizations.supportedLocales));
+        AppLocalizations.supportedLocales,
+      ),
+    );

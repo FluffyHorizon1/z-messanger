@@ -78,14 +78,16 @@ void main() {
     return Vault.open(rootOverride: dir);
   }
 
-  test('1. every key a writer puts in secure storage is named by the wipe',
-      () {
+  test('1. every key a writer puts in secure storage is named by the wipe', () {
     // The list is what the wipe deletes; these are the keys the app writes.
     // `z_bio_passkey` was the one that went missing, so the check is that no
     // writer has a key the wipe does not know about — not that the list
     // matches a second copy of itself.
-    expect(Vault.secretStorageKeys, contains(AppLock.passKeyStorageKey),
-        reason: "AppLock's pass key must be destroyed by a wipe");
+    expect(
+      Vault.secretStorageKeys,
+      contains(AppLock.passKeyStorageKey),
+      reason: "AppLock's pass key must be destroyed by a wipe",
+    );
     expect(Vault.secretStorageKeys, contains('z_device_secret'));
     expect(Vault.secretStorageKeys, contains('z_master_key'));
 
@@ -96,13 +98,15 @@ void main() {
       File('lib/core/vault.dart').readAsStringSync(),
       File('lib/core/app_lock.dart').readAsStringSync(),
     ].join('\n');
-    final keys = RegExp(r"'(z_[a-z0-9_]+)'")
-        .allMatches(src)
-        .map((m) => m.group(1)!)
-        .toSet();
+    final keys = RegExp(
+      r"'(z_[a-z0-9_]+)'",
+    ).allMatches(src).map((m) => m.group(1)!).toSet();
     for (final k in keys) {
-      expect(Vault.secretStorageKeys, contains(k),
-          reason: '$k is written somewhere and the wipe does not name it');
+      expect(
+        Vault.secretStorageKeys,
+        contains(k),
+        reason: '$k is written somewhere and the wipe does not name it',
+      );
     }
   });
 
@@ -120,62 +124,73 @@ void main() {
     expect(blob.existsSync(), isFalse);
   });
 
-  test('3. a wipe that leaves something behind throws', () async {
-    final v = await openVault('stuck');
-    final root = v.root;
-    await v.kvPut('dev_mode', '1', sensitive: false);
+  test(
+    '3. a wipe that leaves something behind throws',
+    () async {
+      final v = await openVault('stuck');
+      final root = v.root;
+      await v.kvPut('dev_mode', '1', sensitive: false);
 
-    // A file the process may not remove. As root `chmod` is not enough — root
-    // ignores it — so the immutable attribute, which even root is refused.
-    // Where there is no `chattr` (a minimal image raises ProcessException
-    // rather than returning a non-zero exit) and the user is not root, a
-    // directory it cannot write to does the same job: the file inside can be
-    // overwritten but not unlinked, which is the situation the wipe has to
-    // report.
-    final stuck = File('${root.path}/files/immutable.bin')
-      ..createSync(recursive: true)
-      ..writeAsBytesSync([1, 2, 3]);
-    final dir = stuck.parent;
-    final String? why = _pin(stuck, dir);
-    addTearDown(() {
-      _unpin(stuck, dir);
-    });
+      // A file the process may not remove. As root `chmod` is not enough — root
+      // ignores it — so the immutable attribute, which even root is refused.
+      // Where there is no `chattr` (a minimal image raises ProcessException
+      // rather than returning a non-zero exit) and the user is not root, a
+      // directory it cannot write to does the same job: the file inside can be
+      // overwritten but not unlinked, which is the situation the wipe has to
+      // report.
+      final stuck = File('${root.path}/files/immutable.bin')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync([1, 2, 3]);
+      final dir = stuck.parent;
+      final String? why = _pin(stuck, dir);
+      addTearDown(() {
+        _unpin(stuck, dir);
+      });
 
-    if (why != null) {
-      // Nothing to prove the assertion against on this filesystem; say so
-      // rather than passing a test that exercised nothing.
-      markTestSkipped(why);
-      return;
-    }
+      if (why != null) {
+        // Nothing to prove the assertion against on this filesystem; say so
+        // rather than passing a test that exercised nothing.
+        markTestSkipped(why);
+        return;
+      }
 
-    await expectLater(v.wipe(), throwsA(isA<StateError>()),
-        reason: 'the caller exits the process on the strength of this');
-    expect(root.existsSync(), isTrue, reason: 'and it is honest about why');
-    expect(stuck.existsSync(), isTrue);
-  }, skip: Platform.isWindows ? 'chattr' : null);
+      await expectLater(
+        v.wipe(),
+        throwsA(isA<StateError>()),
+        reason: 'the caller exits the process on the strength of this',
+      );
+      expect(root.existsSync(), isTrue, reason: 'and it is honest about why');
+      expect(stuck.existsSync(), isTrue);
+    },
+    skip: Platform.isWindows ? 'chattr' : null,
+  );
 
-  test('4. a read-only file is removed rather than left behind', () async {
-    final v = await openVault('ro');
-    final root = v.root;
-    await v.kvPut('dev_mode', '1', sensitive: false);
-    final f = File('${root.path}/files/readonly.bin')
-      ..createSync(recursive: true)
-      ..writeAsBytesSync(List<int>.filled(64, 9));
-    Process.runSync('chmod', ['400', f.path]);
+  test(
+    '4. a read-only file is removed rather than left behind',
+    () async {
+      final v = await openVault('ro');
+      final root = v.root;
+      await v.kvPut('dev_mode', '1', sensitive: false);
+      final f = File('${root.path}/files/readonly.bin')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(List<int>.filled(64, 9));
+      Process.runSync('chmod', ['400', f.path]);
 
-    await v.wipe();
-    expect(root.existsSync(), isFalse, reason: 'it all went anyway');
+      await v.wipe();
+      expect(root.existsSync(), isFalse, reason: 'it all went anyway');
 
-    // Worth being exact about what this does and does not measure. The code
-    // puts the shredding overwrite and the delete in SEPARATE `try` blocks,
-    // because sharing one meant a file whose overwrite failed was never
-    // deleted — the worst case, since it is exactly the file something else
-    // is holding open. Provoking that needs a write to fail while a delete
-    // succeeds, and neither this sandbox nor CI can: both run as root, which
-    // ignores the read-only bit, and the immutable attribute (criterion 3)
-    // refuses the delete as well. So the separation is reasoned from the
-    // failure mode rather than measured here, and removing it does not fail
-    // this test — which is why the comment says so instead of the test
-    // implying otherwise.
-  }, skip: Platform.isWindows ? 'chmod' : null);
+      // Worth being exact about what this does and does not measure. The code
+      // puts the shredding overwrite and the delete in SEPARATE `try` blocks,
+      // because sharing one meant a file whose overwrite failed was never
+      // deleted — the worst case, since it is exactly the file something else
+      // is holding open. Provoking that needs a write to fail while a delete
+      // succeeds, and neither this sandbox nor CI can: both run as root, which
+      // ignores the read-only bit, and the immutable attribute (criterion 3)
+      // refuses the delete as well. So the separation is reasoned from the
+      // failure mode rather than measured here, and removing it does not fail
+      // this test — which is why the comment says so instead of the test
+      // implying otherwise.
+    },
+    skip: Platform.isWindows ? 'chmod' : null,
+  );
 }

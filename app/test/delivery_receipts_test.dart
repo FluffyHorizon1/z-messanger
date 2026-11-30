@@ -67,16 +67,21 @@ void main() {
   }
 
   Future<List<RelayInbound>> drain(ChatService from, String toRid) async {
-    final rows = await from.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [toRid], orderBy: 'created_ms ASC');
+    final rows = await from.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [toRid],
+      orderBy: 'created_ms ASC',
+    );
     await from.vault.db.delete('outbox', where: 'rid = ?', whereArgs: [toRid]);
     return [
       for (final r in rows)
         RelayInbound(
-            id: r['id'] as String,
-            from: '',
-            payload: r['payload'] as String,
-            serverTs: 0)
+          id: r['id'] as String,
+          from: '',
+          payload: r['payload'] as String,
+          serverTs: 0,
+        ),
     ];
   }
 
@@ -104,8 +109,10 @@ void main() {
   Future<void> introduce(ChatService x, ChatService y) async {
     for (var i = 0; i < 2 || !sealed(x, y); i++) {
       if (i >= 12) {
-        fail('${x.displayName} and ${y.displayName}: the sealing keys and '
-            'their stamps never crossed both ways');
+        fail(
+          '${x.displayName} and ${y.displayName}: the sealing keys and '
+          'their stamps never crossed both ways',
+        );
       }
       await x.sendText(y.myRid, 'hi $i');
       await deliver(x, y);
@@ -127,76 +134,104 @@ void main() {
     return (a, b);
   }
 
-  Future<int> outboxRows(ChatService svc, String rid) async => (await svc
-          .vault.db
-          .query('outbox', columns: ['id'], where: 'rid = ?', whereArgs: [rid]))
-      .length;
+  Future<int> outboxRows(ChatService svc, String rid) async =>
+      (await svc.vault.db.query(
+        'outbox',
+        columns: ['id'],
+        where: 'rid = ?',
+        whereArgs: [rid],
+      ))
+          .length;
 
   List<ChatMessage> mine(ChatService svc, String rid) =>
       (svc.messagesByChat[rid] ?? const [])
           .where((m) => m.outgoing && m.kind == 'text')
           .toList();
 
-  test('1. a burst of inbound messages is acknowledged with one receipt',
-      () async {
-    final (a, b) = await pair();
-    // Held, so the burst is all there when it goes: what is measured is that
-    // receipts do not go one per message.
-    b.debugHoldReceipts = true;
-    const n = 12;
-    for (var i = 0; i < n; i++) {
-      await a.sendText(b.myRid, 'burst $i');
-    }
-    await deliver(a, b);
+  test(
+    '1. a burst of inbound messages is acknowledged with one receipt',
+    () async {
+      final (a, b) = await pair();
+      // Held, so the burst is all there when it goes: what is measured is that
+      // receipts do not go one per message.
+      b.debugHoldReceipts = true;
+      const n = 12;
+      for (var i = 0; i < n; i++) {
+        await a.sendText(b.myRid, 'burst $i');
+      }
+      await deliver(a, b);
 
-    // b has received twelve and sent nothing yet: the receipts are waiting.
-    expect(b.pendingDeliveryReceipts, n);
-    expect(await outboxRows(b, a.myRid), 0,
-        reason: 'a receipt went out per message; they should be waiting');
+      // b has received twelve and sent nothing yet: the receipts are waiting.
+      expect(b.pendingDeliveryReceipts, n);
+      expect(
+        await outboxRows(b, a.myRid),
+        0,
+        reason: 'a receipt went out per message; they should be waiting',
+      );
 
-    b.debugHoldReceipts = false;
-    await b.flushDeliveryReceipts();
-    expect(b.pendingDeliveryReceipts, 0);
-    expect(await outboxRows(b, a.myRid), 1,
-        reason: 'twelve messages, one receipt');
+      b.debugHoldReceipts = false;
+      await b.flushDeliveryReceipts();
+      expect(b.pendingDeliveryReceipts, 0);
+      expect(
+        await outboxRows(b, a.myRid),
+        1,
+        reason: 'twelve messages, one receipt',
+      );
 
-    // And it does what twelve would have: every one of a's messages is
-    // marked delivered when the receipt lands.
-    await deliver(b, a);
-    final sent = mine(a, b.myRid).where((m) => m.body.startsWith('burst'));
-    expect(sent.length, n);
-    expect(sent.every((m) => m.status >= MsgStatus.delivered), isTrue,
+      // And it does what twelve would have: every one of a's messages is
+      // marked delivered when the receipt lands.
+      await deliver(b, a);
+      final sent = mine(a, b.myRid).where((m) => m.body.startsWith('burst'));
+      expect(sent.length, n);
+      expect(
+        sent.every((m) => m.status >= MsgStatus.delivered),
+        isTrue,
         reason: 'a tick did not turn: '
-            '${sent.where((m) => m.status < MsgStatus.delivered).map((m) => m.body)}');
-  }, timeout: const Timeout(Duration(minutes: 2)));
+            '${sent.where((m) => m.status < MsgStatus.delivered).map((m) => m.body)}',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
-  test('2. a batch past its cap waits for its moment, then goes as several',
-      () async {
-    final (a, b) = await pair();
-    const n = 70; // the cap is 64
-    for (var i = 0; i < n; i++) {
-      await a.sendText(b.myRid, 'flood $i');
-    }
-    // Not held by the test: nothing but the timing keeps these back.
-    for (final m in await drain(a, b.myRid)) {
-      await b.debugInbound(m);
-      expect(await outboxRows(b, a.myRid), 0,
+  test(
+    '2. a batch past its cap waits for its moment, then goes as several',
+    () async {
+      final (a, b) = await pair();
+      const n = 70; // the cap is 64
+      for (var i = 0; i < n; i++) {
+        await a.sendText(b.myRid, 'flood $i');
+      }
+      // Not held by the test: nothing but the timing keeps these back.
+      for (final m in await drain(a, b.myRid)) {
+        await b.debugInbound(m);
+        expect(
+          await outboxRows(b, a.myRid),
+          0,
           reason: 'a receipt left at the moment of a delivery '
-              '(${b.pendingDeliveryReceipts} held)');
-    }
-    expect(b.pendingDeliveryReceipts, n,
-        reason: 'past the cap, everything is still held');
-    await b.flushDeliveryReceipts();
-    expect(b.pendingDeliveryReceipts, 0);
-    expect(await outboxRows(b, a.myRid), 2,
-        reason: 'seventy mids leave as two receipts, 64 and 6');
+              '(${b.pendingDeliveryReceipts} held)',
+        );
+      }
+      expect(
+        b.pendingDeliveryReceipts,
+        n,
+        reason: 'past the cap, everything is still held',
+      );
+      await b.flushDeliveryReceipts();
+      expect(b.pendingDeliveryReceipts, 0);
+      expect(
+        await outboxRows(b, a.myRid),
+        2,
+        reason: 'seventy mids leave as two receipts, 64 and 6',
+      );
 
-    // Every one of them still lands.
-    await deliver(b, a);
-    final sent = mine(a, b.myRid).where((m) => m.body.startsWith('flood'));
-    expect(sent.length, n);
-    expect(sent.every((m) => m.status >= MsgStatus.delivered), isTrue);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      // Every one of them still lands.
+      await deliver(b, a);
+      final sent = mine(a, b.myRid).where((m) => m.body.startsWith('flood'));
+      expect(sent.length, n);
+      expect(sent.every((m) => m.status >= MsgStatus.delivered), isTrue);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   test('3. receipts are per person', () async {
     final (a, b) = await pair();
@@ -221,8 +256,11 @@ void main() {
     for (final (s, prefix) in [(a, 'from a'), (c, 'from c')]) {
       final sent = mine(s, b.myRid).where((m) => m.body.startsWith(prefix));
       expect(sent.length, 3);
-      expect(sent.every((m) => m.status >= MsgStatus.delivered), isTrue,
-          reason: '$prefix: every tick turns from its own receipt');
+      expect(
+        sent.every((m) => m.status >= MsgStatus.delivered),
+        isTrue,
+        reason: '$prefix: every tick turns from its own receipt',
+      );
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

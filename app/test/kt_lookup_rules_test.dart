@@ -84,9 +84,11 @@ int poisson(Random r, double mean) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {Duration timeout = const Duration(seconds: 10),
-      required String what}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    Duration timeout = const Duration(seconds: 10),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -112,14 +114,21 @@ void main() {
     for (final labels in [64, 100, 2108, 20600, 300000]) {
       final honest = labels.bitLength - 1 - 5;
       expect(ktCeilingFor(labels), honest + 1);
-      expect(ktCeilingFor(labels ~/ 2), greaterThanOrEqualTo(honest),
-          reason: 'nor by one that is half of it');
+      expect(
+        ktCeilingFor(labels ~/ 2),
+        greaterThanOrEqualTo(honest),
+        reason: 'nor by one that is half of it',
+      );
     }
     // The size counts entries: it bounds k, and versions loosen the bound.
     expect(ktSizeBits(63), 0);
     expect(ktSizeBits(22094), 9);
-    expect(ktSizeBits(66100), 11, reason: 'the review\'s 2,108 labels at '
-        '66,100 entries');
+    expect(
+      ktSizeBits(66100),
+      11,
+      reason: 'the review\'s 2,108 labels at '
+          '66,100 entries',
+    );
     // k: the least of the three.
     expect(ktRefreshBits(recommended: 24, headSize: 66100, ceiling: 7), 7);
     expect(ktRefreshBits(recommended: 6, headSize: 66100, ceiling: 7), 6);
@@ -142,8 +151,7 @@ void main() {
 
   test(
       '2. a probe goes coarser by the shortfall, and the ceiling it sets '
-      'neither binds an honest recommendation nor lets buckets thin out',
-      () {
+      'neither binds an honest recommendation nor lets buckets thin out', () {
     expect(ktProbeNext(11, 32), isNull, reason: 'a bucket of 32: done');
     expect(ktProbeNext(0, 3), isNull, reason: 'k = 0: nothing coarser');
     expect(ktProbeNext(11, 0), 6, reason: 'empty: five bits coarser');
@@ -175,20 +183,31 @@ void main() {
           }
           bits = next;
         }
-        expect(ceiling, isNotNull,
-            reason: '$labels labels: a probe ends within $ktProbeSteps');
+        expect(
+          ceiling,
+          isNotNull,
+          reason: '$labels labels: a probe ends within $ktProbeSteps',
+        );
         if (ceiling! < honest) bound++;
         thinnest = min(thinnest, labels / (1 << ceiling));
       }
       // ignore: avoid_print
-      print('criterion 2: $labels labels, size ${labels * 30}: probes from '
-          'k = $start in at most $steps; ceiling under the honest k $honest '
-          'in $bound of 1000; thinnest buckets ${thinnest.toStringAsFixed(1)} '
-          'labels');
-      expect(bound, lessThanOrEqualTo(2),
-          reason: 'an honest recommendation is followed');
-      expect(thinnest, greaterThanOrEqualTo(8),
-          reason: 'the inflated size never thins the buckets out');
+      print(
+        'criterion 2: $labels labels, size ${labels * 30}: probes from '
+        'k = $start in at most $steps; ceiling under the honest k $honest '
+        'in $bound of 1000; thinnest buckets ${thinnest.toStringAsFixed(1)} '
+        'labels',
+      );
+      expect(
+        bound,
+        lessThanOrEqualTo(2),
+        reason: 'an honest recommendation is followed',
+      );
+      expect(
+        thinnest,
+        greaterThanOrEqualTo(8),
+        reason: 'the inflated size never thins the buckets out',
+      );
     }
   });
 
@@ -206,16 +225,24 @@ void main() {
     final moment = base + 3 * 3600 * 1000;
     var clock = base + 3600 * 1000;
     await vault.kvPut(
-        'kt_refresh',
-        jsonEncode(KtRefreshSchedule(
-                lastMs: base - 1800 * 1000, window: base ~/ w, atMs: moment)
-            .toJson()));
+      'kt_refresh',
+      jsonEncode(
+        KtRefreshSchedule(
+          lastMs: base - 1800 * 1000,
+          window: base ~/ w,
+          atMs: moment,
+        ).toJson(),
+      ),
+    );
     final f = _CountingFetcher();
     final kt = KeyTransparency(
       vault: vault,
       host: _NoHost(),
       fetcher: f,
-      config: KtConfig(logUrl: 'http://127.0.0.1:1', logPubB64: b64(Uint8List(32))),
+      config: KtConfig(
+        logUrl: 'http://127.0.0.1:1',
+        logPubB64: b64(Uint8List(32)),
+      ),
       now: () => clock,
     );
     addTearDown(kt.dispose);
@@ -236,9 +263,14 @@ void main() {
     final owed = kt.nextRefreshMs!;
     expect(f.asked, isEmpty, reason: 'nothing at the instant it came back');
     final bounds = inInclusiveRange(
-        kt.catchUpMin.inMilliseconds, kt.catchUpMax.inMilliseconds);
-    expect(owed - clock, bounds,
-        reason: 'caught up between the bounds, not drawn again for later');
+      kt.catchUpMin.inMilliseconds,
+      kt.catchUpMax.inMilliseconds,
+    );
+    expect(
+      owed - clock,
+      bounds,
+      reason: 'caught up between the bounds, not drawn again for later',
+    );
     // Put away and back within those bounds: still a catch-up between them
     // from now — the one drawn, or one drawn again if it was nearer.
     clock += 30 * 1000;
@@ -250,8 +282,10 @@ void main() {
     // window's: the next is planned in the next window, not as a second one
     // in this.
     await kt.check();
-    await waitUntil(() => (kt.nextRefreshMs ?? 0) ~/ w == clock ~/ w + 1,
-        what: 'the next refresh planned in the next window');
+    await waitUntil(
+      () => (kt.nextRefreshMs ?? 0) ~/ w == clock ~/ w + 1,
+      what: 'the next refresh planned in the next window',
+    );
     expect(f.asked, isNotEmpty, reason: 'the refresh asked (and failed)');
   });
 }

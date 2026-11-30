@@ -72,6 +72,7 @@ class ContactRequest {
   final ContactBundle? root;
   final DeviceCertificate? cert;
   final Uint8List? anchorSig;
+
   /// The introduction acknowledgement (PROTOCOL §21.7), or null: on the
   /// `creq` an owner's acceptance of a handle request sends back, the
   /// introduction key's signature saying that this account accepted that
@@ -153,8 +154,10 @@ class ContactRequest {
     String? ia,
   }) async {
     if ((root == null) != (cert == null)) {
-      throw ArgumentError('an account anchor needs both the root bundle and '
-          'the certificate');
+      throw ArgumentError(
+        'an account anchor needs both the root bundle and '
+        'the certificate',
+      );
     }
     final bundle = await me.bundle(displayName: displayName);
     final at = ts ?? DateTime.now().millisecondsSinceEpoch;
@@ -164,8 +167,10 @@ class ContactRequest {
     );
     final anchorSig = root == null
         ? null
-        : await Ed25519().sign(anchorInput(root.edPub, toRid, at),
-            keyPair: me.edKeyPair);
+        : await Ed25519().sign(
+            anchorInput(root.edPub, toRid, at),
+            keyPair: me.edKeyPair,
+          );
     return ContactRequest(
       bundle: bundle,
       toRid: toRid,
@@ -173,8 +178,7 @@ class ContactRequest {
       sig: Uint8List.fromList(sig.bytes),
       root: root,
       cert: cert,
-      anchorSig:
-          anchorSig == null ? null : Uint8List.fromList(anchorSig.bytes),
+      anchorSig: anchorSig == null ? null : Uint8List.fromList(anchorSig.bytes),
       ia: ia,
     );
   }
@@ -185,18 +189,22 @@ class ContactRequest {
   /// payloads and neither is a ratchet message. The anchor's members come
   /// after the ones every reader has always read, and [ia], when present,
   /// is the last member; without them the bytes are what they always were.
-  String encode() => base64Encode(utf8.encode(jsonEncode({
-        'v': 1,
-        't': 'creq',
-        'to': toRid,
-        'ts': ts,
-        'bundle': bundle.toJson(),
-        'sig': b64(sig),
-        if (root != null) 'root': root!.toJson(),
-        if (cert != null) 'cert': cert!.toJson(),
-        if (anchorSig != null) 'asig': b64(anchorSig!),
-        if (ia != null) 'ia': ia,
-      })));
+  String encode() => base64Encode(
+        utf8.encode(
+          jsonEncode({
+            'v': 1,
+            't': 'creq',
+            'to': toRid,
+            'ts': ts,
+            'bundle': bundle.toJson(),
+            'sig': b64(sig),
+            if (root != null) 'root': root!.toJson(),
+            if (cert != null) 'cert': cert!.toJson(),
+            if (anchorSig != null) 'asig': b64(anchorSig!),
+            if (ia != null) 'ia': ia,
+          }),
+        ),
+      );
 
   /// Parse a transport payload as a request, or null if it is not one — so a
   /// caller can fall through to the ratchet path. Never throws. An anchor
@@ -227,8 +235,9 @@ class ContactRequest {
       // never as a malformed request (§0).
       final ia = j['ia'];
       return ContactRequest(
-        bundle:
-            ContactBundle.fromJson((j['bundle'] as Map).cast<String, Object?>()),
+        bundle: ContactBundle.fromJson(
+          (j['bundle'] as Map).cast<String, Object?>(),
+        ),
         toRid: j['to'] as String,
         ts: (j['ts'] as num).toInt(),
         sig: unb64(j['sig'] as String),
@@ -259,7 +268,10 @@ class ContactRequest {
     if (sealedFrom != null && rid != sealedFrom) return false;
     try {
       return ed25519VerifyStrict(
-          bundle.edPub, signingInput(bundle, toRid, ts), sig);
+        bundle.edPub,
+        signingInput(bundle, toRid, ts),
+        sig,
+      );
     } catch (_) {
       return false;
     }
@@ -298,7 +310,10 @@ class ContactRequest {
       if (!await r.verify()) return null;
       if (!await c.verify(r.edPub)) return null;
       if (!ed25519VerifyStrict(
-          bundle.edPub, anchorInput(r.edPub, toRid, ts), s)) {
+        bundle.edPub,
+        anchorInput(r.edPub, toRid, ts),
+        s,
+      )) {
         return null;
       }
       return RequestAnchor(r.edPub, r, c);

@@ -41,8 +41,11 @@ class BenchRow {
 
 /// Times [body] [runs] times after [warm] warm‑up runs and returns the median
 /// cost of one run in microseconds.
-Future<double> _median(Future<void> Function() body,
-    {int runs = 20, int warm = 3}) async {
+Future<double> _median(
+  Future<void> Function() body, {
+  int runs = 20,
+  int warm = 3,
+}) async {
   for (var i = 0; i < warm; i++) {
     await body();
   }
@@ -63,11 +66,18 @@ Future<double> _median(Future<void> Function() body,
 /// Runs the whole bench. [scale] divides the run counts (a phone in a hurry
 /// can pass 4); the Argon2id line always runs once. [onRow] is told each row
 /// as it lands, so a screen can show progress.
-Future<List<BenchRow>> runCryptoBench(
-    {int scale = 1, void Function(BenchRow row)? onRow}) async {
+Future<List<BenchRow>> runCryptoBench({
+  int scale = 1,
+  void Function(BenchRow row)? onRow,
+}) async {
   final rows = <BenchRow>[];
-  Future<void> add(String group, String op, Future<void> Function() body,
-      {int runs = 20, int warm = 3}) async {
+  Future<void> add(
+    String group,
+    String op,
+    Future<void> Function() body, {
+    int runs = 20,
+    int warm = 3,
+  }) async {
     final r = runs == 1 ? 1 : (runs ~/ scale).clamp(3, runs);
     final w = warm == 0 ? 0 : (warm ~/ scale).clamp(1, warm);
     final row = BenchRow(group, op, await _median(body, runs: r, warm: w), r);
@@ -85,17 +95,22 @@ Future<List<BenchRow>> runCryptoBench(
   await add('SHA-256', '64 KB', () => sha.hash(kb64), runs: 20);
   final hmac = Hmac.sha256();
   final macKey = SecretKey(randomBytes(32));
-  await add('HMAC-SHA256', '1 KB',
-      () => hmac.calculateMac(kb1, secretKey: macKey),
-      runs: 50, warm: 5);
+  await add(
+    'HMAC-SHA256',
+    '1 KB',
+    () => hmac.calculateMac(kb1, secretKey: macKey),
+    runs: 50,
+    warm: 5,
+  );
   final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
   await add(
-      'HKDF-SHA256',
-      '32 bytes out',
-      () => hkdf.deriveKey(
-          secretKey: macKey, nonce: kb1.sublist(0, 32), info: msg),
-      runs: 50,
-      warm: 5);
+    'HKDF-SHA256',
+    '32 bytes out',
+    () =>
+        hkdf.deriveKey(secretKey: macKey, nonce: kb1.sublist(0, 32), info: msg),
+    runs: 50,
+    warm: 5,
+  );
 
   // --- the AEAD -----------------------------------------------------------
   final aead = Xchacha20.poly1305Aead();
@@ -103,26 +118,42 @@ Future<List<BenchRow>> runCryptoBench(
   final nonce = randomBytes(24);
   late SecretBox box1;
   late SecretBox box64;
-  await add('XChaCha20-Poly1305', 'seal 1 KB', () async {
-    box1 = await aead.encrypt(kb1, secretKey: aeadKey, nonce: nonce);
-  }, runs: 50, warm: 5);
-  await add('XChaCha20-Poly1305', 'open 1 KB',
-      () => aead.decrypt(box1, secretKey: aeadKey),
-      runs: 50, warm: 5);
+  await add(
+    'XChaCha20-Poly1305',
+    'seal 1 KB',
+    () async {
+      box1 = await aead.encrypt(kb1, secretKey: aeadKey, nonce: nonce);
+    },
+    runs: 50,
+    warm: 5,
+  );
+  await add(
+    'XChaCha20-Poly1305',
+    'open 1 KB',
+    () => aead.decrypt(box1, secretKey: aeadKey),
+    runs: 50,
+    warm: 5,
+  );
   await add('XChaCha20-Poly1305', 'seal 64 KB', () async {
     box64 = await aead.encrypt(kb64, secretKey: aeadKey, nonce: nonce);
   }, runs: 20);
-  await add('XChaCha20-Poly1305', 'open 64 KB',
-      () => aead.decrypt(box64, secretKey: aeadKey),
-      runs: 20);
+  await add(
+    'XChaCha20-Poly1305',
+    'open 64 KB',
+    () => aead.decrypt(box64, secretKey: aeadKey),
+    runs: 20,
+  );
 
   // --- the classical asymmetric pair ----------------------------------
   final x = X25519();
   final xa = await x.newKeyPair();
   final xbPub = await (await x.newKeyPair()).extractPublicKey();
   await add('X25519', 'keygen', () => x.newKeyPair());
-  await add('X25519', 'shared secret',
-      () => x.sharedSecretKey(keyPair: xa, remotePublicKey: xbPub));
+  await add(
+    'X25519',
+    'shared secret',
+    () => x.sharedSecretKey(keyPair: xa, remotePublicKey: xbPub),
+  );
   final ed = Ed25519();
   final edKp = await ed.newKeyPair();
   final edPub = await edKp.extractPublicKey();
@@ -134,8 +165,7 @@ Future<List<BenchRow>> runCryptoBench(
   await add('Ed25519', 'verify 200 B', () => ed.verify(msg, signature: sig));
   final verifyPub = SimplePublicKey(edPub.bytes, type: KeyPairType.ed25519);
   await add('Ed25519', 'verify (key from bytes)', () async {
-    await ed.verify(msg,
-        signature: Signature(sig.bytes, publicKey: verifyPub));
+    await ed.verify(msg, signature: Signature(sig.bytes, publicKey: verifyPub));
   });
   // What Z checks a signature with since 2026-10-28 — §21.4's one rule, not
   // the package's verifier above — as one figure: a device list, a
@@ -155,19 +185,37 @@ Future<List<BenchRow>> runCryptoBench(
   await add('ML-KEM-768', 'encapsulate', () async {
     pqCt = pqEncapsulate(pqEk).$1;
   }, runs: 10);
-  await add('ML-KEM-768', 'decapsulate (from seed)',
-      () async => pqDecapsulate(pqSeed, pqCt),
-      runs: 10);
+  await add(
+    'ML-KEM-768',
+    'decapsulate (from seed)',
+    () async => pqDecapsulate(pqSeed, pqCt),
+    runs: 10,
+  );
   final hk = await HybridKeyPair.generate();
   late HybridSignature hs;
-  await add('ML-DSA-65 + Ed25519', 'keygen', () => HybridKeyPair.generate(),
-      runs: 5, warm: 1);
-  await add('ML-DSA-65 + Ed25519', 'sign 200 B', () async {
-    hs = await hk.sign(msg);
-  }, runs: 10, warm: 2);
-  await add('ML-DSA-65 + Ed25519', 'verify 200 B',
-      () => hybridVerify(hk.publicKey, msg, hs),
-      runs: 10, warm: 2);
+  await add(
+    'ML-DSA-65 + Ed25519',
+    'keygen',
+    () => HybridKeyPair.generate(),
+    runs: 5,
+    warm: 1,
+  );
+  await add(
+    'ML-DSA-65 + Ed25519',
+    'sign 200 B',
+    () async {
+      hs = await hk.sign(msg);
+    },
+    runs: 10,
+    warm: 2,
+  );
+  await add(
+    'ML-DSA-65 + Ed25519',
+    'verify 200 B',
+    () => hybridVerify(hk.publicKey, msg, hs),
+    runs: 10,
+    warm: 2,
+  );
 
   // --- the protocol's composites, as the app pays them --------------------
   final id = await ZIdentity.generate();
@@ -177,24 +225,37 @@ Future<List<BenchRow>> runCryptoBench(
   late String sealed;
   await add('sealed envelope', 'seal (1 024 bucket)', () async {
     sealed = await SealedEnvelope.seal(
-        toXPub: toX, fromRid: rid, payload: payload);
+      toXPub: toX,
+      fromRid: rid,
+      payload: payload,
+    );
   });
   await add('sealed envelope', 'open (1 024 bucket)', () async {
     final r = await SealedEnvelope.open(
-        myXSeed: id.xSeed, myXPub: id.xPub, blob: sealed);
+      myXSeed: id.xSeed,
+      myXPub: id.xPub,
+      blob: sealed,
+    );
     if (r == null) throw StateError('open failed');
   });
 
   // --- the passphrase KDF: once, and the one a user waits for -------------
   final argon = Argon2id(
-      memory: 19 * 1024, parallelism: 1, iterations: 2, hashLength: 32);
+    memory: 19 * 1024,
+    parallelism: 1,
+    iterations: 2,
+    hashLength: 32,
+  );
   await add(
-      'Argon2id',
-      '19 MiB, t=2 (passphrase unlock)',
-      () => argon.deriveKey(
-          secretKey: SecretKey(randomBytes(16)), nonce: randomBytes(16)),
-      runs: 1,
-      warm: 0);
+    'Argon2id',
+    '19 MiB, t=2 (passphrase unlock)',
+    () => argon.deriveKey(
+      secretKey: SecretKey(randomBytes(16)),
+      nonce: randomBytes(16),
+    ),
+    runs: 1,
+    warm: 0,
+  );
   return rows;
 }
 

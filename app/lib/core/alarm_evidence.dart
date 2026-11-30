@@ -32,8 +32,7 @@ String unissuedEvidence(int version, String fpB64) => 'list|$version|$fpB64';
 
 /// "This device was removed" (`OwnAlertKind.removed`), raised on the list
 /// that omits it.
-String removalEvidence(int version, String fpB64) =>
-    'removed|$version|$fpB64';
+String removalEvidence(int version, String fpB64) => 'removed|$version|$fpB64';
 
 /// "Your main device published an older list" (`OwnAlertKind.olderList`),
 /// raised on the list the root sent and the version this device held.

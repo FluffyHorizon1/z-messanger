@@ -47,11 +47,21 @@ void main() {
     // renders and queues the same whether or not a relay answers.
     final transport = Transport(identity: me, serverUrl: 'ws://127.0.0.1:1');
     svc = await ChatService.init(
-        vault: vault, identity: me, displayName: 'Finn', transport: transport);
+      vault: vault,
+      identity: me,
+      displayName: 'Finn',
+      transport: transport,
+    );
     final alice = await ZIdentity.generate();
     final code = await ContactBundleV3.forIdentity(
-        alice, (await HybridKeyPair.fromSeeds(edSeed: alice.edSeed, mlSeed: randomBytes(32))).publicKey,
-        displayName: 'Alice');
+      alice,
+      (await HybridKeyPair.fromSeeds(
+        edSeed: alice.edSeed,
+        mlSeed: randomBytes(32),
+      ))
+          .publicKey,
+      displayName: 'Alice',
+    );
     rid = (await svc.addContactFromCode(code.encode(), alias: 'Alice')).rid;
   });
 
@@ -75,7 +85,10 @@ void main() {
 
   /// Pump until [cond] holds, polling outside the fake clock.
   Future<void> until(
-      WidgetTester tester, bool Function() cond, String what) async {
+    WidgetTester tester,
+    bool Function() cond,
+    String what,
+  ) async {
     final deadline = DateTime.now().add(const Duration(seconds: 15));
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -94,23 +107,31 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.runAsync(() async {
       await tester.pumpWidget(wrap(ContactInfoScreen(rid: rid)));
-      await until(tester,
-          () => find.text(l.ciResetSession).evaluate().isNotEmpty,
-          'the reset row on screen');
+      await until(
+        tester,
+        () => find.text(l.ciResetSession).evaluate().isNotEmpty,
+        'the reset row on screen',
+      );
 
       // Tapping the row opens a confirmation, and resets nothing yet.
       await tester.tap(find.text(l.ciResetSession));
       await tester.pump();
-      expect(find.text(l.ciResetTitle), findsOneWidget,
-          reason: 'reset must ask before it destroys the session');
+      expect(
+        find.text(l.ciResetTitle),
+        findsOneWidget,
+        reason: 'reset must ask before it destroys the session',
+      );
 
       // Cancel: the dialog closes and no reset happened (no confirmation
       // snackbar, which only follows a completed reset).
       await tester.tap(find.text(l.cancel));
       await tester.pump();
       expect(find.text(l.ciResetTitle), findsNothing);
-      expect(find.text(l.ciResetSessionDone), findsNothing,
-          reason: 'cancelling reset nothing');
+      expect(
+        find.text(l.ciResetSessionDone),
+        findsNothing,
+        reason: 'cancelling reset nothing',
+      );
 
       // Confirm: now it resets, and says so.
       await tester.tap(find.text(l.ciResetSession));
@@ -124,11 +145,16 @@ void main() {
       // snackbar: 100-133 ms as the initiator, 178-277 ms as the offerer —
       // against the 100 ms this used to sleep before its single pump, which
       // is why it failed about every other run with no retry to hide it.
-      await until(tester,
-          () => find.text(l.ciResetSessionDone).evaluate().isNotEmpty,
-          'the reset finishing and its snackbar shown');
-      expect(find.text(l.ciResetSessionDone), findsOneWidget,
-          reason: 'confirming reset the session');
+      await until(
+        tester,
+        () => find.text(l.ciResetSessionDone).evaluate().isNotEmpty,
+        'the reset finishing and its snackbar shown',
+      );
+      expect(
+        find.text(l.ciResetSessionDone),
+        findsOneWidget,
+        reason: 'confirming reset the session',
+      );
       // And it reset ONCE: the Cancel above did nothing. Checked here, after
       // a reset has visibly finished, because straight after Cancel a reset
       // started by mistake would still have been ~100 ms from showing
@@ -141,8 +167,11 @@ void main() {
           return false; // a notice stored as prose is not a reset
         }
       }).length;
-      expect(resets, 1,
-          reason: 'cancelling reset nothing, and confirming reset once');
+      expect(
+        resets,
+        1,
+        reason: 'cancelling reset nothing, and confirming reset once',
+      );
     });
   });
 
@@ -161,13 +190,19 @@ void main() {
       // Tap: a confirmation, and the member is still in the group.
       await tester.tap(removeIcon);
       await tester.pump();
-      expect(find.text(l.grpRemoveTitle), findsOneWidget,
-          reason: 'removal must ask before it signs and fans out');
+      expect(
+        find.text(l.grpRemoveTitle),
+        findsOneWidget,
+        reason: 'removal must ask before it signs and fans out',
+      );
       await tester.tap(find.text(l.cancel));
       await Future<void>.delayed(const Duration(milliseconds: 50));
       await tester.pump();
-      expect(svc.groups[gid]!.memberRids, contains(rid),
-          reason: 'cancelling removed nobody');
+      expect(
+        svc.groups[gid]!.memberRids,
+        contains(rid),
+        reason: 'cancelling removed nobody',
+      );
 
       // Confirm: now the member is gone.
       await tester.tap(removeIcon);
@@ -175,20 +210,27 @@ void main() {
       await tester.tap(find.text(l.grpRemoveConfirm));
       await Future<void>.delayed(const Duration(milliseconds: 100));
       await tester.pump();
-      expect(svc.groups[gid]!.memberRids, isNot(contains(rid)),
-          reason: 'confirming removed the member');
+      expect(
+        svc.groups[gid]!.memberRids,
+        isNot(contains(rid)),
+        reason: 'confirming removed the member',
+      );
     });
   });
 
-  testWidgets('an owner leaving is warned and offered a transfer first',
-      (tester) async {
+  testWidgets('an owner leaving is warned and offered a transfer first', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(800, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.runAsync(() async {
       final gid = await svc.createGroup('Trio', [rid]);
       await tester.pumpWidget(wrap(GroupInfoScreen(gid: gid)));
-      await until(tester, () => find.text(l.grpYouOwner).evaluate().isNotEmpty,
-          'the owner sees their role');
+      await until(
+        tester,
+        () => find.text(l.grpYouOwner).evaluate().isNotEmpty,
+        'the owner sees their role',
+      );
 
       // Leave asks the owner's question, with a transfer on offer.
       await tester.tap(find.text(l.grpLeaveGroup));
@@ -198,32 +240,53 @@ void main() {
       // Dismissed by a tap outside it: nothing happens, no picker opens.
       await tester.tapAt(const Offset(4, 4));
       await until(
-          tester,
-          () => find.text(l.grpLeaveOwnerTitle).evaluate().isEmpty,
-          'the dialog closes');
-      expect(find.text(l.grpPickNewOwner), findsNothing,
-          reason: 'dismissing is a cancel, not "transfer first"');
+        tester,
+        () => find.text(l.grpLeaveOwnerTitle).evaluate().isEmpty,
+        'the dialog closes',
+      );
+      expect(
+        find.text(l.grpPickNewOwner),
+        findsNothing,
+        reason: 'dismissing is a cancel, not "transfer first"',
+      );
       expect(svc.groups[gid]!.left, isFalse);
 
       // Transfer first: pick Alice, confirm, and the group is hers.
       await tester.tap(find.text(l.grpLeaveGroup));
       await tester.pump();
       await tester.tap(find.text(l.grpTransferFirst));
-      await until(tester, () => find.text(l.grpPickNewOwner).evaluate().isNotEmpty,
-          'the new-owner picker opens');
-      await tester.tap(find.descendant(
-          of: find.byType(SimpleDialog), matching: find.text('Alice')));
       await until(
-          tester,
-          () => find.text(l.grpTransferTitle('Alice')).evaluate().isNotEmpty,
-          'the transfer is confirmed first');
+        tester,
+        () => find.text(l.grpPickNewOwner).evaluate().isNotEmpty,
+        'the new-owner picker opens',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('Alice'),
+        ),
+      );
+      await until(
+        tester,
+        () => find.text(l.grpTransferTitle('Alice')).evaluate().isNotEmpty,
+        'the transfer is confirmed first',
+      );
       await tester.tap(find.text(l.grpMakeOwner));
-      await until(tester, () => svc.groups[gid]!.ownerRid == rid,
-          'the group is Alice\'s');
-      expect(svc.groups[gid]!.iAmAdmin, isTrue,
-          reason: 'the old owner stays an admin unless they say otherwise');
-      expect(svc.groups[gid]!.left, isFalse,
-          reason: 'handing the group on is not leaving it');
+      await until(
+        tester,
+        () => svc.groups[gid]!.ownerRid == rid,
+        'the group is Alice\'s',
+      );
+      expect(
+        svc.groups[gid]!.iAmAdmin,
+        isTrue,
+        reason: 'the old owner stays an admin unless they say otherwise',
+      );
+      expect(
+        svc.groups[gid]!.left,
+        isFalse,
+        reason: 'handing the group on is not leaving it',
+      );
     });
   });
 }

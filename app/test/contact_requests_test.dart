@@ -59,16 +59,26 @@ void main() {
   }
 
   Future<int> carry(ChatService from, ChatService to) async {
-    final rows = await from.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [to.myRid], orderBy: 'seq');
-    await from.vault.db
-        .delete('outbox', where: 'rid = ?', whereArgs: [to.myRid]);
+    final rows = await from.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+      orderBy: 'seq',
+    );
+    await from.vault.db.delete(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+    );
     for (final r in rows) {
-      await to.debugInbound(RelayInbound(
+      await to.debugInbound(
+        RelayInbound(
           id: r['id'] as String,
           from: '',
           payload: r['payload'] as String,
-          serverTs: DateTime.now().millisecondsSinceEpoch));
+          serverTs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
     }
     return rows.length;
   }
@@ -86,10 +96,16 @@ void main() {
     // A adds B by (paste of) B's code. B has NOT added A.
     await a.addContactFromCode(await b.myContactCode());
     expect(a.contacts.containsKey(b.myRid), isTrue);
-    expect(a.contacts[b.myRid]!.requested, isTrue,
-        reason: 'A is waiting for B to accept');
-    expect(b.contacts.containsKey(a.myRid), isFalse,
-        reason: 'B has not been added — it is a request, not a contact');
+    expect(
+      a.contacts[b.myRid]!.requested,
+      isTrue,
+      reason: 'A is waiting for B to accept',
+    );
+    expect(
+      b.contacts.containsKey(a.myRid),
+      isFalse,
+      reason: 'B has not been added — it is a request, not a contact',
+    );
 
     await settle(a, b);
 
@@ -100,11 +116,17 @@ void main() {
 
     // B accepts.
     await b.acceptRequest(a.myRid);
-    expect(b.contacts.containsKey(a.myRid), isTrue,
-        reason: 'accepting adds them');
+    expect(
+      b.contacts.containsKey(a.myRid),
+      isTrue,
+      reason: 'accepting adds them',
+    );
     expect(b.requests, isEmpty, reason: 'the request is spent');
-    expect(b.contacts[a.myRid]!.verified, isFalse,
-        reason: 'added unverified, exactly as a scan would');
+    expect(
+      b.contacts[a.myRid]!.verified,
+      isFalse,
+      reason: 'added unverified, exactly as a scan would',
+    );
 
     await settle(a, b);
 
@@ -114,7 +136,10 @@ void main() {
     // And the session works both ways.
     await a.sendText(b.myRid, 'hello there');
     await settle(a, b);
-    expect(b.messagesByChat[a.myRid]!.map((m) => m.body), contains('hello there'));
+    expect(
+      b.messagesByChat[a.myRid]!.map((m) => m.body),
+      contains('hello there'),
+    );
     await b.sendText(a.myRid, 'hi back');
     await settle(a, b);
     expect(a.messagesByChat[b.myRid]!.map((m) => m.body), contains('hi back'));
@@ -162,8 +187,11 @@ void main() {
     await settle(a, b);
     expect(a.requests, isEmpty);
     expect(b.requests, isEmpty);
-    expect(a.contacts[b.myRid]!.requested, isFalse,
-        reason: 'a mutual add clears both sides');
+    expect(
+      a.contacts[b.myRid]!.requested,
+      isFalse,
+      reason: 'a mutual add clears both sides',
+    );
     expect(b.contacts[a.myRid]!.requested, isFalse);
     // And they can talk.
     await a.sendText(b.myRid, 'mutual');
@@ -171,7 +199,8 @@ void main() {
     expect(b.messagesByChat[a.myRid]!.map((m) => m.body), contains('mutual'));
   });
 
-  test('5. deleting a contact leaves no request or block naming them', () async {
+  test('5. deleting a contact leaves no request or block naming them',
+      () async {
     final a = await makeClient('a5');
     final b = await makeClient('b5');
     await a.addContactFromCode(await b.myContactCode());
@@ -182,7 +211,8 @@ void main() {
     await b.deleteContact(a.myRid);
     // No table row names A.
     final tables = (await b.vault.db.rawQuery(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"))
+      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+    ))
         .map((r) => r['name'] as String);
     final hits = <String>[];
     for (final t in tables) {

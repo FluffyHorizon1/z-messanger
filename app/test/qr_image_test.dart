@@ -18,8 +18,11 @@ void main() {
     expect(await readQrImage('img', read: (_) async => null), isNull);
     expect(await readQrImage('img', read: (_) async => ''), isNull);
     expect(
-        await readQrImage('img',
-            read: (_) async => throw UnimplementedError('no decoder here')),
-        isNull);
+      await readQrImage(
+        'img',
+        read: (_) async => throw UnimplementedError('no decoder here'),
+      ),
+      isNull,
+    );
   });
 }

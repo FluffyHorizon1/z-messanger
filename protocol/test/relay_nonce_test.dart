@@ -43,20 +43,27 @@ class NonceRelay {
     final relay = NonceRelay(server, nonceLen);
     server.listen((req) async {
       final ws = await WebSocketTransformer.upgrade(req);
-      ws.add(jsonEncode({
-        't': 'challenge',
-        'nonce': base64Encode(List<int>.generate(nonceLen, (i) => (i * 5 + 1) & 0xff)),
-        'auth': 2,
-      }));
-      ws.listen((d) {
-        final f = (jsonDecode(d as String) as Map).cast<String, Object?>();
-        if (f['t'] == 'auth') {
-          relay.auths.add(f);
-          ws.add(jsonEncode({'t': 'ready', 'id': 'x'}));
-        }
-      }, onDone: () {
-        if (!relay.clientGone.isCompleted) relay.clientGone.complete();
-      });
+      ws.add(
+        jsonEncode({
+          't': 'challenge',
+          'nonce': base64Encode(
+            List<int>.generate(nonceLen, (i) => (i * 5 + 1) & 0xff),
+          ),
+          'auth': 2,
+        }),
+      );
+      ws.listen(
+        (d) {
+          final f = (jsonDecode(d as String) as Map).cast<String, Object?>();
+          if (f['t'] == 'auth') {
+            relay.auths.add(f);
+            ws.add(jsonEncode({'t': 'ready', 'id': 'x'}));
+          }
+        },
+        onDone: () {
+          if (!relay.clientGone.isCompleted) relay.clientGone.complete();
+        },
+      );
     });
     return relay;
   }
@@ -70,34 +77,58 @@ Future<void> expectRefused(int nonceLen) async {
   addTearDown(relay.close);
   final me = await ZIdentity.generate();
   await expectLater(
-    RelayClient.connect('ws://127.0.0.1:${relay.port}', me, timeout: const Duration(seconds: 3)),
-    throwsA(isA<RelayException>().having(
-        (e) => e.message, 'message', contains('$nonceLen-byte challenge nonce'))),
+    RelayClient.connect(
+      'ws://127.0.0.1:${relay.port}',
+      me,
+      timeout: const Duration(seconds: 3),
+    ),
+    throwsA(
+      isA<RelayException>().having(
+        (e) => e.message,
+        'message',
+        contains('$nonceLen-byte challenge nonce'),
+      ),
+    ),
   );
   // Wait on the observable, not a clock: the refusing client closes its
   // socket, and by then any frame it sent has arrived.
-  await relay.clientGone.future.timeout(const Duration(seconds: 5),
-      onTimeout: () => fail('timed out waiting for: the client to close the refused socket'));
-  expect(relay.auths, isEmpty,
-      reason: 'the client signed nothing for a $nonceLen-byte nonce');
+  await relay.clientGone.future.timeout(
+    const Duration(seconds: 5),
+    onTimeout: () =>
+        fail('timed out waiting for: the client to close the refused socket'),
+  );
+  expect(
+    relay.auths,
+    isEmpty,
+    reason: 'the client signed nothing for a $nonceLen-byte nonce',
+  );
 }
 
 void main() {
-  test('1. a 31-byte challenge nonce is refused, and nothing is signed', () async {
-    await expectRefused(31);
-  });
+  test(
+    '1. a 31-byte challenge nonce is refused, and nothing is signed',
+    () async {
+      await expectRefused(31);
+    },
+  );
 
-  test('2. a 33-byte challenge nonce is refused, and nothing is signed', () async {
-    await expectRefused(33);
-  });
+  test(
+    '2. a 33-byte challenge nonce is refused, and nothing is signed',
+    () async {
+      await expectRefused(33);
+    },
+  );
 
-  test('3. a 32-byte challenge nonce is accepted — it is the length that decides', () async {
-    final relay = await NonceRelay.start(32);
-    addTearDown(relay.close);
-    final me = await ZIdentity.generate();
-    final c = await RelayClient.connect('ws://127.0.0.1:${relay.port}', me);
-    addTearDown(c.close);
-    expect(relay.auths.length, 1, reason: 'a 32-byte nonce is signed');
-    expect(relay.auths.single['v'], 2);
-  });
+  test(
+    '3. a 32-byte challenge nonce is accepted — it is the length that decides',
+    () async {
+      final relay = await NonceRelay.start(32);
+      addTearDown(relay.close);
+      final me = await ZIdentity.generate();
+      final c = await RelayClient.connect('ws://127.0.0.1:${relay.port}', me);
+      addTearDown(c.close);
+      expect(relay.auths.length, 1, reason: 'a 32-byte nonce is signed');
+      expect(relay.auths.single['v'], 2);
+    },
+  );
 }

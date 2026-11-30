@@ -101,53 +101,73 @@ typedef Person = ({
 });
 
 typedef Installer = Future<void> Function(
-    Vault vault, PairingResult result, String relayUrl, SealingKey key);
+  Vault vault,
+  PairingResult result,
+  String relayUrl,
+  SealingKey key,
+);
 
 /// What a device of the build before this one did with an enrolment — the
 /// body of `NewDeviceLinkScreen._start` at e751133, as it stood: a routing
 /// id, the scanned device's keys and a name for each contact, and nothing
 /// else. It reads only the members it always read, and keeps no sealing key
 /// (its first start draws one).
-Future<void> installAsE751133(Vault vault, PairingResult result,
-    String relayUrl, SealingKey key) async {
+Future<void> installAsE751133(
+  Vault vault,
+  PairingResult result,
+  String relayUrl,
+  SealingKey key,
+) async {
   final acct = result.account;
   await vault.kvPut(
-      'identity',
-      jsonEncode(
-          {'edSeed': b64(acct.deviceEdSeed), 'xSeed': b64(acct.deviceXSeed)}));
+    'identity',
+    jsonEncode({
+      'edSeed': b64(acct.deviceEdSeed),
+      'xSeed': b64(acct.deviceXSeed),
+    }),
+  );
   await vault.kvPut('account', jsonEncode(acct.toJson()));
   await vault.kvPut('display_name', result.data.displayName ?? 'Me');
   await setRelayUrl(vault, relayUrl, acceptedInsecure: true);
   await vault.kvPut(
-      'my_devices', jsonEncode([result.data.hostDeviceCert.toJson()]),
-      sensitive: false);
+    'my_devices',
+    jsonEncode([result.data.hostDeviceCert.toJson()]),
+    sensitive: false,
+  );
   for (final b in result.data.contacts) {
     final dev = b.devices.first;
     final rid = b64url(await sha256Bytes(dev.deviceEdPub));
     await vault.db.insert(
-      'contacts',
-      {
-        'rid': rid,
-        'enc_bundle': await vault.seal(jsonEncode(ContactBundle(
+        'contacts',
+        {
+          'rid': rid,
+          'enc_bundle': await vault.seal(
+            jsonEncode(
+              ContactBundle(
                 edPub: dev.deviceEdPub,
                 xPub: dev.deviceXPub,
-                bindingSig: dev.sig)
-            .toJson())),
-        'enc_name': await vault.seal(b.displayName ?? 'Unknown'),
-        'ttl_seconds': 0,
-        'verified': 0,
-        'created_ms': DateTime.now().millisecondsSinceEpoch,
-      },
-      conflictAlgorithm: null,
-    );
+                bindingSig: dev.sig,
+              ).toJson(),
+            ),
+          ),
+          'enc_name': await vault.seal(b.displayName ?? 'Unknown'),
+          'ttl_seconds': 0,
+          'verified': 0,
+          'created_ms': DateTime.now().millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: null);
   }
 }
 
 /// How a device of THIS build installs an enrolment: the relay address as
 /// the link screen stores it, then the enrolment with the sealing key the
 /// ceremony ran with.
-Future<void> newDeviceInstall(Vault vault, PairingResult result,
-    String relayUrl, SealingKey key) async {
+Future<void> newDeviceInstall(
+  Vault vault,
+  PairingResult result,
+  String relayUrl,
+  SealingKey key,
+) async {
   await setRelayUrl(vault, relayUrl, acceptedInsecure: true);
   await installEnrollment(vault, result, sealingKey: key);
 }
@@ -168,15 +188,19 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     relay.stdout.drain<void>();
     relay.stderr.drain<void>();
     for (var i = 0; i < 100; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -216,25 +240,30 @@ void main() {
 
   /// A service over the vault in [dir], whose identity is the one the vault
   /// holds. The log is off: what is under test is not the log.
-  Future<Person> boot(Directory dir, String name,
-      {Vault? vault, bool beforeSealingKeys = false}) async {
+  Future<Person> boot(
+    Directory dir,
+    String name, {
+    Vault? vault,
+    bool beforeSealingKeys = false,
+  }) async {
     final v = vault ?? await Vault.open(rootOverride: dir);
     final id = await ZIdentity.fromJson(
-        (jsonDecode((await v.kvGet('identity'))!) as Map)
-            .cast<String, Object?>());
+      (jsonDecode((await v.kvGet('identity'))!) as Map).cast<String, Object?>(),
+    );
     final svc = await ChatService.init(
-        vault: v,
-        identity: id,
-        displayName: await v.kvGet('display_name') ?? name,
-        transport: Transport(identity: id, serverUrl: relayUrl()),
-        ktConfig: KtConfig.off,
-        // What is under test is what a linked device shows of each contact
-        // beside its phone, read at one moment on both. An account moving
-        // itself to v2-only lists between the two reads (ADR 0029) would
-        // make them differ for a moment, so accounts here stay at stage 1:
-        // the kill switch thrown.
-        signDevlistV2Only: false,
-        debugBuildBeforeSealingKeys: beforeSealingKeys);
+      vault: v,
+      identity: id,
+      displayName: await v.kvGet('display_name') ?? name,
+      transport: Transport(identity: id, serverUrl: relayUrl()),
+      ktConfig: KtConfig.off,
+      // What is under test is what a linked device shows of each contact
+      // beside its phone, read at one moment on both. An account moving
+      // itself to v2-only lists between the two reads (ADR 0029) would
+      // make them differ for a moment, so accounts here stay at stage 1:
+      // the kill switch thrown.
+      signDevlistV2Only: false,
+      debugBuildBeforeSealingKeys: beforeSealingKeys,
+    );
     // The production delay is hours; what is under test is not the delay.
     svc.pqListDelay = const Duration(milliseconds: 150);
     final x = (svc: svc, vault: v, dir: dir, id: id, name: name);
@@ -246,7 +275,9 @@ void main() {
     final dir = await tempDir(name);
     final vault = await Vault.open(rootOverride: dir);
     await vault.kvPut(
-        'identity', jsonEncode((await ZIdentity.generate()).toJson()));
+      'identity',
+      jsonEncode((await ZIdentity.generate()).toJson()),
+    );
     await vault.kvPut('display_name', name);
     return boot(dir, name, vault: vault, beforeSealingKeys: beforeSealingKeys);
   }
@@ -260,9 +291,11 @@ void main() {
     return boot(x.dir, x.name);
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 45),
-      required String what}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 45),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -272,9 +305,11 @@ void main() {
     }
   }
 
-  Future<void> waitFor(Future<bool> Function() cond,
-      {Duration timeout = const Duration(seconds: 45),
-      required String what}) async {
+  Future<void> waitFor(
+    Future<bool> Function() cond, {
+    Duration timeout = const Duration(seconds: 45),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -285,34 +320,38 @@ void main() {
   }
 
   Future<void> connected(List<Person> people) => waitUntil(
-      () => people.every((x) => x.svc.transport.isConnected),
-      what: 'everyone connected to the relay');
+        () => people.every((x) => x.svc.transport.isConnected),
+        what: 'everyone connected to the relay',
+      );
 
   /// [body] is in [x]'s chat [rid].
   Future<void> arrived(Person x, String rid, String body) => waitUntil(
-      () => (x.svc.messagesByChat[rid] ?? []).any((m) => m.body == body),
-      what: '"$body" in ${x.name}\'s chat with $rid');
+        () => (x.svc.messagesByChat[rid] ?? []).any((m) => m.body == body),
+        what: '"$body" in ${x.name}\'s chat with $rid',
+      );
 
   /// Both hold each other's post-quantum key and have finished saying so.
   Future<void> keysSettled(Person a, String bRid, Person b, String aRid) =>
       waitUntil(
-          () =>
-              a.svc.contacts[bRid]?.numberKey != null &&
-              b.svc.contacts[aRid]?.numberKey != null &&
-              !a.svc.pqSendPending &&
-              !b.svc.pqSendPending,
-          what: 'both post-quantum keys landed and the exchange went quiet');
+        () =>
+            a.svc.contacts[bRid]?.numberKey != null &&
+            b.svc.contacts[aRid]?.numberKey != null &&
+            !a.svc.pqSendPending &&
+            !b.svc.pqSendPending,
+        what: 'both post-quantum keys landed and the exchange went quiet',
+      );
 
   /// [a]'s screen for [aRid] and [b]'s for [bRid] show one safety number —
   /// once whatever post-quantum exchange is in the air has landed on both.
   Future<void> sameNumber(Person a, String aRid, Person b, String bRid) =>
       waitFor(
-          () async =>
-              !a.svc.pqSendPending &&
-              !b.svc.pqSendPending &&
-              await a.svc.safetyNumberWith(aRid) ==
-                  await b.svc.safetyNumberWith(bRid),
-          what: "${a.name} and ${b.name} read one safety number");
+        () async =>
+            !a.svc.pqSendPending &&
+            !b.svc.pqSendPending &&
+            await a.svc.safetyNumberWith(aRid) ==
+                await b.svc.safetyNumberWith(bRid),
+        what: "${a.name} and ${b.name} read one safety number",
+      );
 
   /// [a] and [b] scan each other's codes and speak both ways.
   Future<void> pairUp(Person a, Person b) async {
@@ -332,16 +371,24 @@ void main() {
   /// sent with [install] and starts.
   Future<Person> link(Person phone, String name, {Installer? install}) async {
     final n = await NewDeviceLink.create();
-    final hosted =
-        phone.svc.hostDeviceLink(n.code, confirmSas: (_) async => true);
-    final result =
-        await n.run(relayUrl: relayUrl(), confirm: (_) async => true);
+    final hosted = phone.svc.hostDeviceLink(
+      n.code,
+      confirmSas: (_) async => true,
+    );
+    final result = await n.run(
+      relayUrl: relayUrl(),
+      confirm: (_) async => true,
+    );
     expect(result, isNotNull, reason: 'the new device was enrolled');
     expect(await hosted, isTrue, reason: 'the phone linked it');
     final dir = await tempDir(name);
     final vault = await Vault.open(rootOverride: dir);
     await (install ?? newDeviceInstall)(
-        vault, result!, relayUrl(), n.sealingKey);
+      vault,
+      result!,
+      relayUrl(),
+      n.sealingKey,
+    );
     final x = await boot(dir, name, vault: vault);
     await connected([x]);
     return x;
@@ -353,7 +400,10 @@ void main() {
     final account = await phone.svc.accountIdentity();
     final devId = await ZIdentity.generate();
     final cert = await account.signDeviceCert(
-        deviceEdPub: devId.edPub, deviceXPub: devId.xPub, deviceId: name);
+      deviceEdPub: devId.edPub,
+      deviceXPub: devId.xPub,
+      deviceId: name,
+    );
     final dir = await tempDir(name);
     final vault = await Vault.open(rootOverride: dir);
     await vault.kvPut('identity', jsonEncode(devId.toJson()));
@@ -368,13 +418,17 @@ void main() {
     );
     await vault.kvPut('account', jsonEncode(enrolled.toJson()));
     await vault.kvPut(
-        'my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
+      'my_devices',
+      jsonEncode([account.deviceCert.toJson()]),
+      sensitive: false,
+    );
     final x = await boot(dir, name, vault: vault);
     await connected([x, phone]);
     await phone.svc.addMyDevice(cert);
-    await waitFor(() async => await x.svc.ownDeviceListVersion() >= 2,
-        what: '$name learned its account\'s list');
+    await waitFor(
+      () async => await x.svc.ownDeviceListVersion() >= 2,
+      what: '$name learned its account\'s list',
+    );
     return x;
   }
 
@@ -387,15 +441,18 @@ void main() {
     await connected([a, erin, erinLaptop]);
     await a.svc.addContactFromCode(await erinLaptop.svc.myContactCode());
     await waitUntil(
-        () => erinLaptop.svc.requestsByRid.containsKey(a.svc.myRid),
-        what: "${a.name}'s request reached $name's laptop");
+      () => erinLaptop.svc.requestsByRid.containsKey(a.svc.myRid),
+      what: "${a.name}'s request reached $name's laptop",
+    );
     await erinLaptop.svc.acceptRequest(a.svc.myRid);
     final rid = erinLaptop.svc.myRid;
     await a.svc.sendText(rid, 'hello $name');
     await arrived(erinLaptop, a.svc.myRid, 'hello $name');
     await keysSettled(a, rid, erinLaptop, a.svc.myRid);
-    await waitFor(() async => await a.svc.heldContactListVersion(rid) >= 2,
-        what: "${a.name} holds $name's account's list");
+    await waitFor(
+      () async => await a.svc.heldContactListVersion(rid) >= 2,
+      what: "${a.name} holds $name's account's list",
+    );
     return (erin, erinLaptop);
   }
 
@@ -434,16 +491,28 @@ void main() {
   /// candidate commitment (ADR 0027), and a request still waiting.
   Future<String> candidateCommitment(Person a, String name) async {
     final id = await ZIdentity.generate();
-    final pq =
-        await HybridKeyPair.fromSeeds(edSeed: id.edSeed, mlSeed: randomBytes(32));
-    await a.svc.addContactFromCode((await id.bundle(displayName: name)).encode());
-    await a.svc.addContactFromCode((await ContactBundleV3.forIdentity(
-            id, pq.publicKey,
-            displayName: name, signCommitment: false))
-        .encode());
+    final pq = await HybridKeyPair.fromSeeds(
+      edSeed: id.edSeed,
+      mlSeed: randomBytes(32),
+    );
+    await a.svc.addContactFromCode(
+      (await id.bundle(displayName: name)).encode(),
+    );
+    await a.svc.addContactFromCode(
+      (await ContactBundleV3.forIdentity(
+        id,
+        pq.publicKey,
+        displayName: name,
+        signCommitment: false,
+      ))
+          .encode(),
+    );
     final rid = await id.routingId();
-    expect(a.svc.contacts[rid]!.pqcHint, isNotNull,
-        reason: 'the unsigned commitment is held as a candidate');
+    expect(
+      a.svc.contacts[rid]!.pqcHint,
+      isNotNull,
+      reason: 'the unsigned commitment is held as a candidate',
+    );
     return rid;
   }
 
@@ -485,36 +554,45 @@ void main() {
     // What the phone shows is what each case is about.
     final onPhone = {
       for (final rid in [bobRid, dave.svc.myRid, erinRid, fayRid])
-        rid: await shown(alice, rid)
+        rid: await shown(alice, rid),
     };
     expect(onPhone[bobRid]!['verification'], VerificationState.verified.name);
     expect(onPhone[bobRid]!['ceremonyCovered'], isNot('-'));
-    expect(onPhone[dave.svc.myRid]!['verification'],
-        VerificationState.verified.name);
+    expect(
+      onPhone[dave.svc.myRid]!['verification'],
+      VerificationState.verified.name,
+    );
     expect(onPhone[dave.svc.myRid]!['pq'], PqDisplay.postQuantum.name);
     expect(onPhone[dave.svc.myRid]!['signedCommitments'], isTrue);
     expect(onPhone[erinRid]!['certificate'], isTrue);
-    expect(onPhone[erinRid]!['account'],
-        b64((await erin.svc.accountIdentity()).accountEdPub));
+    expect(
+      onPhone[erinRid]!['account'],
+      b64((await erin.svc.accountIdentity()).accountEdPub),
+    );
     expect(onPhone[erinRid]!['list'], 2);
     expect(onPhone[fayRid]!['candidateCommitment'], isNot('-'));
     expect(onPhone[fayRid]!['requested'], isTrue);
 
     final laptop = await link(alice, 'Alice-laptop');
     for (final rid in onPhone.keys) {
-      expect(await shown(laptop, rid), onPhone[rid],
-          reason: 'the laptop shows $rid as the phone does');
+      expect(
+        await shown(laptop, rid),
+        onPhone[rid],
+        reason: 'the laptop shows $rid as the phone does',
+      );
     }
 
     // Erin's account signs its next list — a third device — and the laptop
     // installs it, as the phone does.
     await linkDirect(erin, 'Erin-tablet');
     await waitFor(
-        () async => await laptop.svc.heldContactListVersion(erinRid) >= 3,
-        what: "the laptop installed Erin's account's next list");
+      () async => await laptop.svc.heldContactListVersion(erinRid) >= 3,
+      what: "the laptop installed Erin's account's next list",
+    );
     await waitFor(
-        () async => await alice.svc.heldContactListVersion(erinRid) >= 3,
-        what: "the phone installed it too");
+      () async => await alice.svc.heldContactListVersion(erinRid) >= 3,
+      what: "the phone installed it too",
+    );
   });
 
   test(
@@ -531,14 +609,22 @@ void main() {
     alice.svc.debugEnrollAsBefore = true;
     final laptop = await link(alice, 'Alice2-laptop');
     final held = laptop.svc.contacts[erinRid]!;
-    expect(b64(held.accountEd), b64(erinAccount),
-        reason: "the account key the enrolment carried is kept");
-    expect(held.deviceCert, isNotNull,
-        reason: 'and the certificate that proves the device is theirs');
+    expect(
+      b64(held.accountEd),
+      b64(erinAccount),
+      reason: "the account key the enrolment carried is kept",
+    );
+    expect(
+      held.deviceCert,
+      isNotNull,
+      reason: 'and the certificate that proves the device is theirs',
+    );
     final mine = (await laptop.svc.accountIdentity()).accountEdPub;
-    expect(await safetyNumber(mine, held.accountEd),
-        await safetyNumber(mine, alice.svc.contacts[erinRid]!.accountEd),
-        reason: 'so the classical number is the phone\'s');
+    expect(
+      await safetyNumber(mine, held.accountEd),
+      await safetyNumber(mine, alice.svc.contacts[erinRid]!.accountEd),
+      reason: 'so the classical number is the phone\'s',
+    );
 
     // And it talks, both ways.
     await laptop.svc.sendText(dave.svc.myRid, 'from the laptop');
@@ -549,15 +635,22 @@ void main() {
 
     // Linked without its root's bundle, it learns it from the list the root
     // sent it on linking, and a request it sends is then the account's.
-    await waitFor(() async => await laptop.vault.kvGet(rootBundleKey) != null,
-        what: "the laptop learned its root's bundle");
+    await waitFor(
+      () async => await laptop.vault.kvGet(rootBundleKey) != null,
+      what: "the laptop learned its root's bundle",
+    );
     final hal = await person('Hal2');
     await connected([hal]);
     await laptop.svc.addContactFromCode(await hal.svc.myContactCode());
-    await waitUntil(() => hal.svc.requests.isNotEmpty,
-        what: "the laptop's request reached Hal");
-    expect(hal.svc.requests.single.rid, alice.svc.myRid,
-        reason: "the account's request, under its root's routing id");
+    await waitUntil(
+      () => hal.svc.requests.isNotEmpty,
+      what: "the laptop's request reached Hal",
+    );
+    expect(
+      hal.svc.requests.single.rid,
+      alice.svc.myRid,
+      reason: "the account's request, under its root's routing id",
+    );
   });
 
   test(
@@ -566,51 +659,77 @@ void main() {
     final alice = await person('Alice3');
     final dave = await person('Dave3');
     await pairUp(alice, dave);
-    final laptop =
-        await link(alice, 'Alice3-laptop', install: installAsE751133);
-    expect(laptop.svc.contacts.containsKey(dave.svc.myRid), isTrue,
-        reason: 'the contact list came across');
+    final laptop = await link(
+      alice,
+      'Alice3-laptop',
+      install: installAsE751133,
+    );
+    expect(
+      laptop.svc.contacts.containsKey(dave.svc.myRid),
+      isTrue,
+      reason: 'the contact list came across',
+    );
     await laptop.svc.sendText(dave.svc.myRid, 'old laptop here');
     await arrived(dave, alice.svc.myRid, 'old laptop here');
     await dave.svc.sendText(alice.svc.myRid, 'hello old laptop');
     await arrived(laptop, dave.svc.myRid, 'hello old laptop');
   });
 
-  test('4. two first callers of pqIdentity get one key, the one kept',
-      () async {
-    // Since 44.3 a fresh root makes its seed at its first start, to sign its
-    // own `pqdc` (§18.11): that start is itself one of the first callers.
-    // The race pinned here is between callers that find no seed, so this
-    // account starts as a build from before 44.3 does, which makes none.
-    final alice = await person('Alice4', beforeSealingKeys: true);
-    expect(await alice.vault.kvGet('pq_seed'), isNull,
-        reason: 'a fresh account has not made its seed yet');
-    final both = await Future.wait(
-        [alice.svc.pqIdentity(), alice.svc.pqIdentity()]);
-    final stored = await alice.vault.kvGet('pq_seed');
-    expect(stored, isNotNull);
-    final kept = await HybridKeyPair.fromSeeds(
-        edSeed: alice.id.edSeed, mlSeed: unb64(stored!));
-    for (final k in both) {
-      expect(b64(k!.publicKey.mlPub), b64(kept.publicKey.mlPub),
-          reason: 'each caller got the key the vault keeps');
-    }
-    final code = await scanContactCode(await alice.svc.myContactCode());
-    expect(b64(code.v3!.pqCommit), b64(await kept.publicKey.pqCommitment()),
-        reason: 'and the contact code commits to it');
+  test(
+    '4. two first callers of pqIdentity get one key, the one kept',
+    () async {
+      // Since 44.3 a fresh root makes its seed at its first start, to sign its
+      // own `pqdc` (§18.11): that start is itself one of the first callers.
+      // The race pinned here is between callers that find no seed, so this
+      // account starts as a build from before 44.3 does, which makes none.
+      final alice = await person('Alice4', beforeSealingKeys: true);
+      expect(
+        await alice.vault.kvGet('pq_seed'),
+        isNull,
+        reason: 'a fresh account has not made its seed yet',
+      );
+      final both = await Future.wait([
+        alice.svc.pqIdentity(),
+        alice.svc.pqIdentity(),
+      ]);
+      final stored = await alice.vault.kvGet('pq_seed');
+      expect(stored, isNotNull);
+      final kept = await HybridKeyPair.fromSeeds(
+        edSeed: alice.id.edSeed,
+        mlSeed: unb64(stored!),
+      );
+      for (final k in both) {
+        expect(
+          b64(k!.publicKey.mlPub),
+          b64(kept.publicKey.mlPub),
+          reason: 'each caller got the key the vault keeps',
+        );
+      }
+      final code = await scanContactCode(await alice.svc.myContactCode());
+      expect(
+        b64(code.v3!.pqCommit),
+        b64(await kept.publicKey.pqCommitment()),
+        reason: 'and the contact code commits to it',
+      );
 
-    // And as a fresh root starts since 44.3: the seed made once, at the
-    // first start, and the one the contact code commits to.
-    final bea = await person('Bea4');
-    final made = await bea.vault.kvGet('pq_seed');
-    expect(made, isNotNull, reason: 'made at the first start, for the pqdc');
-    final beas = await HybridKeyPair.fromSeeds(
-        edSeed: bea.id.edSeed, mlSeed: unb64(made!));
-    final beaCode = await scanContactCode(await bea.svc.myContactCode());
-    expect(b64(beaCode.v3!.pqCommit), b64(await beas.publicKey.pqCommitment()),
-        reason: 'the code commits to the key the first start made');
-    expect(await bea.vault.kvGet('pq_seed'), made, reason: 'and made once');
-  });
+      // And as a fresh root starts since 44.3: the seed made once, at the
+      // first start, and the one the contact code commits to.
+      final bea = await person('Bea4');
+      final made = await bea.vault.kvGet('pq_seed');
+      expect(made, isNotNull, reason: 'made at the first start, for the pqdc');
+      final beas = await HybridKeyPair.fromSeeds(
+        edSeed: bea.id.edSeed,
+        mlSeed: unb64(made!),
+      );
+      final beaCode = await scanContactCode(await bea.svc.myContactCode());
+      expect(
+        b64(beaCode.v3!.pqCommit),
+        b64(await beas.publicKey.pqCommitment()),
+        reason: 'the code commits to the key the first start made',
+      );
+      expect(await bea.vault.kvGet('pq_seed'), made, reason: 'and made once');
+    },
+  );
 
   test(
       '5. a list signature made with a key the vault does not keep is '
@@ -623,40 +742,55 @@ void main() {
     alice.svc.pqListDelay = const Duration(hours: 1);
     await alice.svc.ktOwn();
     final list = SignedDeviceList.fromJson(
-        (jsonDecode((await alice.vault.kvGet('own_list_json'))!) as Map)
-            .cast<String, Object?>());
+      (jsonDecode((await alice.vault.kvGet('own_list_json'))!) as Map)
+          .cast<String, Object?>(),
+    );
     final stray = await HybridKeyPair.fromSeeds(
-        edSeed: alice.id.edSeed, mlSeed: randomBytes(32));
-    final bad = await HybridDeviceListSignature.sign(accountKey: stray, list: list);
-    await alice.vault.kvPut('own_list_mlsig', jsonEncode(bad.toJson()),
-        sensitive: false);
+      edSeed: alice.id.edSeed,
+      mlSeed: randomBytes(32),
+    );
+    final bad = await HybridDeviceListSignature.sign(
+      accountKey: stray,
+      list: list,
+    );
+    await alice.vault.kvPut(
+      'own_list_mlsig',
+      jsonEncode(bad.toJson()),
+      sensitive: false,
+    );
     final ml = (await alice.svc.pqAccountPublic())!;
     Future<bool> daveHoldsGood() async {
       final held = await dave.svc.debugHeldPqListSignature(alice.svc.myRid);
       if (held == null) return false;
       return HybridDeviceListSignature.fromJson(
-              (jsonDecode(held) as Map).cast<String, Object?>())
-          .verifies(list, ml);
+        (jsonDecode(held) as Map).cast<String, Object?>(),
+      ).verifies(list, ml);
     }
 
     alice.svc.pqListDelay = const Duration(milliseconds: 150);
     await waitFor(
-        () async =>
-            await dave.svc.debugHeldPqListSignature(alice.svc.myRid) != null,
-        what: 'the stray signature reached Dave');
-    expect(await daveHoldsGood(), isFalse,
-        reason: 'what Dave holds does not verify under the key Alice sends');
+      () async =>
+          await dave.svc.debugHeldPqListSignature(alice.svc.myRid) != null,
+      what: 'the stray signature reached Dave',
+    );
+    expect(
+      await daveHoldsGood(),
+      isFalse,
+      reason: 'what Dave holds does not verify under the key Alice sends',
+    );
 
     alice = await restart(alice);
     await waitFor(() async {
       final now = await alice.vault.kvGet('own_list_mlsig');
       return now != null &&
           await HybridDeviceListSignature.fromJson(
-                  (jsonDecode(now) as Map).cast<String, Object?>())
-              .verifies(list, ml);
+            (jsonDecode(now) as Map).cast<String, Object?>(),
+          ).verifies(list, ml);
     }, what: "Alice's own list signature verifies under her key again");
-    await waitFor(daveHoldsGood,
-        what: 'Dave was handed the signature that verifies');
+    await waitFor(
+      daveHoldsGood,
+      what: 'Dave was handed the signature that verifies',
+    );
   });
 
   test(
@@ -667,51 +801,67 @@ void main() {
     final mal = await person('Mal');
     await connected([mal]);
     await mal.svc.addContactFromCode(await alice.svc.myContactCode());
-    await waitUntil(() => alice.svc.requestsByRid.containsKey(mal.svc.myRid),
-        what: "Mal's request reached the phone");
-    await waitUntil(() => laptop.svc.requestsByRid.containsKey(mal.svc.myRid),
-        what: "and the laptop shows it too");
+    await waitUntil(
+      () => alice.svc.requestsByRid.containsKey(mal.svc.myRid),
+      what: "Mal's request reached the phone",
+    );
+    await waitUntil(
+      () => laptop.svc.requestsByRid.containsKey(mal.svc.myRid),
+      what: "and the laptop shows it too",
+    );
 
     await alice.svc.blockRequest(mal.svc.myRid);
     await waitUntil(
-        () =>
-            laptop.svc.isBlocked(mal.svc.myRid) &&
-            !laptop.svc.requestsByRid.containsKey(mal.svc.myRid),
-        what: 'the block on the phone holds on the laptop');
+      () =>
+          laptop.svc.isBlocked(mal.svc.myRid) &&
+          !laptop.svc.requestsByRid.containsKey(mal.svc.myRid),
+      what: 'the block on the phone holds on the laptop',
+    );
 
     // Mal tries the laptop instead: a request carried to it by hand, so the
     // test knows it was read.
     await mal.svc.transport.stop();
     await mal.svc.deleteContact(alice.svc.myRid);
     await mal.svc.addContactFromCode(await laptop.svc.myContactCode());
-    final rows = await mal.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [laptop.svc.myRid]);
+    final rows = await mal.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [laptop.svc.myRid],
+    );
     expect(rows, isNotEmpty, reason: 'Mal wrote a request to the laptop');
     for (final r in rows) {
-      await laptop.svc.debugInbound(RelayInbound(
+      await laptop.svc.debugInbound(
+        RelayInbound(
           id: r['id'] as String,
           from: '',
           payload: r['payload'] as String,
-          serverTs: DateTime.now().millisecondsSinceEpoch));
+          serverTs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
     }
-    expect(laptop.svc.requestsByRid.containsKey(mal.svc.myRid), isFalse,
-        reason: 'a person blocked on the phone cannot reach the laptop');
+    expect(
+      laptop.svc.requestsByRid.containsKey(mal.svc.myRid),
+      isFalse,
+      reason: 'a person blocked on the phone cannot reach the laptop',
+    );
 
     // And the other way round.
     final nina = await person('Nina');
     await connected([nina]);
     await nina.svc.addContactFromCode(await laptop.svc.myContactCode());
     await waitUntil(
-        () =>
-            laptop.svc.requestsByRid.containsKey(nina.svc.myRid) &&
-            alice.svc.requestsByRid.containsKey(nina.svc.myRid),
-        what: "Nina's request on both devices");
+      () =>
+          laptop.svc.requestsByRid.containsKey(nina.svc.myRid) &&
+          alice.svc.requestsByRid.containsKey(nina.svc.myRid),
+      what: "Nina's request on both devices",
+    );
     await laptop.svc.blockRequest(nina.svc.myRid);
     await waitUntil(
-        () =>
-            alice.svc.isBlocked(nina.svc.myRid) &&
-            !alice.svc.requestsByRid.containsKey(nina.svc.myRid),
-        what: 'the block on the laptop holds on the phone');
+      () =>
+          alice.svc.isBlocked(nina.svc.myRid) &&
+          !alice.svc.requestsByRid.containsKey(nina.svc.myRid),
+      what: 'the block on the laptop holds on the phone',
+    );
   });
 
   test(
@@ -723,21 +873,24 @@ void main() {
     await connected([oscar]);
     await oscar.svc.addContactFromCode(await alice.svc.myContactCode());
     await waitUntil(
-        () =>
-            alice.svc.requestsByRid.containsKey(oscar.svc.myRid) &&
-            laptop.svc.requestsByRid.containsKey(oscar.svc.myRid),
-        what: "Oscar's request on both devices");
+      () =>
+          alice.svc.requestsByRid.containsKey(oscar.svc.myRid) &&
+          laptop.svc.requestsByRid.containsKey(oscar.svc.myRid),
+      what: "Oscar's request on both devices",
+    );
 
     await laptop.svc.acceptRequest(oscar.svc.myRid);
     expect(laptop.svc.contacts.containsKey(oscar.svc.myRid), isTrue);
     await waitUntil(
-        () =>
-            alice.svc.contacts.containsKey(oscar.svc.myRid) &&
-            !alice.svc.requestsByRid.containsKey(oscar.svc.myRid),
-        what: 'accepted on the phone too');
+      () =>
+          alice.svc.contacts.containsKey(oscar.svc.myRid) &&
+          !alice.svc.requestsByRid.containsKey(oscar.svc.myRid),
+      what: 'accepted on the phone too',
+    );
     await waitUntil(
-        () => oscar.svc.contacts[alice.svc.myRid]?.requested == false,
-        what: 'Oscar was answered');
+      () => oscar.svc.contacts[alice.svc.myRid]?.requested == false,
+      what: 'Oscar was answered',
+    );
     await oscar.svc.sendText(alice.svc.myRid, 'thanks');
     await arrived(alice, oscar.svc.myRid, 'thanks');
     await alice.svc.sendText(oscar.svc.myRid, 'welcome');
@@ -748,35 +901,43 @@ void main() {
     await connected([rhea]);
     await rhea.svc.addContactFromCode(await alice.svc.myContactCode());
     await waitUntil(
-        () =>
-            alice.svc.requestsByRid.containsKey(rhea.svc.myRid) &&
-            laptop.svc.requestsByRid.containsKey(rhea.svc.myRid),
-        what: "Rhea's request on both devices");
+      () =>
+          alice.svc.requestsByRid.containsKey(rhea.svc.myRid) &&
+          laptop.svc.requestsByRid.containsKey(rhea.svc.myRid),
+      what: "Rhea's request on both devices",
+    );
     await alice.svc.acceptRequest(rhea.svc.myRid);
     await waitUntil(
-        () =>
-            laptop.svc.contacts.containsKey(rhea.svc.myRid) &&
-            !laptop.svc.requestsByRid.containsKey(rhea.svc.myRid),
-        what: 'accepted on the laptop too');
+      () =>
+          laptop.svc.contacts.containsKey(rhea.svc.myRid) &&
+          !laptop.svc.requestsByRid.containsKey(rhea.svc.myRid),
+      what: 'accepted on the laptop too',
+    );
     await waitUntil(
-        () => rhea.svc.contacts[alice.svc.myRid]?.requested == false,
-        what: 'Rhea was answered');
+      () => rhea.svc.contacts[alice.svc.myRid]?.requested == false,
+      what: 'Rhea was answered',
+    );
 
     final pat = await person('Pat');
     await connected([pat]);
     await pat.svc.addContactFromCode(await laptop.svc.myContactCode());
     await waitUntil(
-        () =>
-            laptop.svc.requestsByRid.containsKey(pat.svc.myRid) &&
-            alice.svc.requestsByRid.containsKey(pat.svc.myRid),
-        what: "Pat's request on both devices");
+      () =>
+          laptop.svc.requestsByRid.containsKey(pat.svc.myRid) &&
+          alice.svc.requestsByRid.containsKey(pat.svc.myRid),
+      what: "Pat's request on both devices",
+    );
     await alice.svc.declineRequest(pat.svc.myRid);
     await waitUntil(
-        () => !laptop.svc.requestsByRid.containsKey(pat.svc.myRid),
-        what: 'declined on the laptop too');
+      () => !laptop.svc.requestsByRid.containsKey(pat.svc.myRid),
+      what: 'declined on the laptop too',
+    );
     expect(laptop.svc.contacts.containsKey(pat.svc.myRid), isFalse);
-    expect(laptop.svc.isBlocked(pat.svc.myRid), isFalse,
-        reason: 'a decline is not a block');
+    expect(
+      laptop.svc.isBlocked(pat.svc.myRid),
+      isFalse,
+      reason: 'a decline is not a block',
+    );
 
     // A request made before a decline and delivered after it — late, or
     // again — is not shown again. Carried to the phone by hand, so the test
@@ -784,30 +945,42 @@ void main() {
     final quinn = await person('Quinn');
     await quinn.svc.transport.stop();
     await quinn.svc.addContactFromCode(await alice.svc.myContactCode());
-    final rows = await quinn.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [alice.svc.myRid], orderBy: 'seq');
+    final rows = await quinn.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [alice.svc.myRid],
+      orderBy: 'seq',
+    );
     Future<void> deliver() async {
       for (final r in rows) {
-        await alice.svc.debugInbound(RelayInbound(
+        await alice.svc.debugInbound(
+          RelayInbound(
             id: r['id'] as String,
             from: '',
             payload: r['payload'] as String,
-            serverTs: DateTime.now().millisecondsSinceEpoch));
+            serverTs: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
       }
     }
 
     await deliver();
     expect(alice.svc.requestsByRid.containsKey(quinn.svc.myRid), isTrue);
     await waitUntil(
-        () => laptop.svc.requestsByRid.containsKey(quinn.svc.myRid),
-        what: "Quinn's request on the laptop");
+      () => laptop.svc.requestsByRid.containsKey(quinn.svc.myRid),
+      what: "Quinn's request on the laptop",
+    );
     await laptop.svc.declineRequest(quinn.svc.myRid);
     await waitUntil(
-        () => !alice.svc.requestsByRid.containsKey(quinn.svc.myRid),
-        what: 'declined on the phone too');
+      () => !alice.svc.requestsByRid.containsKey(quinn.svc.myRid),
+      what: 'declined on the phone too',
+    );
     await deliver();
-    expect(alice.svc.requestsByRid.containsKey(quinn.svc.myRid), isFalse,
-        reason: 'the request the laptop declined is not shown again');
+    expect(
+      alice.svc.requestsByRid.containsKey(quinn.svc.myRid),
+      isFalse,
+      reason: 'the request the laptop declined is not shown again',
+    );
   });
 
   test(
@@ -820,24 +993,33 @@ void main() {
     final account = (await alice.svc.accountIdentity()).accountEdPub;
 
     await laptop.svc.addContactFromCode(await frank.svc.myContactCode());
-    await waitUntil(() => frank.svc.requests.isNotEmpty,
-        what: "the laptop's request reached Frank");
-    expect(frank.svc.requests.single.rid, alice.svc.myRid,
-        reason: "it is the account's request: its root's routing id");
+    await waitUntil(
+      () => frank.svc.requests.isNotEmpty,
+      what: "the laptop's request reached Frank",
+    );
+    expect(
+      frank.svc.requests.single.rid,
+      alice.svc.myRid,
+      reason: "it is the account's request: its root's routing id",
+    );
     await frank.svc.acceptRequest(frank.svc.requests.single.rid);
 
     final held = frank.svc.contacts[alice.svc.myRid];
     expect(held, isNotNull, reason: 'Frank holds the account');
     expect(b64(held!.accountEd), b64(account));
-    expect(frank.svc.contacts.containsKey(laptop.svc.myRid), isFalse,
-        reason: 'and not the laptop as an account of its own');
+    expect(
+      frank.svc.contacts.containsKey(laptop.svc.myRid),
+      isFalse,
+      reason: 'and not the laptop as an account of its own',
+    );
 
     // Frank reaches both of the account's devices, and the laptop him.
     await frank.svc.sendText(alice.svc.myRid, 'hello Alice');
     await arrived(alice, frank.svc.myRid, 'hello Alice');
     await waitFor(
-        () async => await frank.svc.heldContactListVersion(alice.svc.myRid) >= 2,
-        what: "Frank holds the account's list");
+      () async => await frank.svc.heldContactListVersion(alice.svc.myRid) >= 2,
+      what: "Frank holds the account's list",
+    );
     await frank.svc.sendText(alice.svc.myRid, 'and her laptop');
     await arrived(laptop, frank.svc.myRid, 'and her laptop');
     await laptop.svc.sendText(frank.svc.myRid, 'from the laptop');
@@ -860,24 +1042,31 @@ void main() {
     // laptop's own keys, and nothing to say whose they are.
     laptop.svc.debugPlainContactRequests = true;
     await laptop.svc.addContactFromCode(await gina.svc.myContactCode());
-    await waitUntil(() => gina.svc.requests.isNotEmpty,
-        what: "the laptop's request reached Gina");
+    await waitUntil(
+      () => gina.svc.requests.isNotEmpty,
+      what: "the laptop's request reached Gina",
+    );
     final rid = gina.svc.requests.single.rid;
     expect(rid, laptop.svc.myRid);
     await gina.svc.acceptRequest(rid);
-    expect(b64(gina.svc.contacts[rid]!.accountEd),
-        b64((await laptop.svc.accountIdentity()).deviceEdPub),
-        reason: 'held as an account of its own');
+    expect(
+      b64(gina.svc.contacts[rid]!.accountEd),
+      b64((await laptop.svc.accountIdentity()).deviceEdPub),
+      reason: 'held as an account of its own',
+    );
 
     // They speak; the account's list reaches her, and with it the account.
     await gina.svc.sendText(rid, 'hi laptop');
     await arrived(laptop, gina.svc.myRid, 'hi laptop');
     await waitUntil(
-        () => b64(gina.svc.contacts[rid]!.accountEd) == b64(account),
-        what: 'Gina holds the account');
+      () => b64(gina.svc.contacts[rid]!.accountEd) == b64(account),
+      what: 'Gina holds the account',
+    );
     expect(gina.svc.contacts[rid]!.deviceCert, isNotNull);
-    await waitFor(() async => await gina.svc.heldContactListVersion(rid) >= 2,
-        what: "and the account's list");
+    await waitFor(
+      () async => await gina.svc.heldContactListVersion(rid) >= 2,
+      what: "and the account's list",
+    );
     // The number she reads is the one the account's devices read.
     await sameNumber(gina, rid, laptop, gina.svc.myRid);
   });
@@ -915,8 +1104,11 @@ void main() {
     );
     final back = await boot(dir, 'Alice10', vault: vault);
     for (final rid in before.keys) {
-      expect(await shown(back, rid), before[rid],
-          reason: 'restored, $rid is as it was');
+      expect(
+        await shown(back, rid),
+        before[rid],
+        reason: 'restored, $rid is as it was',
+      );
     }
     // Bob's codes sign their commitment, and a code of his without the
     // signature is still refused for it.
@@ -925,10 +1117,17 @@ void main() {
         .cast<String, Object?>()
       ..remove('pqcs');
     await expectLater(
-        back.svc.addContactFromCode(
-            stripped.substring(0, 4) + b64url(utf8.encode(jsonEncode(j)))),
-        throwsA(isA<ContactCodeRefused>().having(
-            (e) => e.kind, 'kind', ContactCodeRefusal.commitStripped)));
+      back.svc.addContactFromCode(
+        stripped.substring(0, 4) + b64url(utf8.encode(jsonEncode(j))),
+      ),
+      throwsA(
+        isA<ContactCodeRefused>().having(
+          (e) => e.kind,
+          'kind',
+          ContactCodeRefusal.commitStripped,
+        ),
+      ),
+    );
   });
 
   test(
@@ -937,21 +1136,27 @@ void main() {
     final alice = await person('Alice11');
     final dave = await person('Dave11');
     await pairUp(alice, dave);
-    await alice.svc.setVerified(dave.svc.myRid, true); // the post-quantum number
+    await alice.svc.setVerified(
+      dave.svc.myRid,
+      true,
+    ); // the post-quantum number
     // Gus asked and Alice accepted, so no commitment came with him; the
     // number they compared confirmed his key (ADR 0021).
     final gus = await person('Gus11');
     await connected([gus]);
     await gus.svc.addContactFromCode(await alice.svc.myContactCode());
-    await waitUntil(() => alice.svc.requestsByRid.containsKey(gus.svc.myRid),
-        what: "Gus's request reached Alice");
+    await waitUntil(
+      () => alice.svc.requestsByRid.containsKey(gus.svc.myRid),
+      what: "Gus's request reached Alice",
+    );
     await alice.svc.acceptRequest(gus.svc.myRid);
     await alice.svc.sendText(gus.svc.myRid, 'hi Gus');
     await arrived(gus, alice.svc.myRid, 'hi Gus');
     await keysSettled(alice, gus.svc.myRid, gus, alice.svc.myRid);
     await waitUntil(
-        () => alice.svc.contacts[gus.svc.myRid]!.showsPostQuantumNumber,
-        what: "Gus's post-quantum number shows on Alice's screen");
+      () => alice.svc.contacts[gus.svc.myRid]!.showsPostQuantumNumber,
+      what: "Gus's post-quantum number shows on Alice's screen",
+    );
     await alice.svc.setVerified(gus.svc.myRid, true);
     expect(alice.svc.contacts[gus.svc.myRid]!.pqPub, isNotNull);
     expect(alice.svc.contacts[gus.svc.myRid]!.pqCommit, isNull);
@@ -960,31 +1165,41 @@ void main() {
     final bundles = alice.svc.contactsAsBundles();
     final base =
         utf8.encode(jsonEncode([for (final b in bundles) b.toJson()])).length;
-    int size(List<Map<String, Object?>> st) => utf8.encode(jsonEncode(st)).length;
+    int size(List<Map<String, Object?>> st) =>
+        utf8.encode(jsonEncode(st)).length;
     final smallest = size(await alice.svc.enrollmentState(level: 3));
-    expect(size(await alice.svc.enrollmentState(level: 2)),
-        greaterThan(smallest + 1000),
-        reason: 'the keys are what the last cut takes');
+    expect(
+      size(await alice.svc.enrollmentState(level: 2)),
+      greaterThan(smallest + 1000),
+      reason: 'the keys are what the last cut takes',
+    );
     alice.svc.enrollmentBudgetBytes = base + smallest + 64;
 
     final onPhone = {
       for (final rid in [dave.svc.myRid, gus.svc.myRid])
-        rid: await shown(alice, rid)
+        rid: await shown(alice, rid),
     };
     final laptop = await link(alice, 'Alice11-laptop');
     for (final rid in onPhone.keys) {
       final c = laptop.svc.contacts[rid]!;
       expect(c.pqPub, isNull, reason: 'the key was cut');
-      expect(c.pqCommit, isNotNull,
-          reason: 'its commitment was not, or was sent in its place');
-      expect(laptop.svc.verificationWith(rid), VerificationState.verified,
-          reason: 'verified at once, on the number the laptop can compute');
+      expect(
+        c.pqCommit,
+        isNotNull,
+        reason: 'its commitment was not, or was sent in its place',
+      );
+      expect(
+        laptop.svc.verificationWith(rid),
+        VerificationState.verified,
+        reason: 'verified at once, on the number the laptop can compute',
+      );
     }
     for (final rid in onPhone.keys) {
       await waitFor(
-          () async =>
-              jsonEncode(await shown(laptop, rid)) == jsonEncode(onPhone[rid]),
-          what: 'the laptop shows $rid as the phone does, its key landed');
+        () async =>
+            jsonEncode(await shown(laptop, rid)) == jsonEncode(onPhone[rid]),
+        what: 'the laptop shows $rid as the phone does, its key landed',
+      );
     }
   });
 }

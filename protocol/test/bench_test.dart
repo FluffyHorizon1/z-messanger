@@ -15,37 +15,43 @@ import 'package:test/test.dart';
 import 'package:z_protocol/bench.dart';
 
 void main() {
-  test('1. every primitive is measured, at a phone scale', () async {
-    final seen = <BenchRow>[];
-    final rows = await runCryptoBench(scale: 8, onRow: seen.add);
-    expect(seen, rows, reason: 'onRow reports each row as it lands');
-    final groups = rows.map((r) => r.group).toSet();
-    for (final g in [
-      'SHA-256',
-      'HMAC-SHA256',
-      'HKDF-SHA256',
-      'XChaCha20-Poly1305',
-      'X25519',
-      'Ed25519',
-      'ML-KEM-768',
-      'ML-DSA-65 + Ed25519',
-      'sealed envelope',
-      'Argon2id',
-    ]) {
-      expect(groups, contains(g));
-    }
-    for (final r in rows) {
-      expect(r.perOpMicros, greaterThan(0), reason: r.toString());
-      expect(r.runs, greaterThanOrEqualTo(1), reason: r.toString());
-    }
-    final argon = rows.where((r) => r.group == 'Argon2id').toList();
-    expect(argon, hasLength(1));
-    expect(argon.single.runs, 1, reason: 'the slow one runs once');
-    // A scale divides the run counts but never below three, so a median is
-    // still a median.
-    expect(rows.where((r) => r.group != 'Argon2id').every((r) => r.runs >= 3),
-        isTrue);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+  test(
+    '1. every primitive is measured, at a phone scale',
+    () async {
+      final seen = <BenchRow>[];
+      final rows = await runCryptoBench(scale: 8, onRow: seen.add);
+      expect(seen, rows, reason: 'onRow reports each row as it lands');
+      final groups = rows.map((r) => r.group).toSet();
+      for (final g in [
+        'SHA-256',
+        'HMAC-SHA256',
+        'HKDF-SHA256',
+        'XChaCha20-Poly1305',
+        'X25519',
+        'Ed25519',
+        'ML-KEM-768',
+        'ML-DSA-65 + Ed25519',
+        'sealed envelope',
+        'Argon2id',
+      ]) {
+        expect(groups, contains(g));
+      }
+      for (final r in rows) {
+        expect(r.perOpMicros, greaterThan(0), reason: r.toString());
+        expect(r.runs, greaterThanOrEqualTo(1), reason: r.toString());
+      }
+      final argon = rows.where((r) => r.group == 'Argon2id').toList();
+      expect(argon, hasLength(1));
+      expect(argon.single.runs, 1, reason: 'the slow one runs once');
+      // A scale divides the run counts but never below three, so a median is
+      // still a median.
+      expect(
+        rows.where((r) => r.group != 'Argon2id').every((r) => r.runs >= 3),
+        isTrue,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   test('2. the table names every row under the heading it is given', () {
     final rows = [

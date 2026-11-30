@@ -22,9 +22,10 @@ Widget _host(Widget child) => MediaQuery(
         padding: EdgeInsets.only(top: 24, bottom: _inset),
       ),
       child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: child),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: child,
+      ),
     );
 
 // Both screens autofocus a text field whose cursor blinks forever, so the
@@ -47,8 +48,9 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
   });
 
-  testWidgets('unlock screen: the footer clears the navigation bar',
-      (tester) async {
+  testWidgets('unlock screen: the footer clears the navigation bar', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(_size);
     await tester.pumpWidget(_host(UnlockScreen(onUnlock: (_) async {})));
     await _settle(tester);
@@ -56,34 +58,43 @@ void main() {
     final footer = find.textContaining('never sent anywhere');
     expect(footer, findsOneWidget);
     final bottom = tester.getBottomLeft(footer).dy;
-    expect(bottom, lessThanOrEqualTo(_size.height - _inset),
-        reason: 'the last line must sit above the system bar band');
+    expect(
+      bottom,
+      lessThanOrEqualTo(_size.height - _inset),
+      reason: 'the last line must sit above the system bar band',
+    );
   });
 
-  testWidgets('lock screen: the passphrase fallback clears the navigation bar',
-      (tester) async {
-    await tester.binding.setSurfaceSize(_size);
-    // Sync: testWidgets runs under FakeAsync, where real I/O never resolves.
-    final dir = Directory.systemTemp.createTempSync('z_e2e');
-    final lock = AppLock(root: dir, gate: _NoGate(), store: MemorySecretStore())
-      ..lockNow();
-    await tester.pumpWidget(_host(LockScreen(
-      lock: lock,
-      verifyPassphrase: (_) async => false,
-    )));
-    await _settle(tester);
-    // Below the fold in this small viewport: bring it on screen first.
-    await tester.ensureVisible(find.text('Use passphrase instead'));
-    await _settle(tester);
-    await tester.tap(find.text('Use passphrase instead'));
-    await _settle(tester);
-    await _scrollToEnd(tester);
-    final button = find.text('Unlock with passphrase');
-    expect(button, findsOneWidget);
-    expect(tester.getBottomLeft(button).dy,
-        lessThanOrEqualTo(_size.height - _inset));
-    dir.deleteSync(recursive: true);
-  });
+  testWidgets(
+    'lock screen: the passphrase fallback clears the navigation bar',
+    (tester) async {
+      await tester.binding.setSurfaceSize(_size);
+      // Sync: testWidgets runs under FakeAsync, where real I/O never resolves.
+      final dir = Directory.systemTemp.createTempSync('z_e2e');
+      final lock = AppLock(
+        root: dir,
+        gate: _NoGate(),
+        store: MemorySecretStore(),
+      )..lockNow();
+      await tester.pumpWidget(
+        _host(LockScreen(lock: lock, verifyPassphrase: (_) async => false)),
+      );
+      await _settle(tester);
+      // Below the fold in this small viewport: bring it on screen first.
+      await tester.ensureVisible(find.text('Use passphrase instead'));
+      await _settle(tester);
+      await tester.tap(find.text('Use passphrase instead'));
+      await _settle(tester);
+      await _scrollToEnd(tester);
+      final button = find.text('Unlock with passphrase');
+      expect(button, findsOneWidget);
+      expect(
+        tester.getBottomLeft(button).dy,
+        lessThanOrEqualTo(_size.height - _inset),
+      );
+      dir.deleteSync(recursive: true);
+    },
+  );
 }
 
 class _NoGate implements BiometricGate {

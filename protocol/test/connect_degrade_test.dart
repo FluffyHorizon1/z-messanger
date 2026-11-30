@@ -38,9 +38,9 @@ import 'package:z_protocol/z_protocol.dart';
 
 String _mangle(String code, void Function(Map<String, Object?> j) edit) {
   final prefix = code.substring(0, code.indexOf('.') + 1);
-  final j = (jsonDecode(utf8.decode(unb64url(code.substring(prefix.length))))
-          as Map)
-      .cast<String, Object?>();
+  final j =
+      (jsonDecode(utf8.decode(unb64url(code.substring(prefix.length)))) as Map)
+          .cast<String, Object?>();
   edit(j);
   return '$prefix${b64url(utf8.encode(jsonEncode(j)))}';
 }
@@ -56,57 +56,87 @@ void main() {
     final edSeed = randomBytes(32);
     root = await ZIdentity.fromSeeds(edSeed: edSeed, xSeed: randomBytes(32));
     laptop = await ZIdentity.fromSeeds(
-        edSeed: randomBytes(32), xSeed: randomBytes(32));
+      edSeed: randomBytes(32),
+      xSeed: randomBytes(32),
+    );
     pq = await HybridKeyPair.fromSeeds(edSeed: edSeed, mlSeed: randomBytes(32));
-    v3Code = (await ContactBundleV3.forIdentity(root, pq.publicKey,
-            displayName: 'Root'))
+    v3Code = (await ContactBundleV3.forIdentity(
+      root,
+      pq.publicKey,
+      displayName: 'Root',
+    ))
         .encode();
     final account = await AccountIdentity.fromV1(root);
     final cert = await account.signDeviceCert(
-        deviceEdPub: laptop.edPub,
-        deviceXPub: laptop.xPub,
-        deviceId: 'laptop');
-    anchored = (await ContactBundleV3.forIdentity(laptop, pq.publicKey,
-            displayName: 'Laptop', accountEdPub: root.edPub, cert: cert))
+      deviceEdPub: laptop.edPub,
+      deviceXPub: laptop.xPub,
+      deviceId: 'laptop',
+    );
+    anchored = (await ContactBundleV3.forIdentity(
+      laptop,
+      pq.publicKey,
+      displayName: 'Laptop',
+      accountEdPub: root.edPub,
+      cert: cert,
+    ))
         .encode();
   });
 
-  test('1. a v3 code that will not decode is refused, never downgraded',
-      () async {
-    final broken = <String, String>{
-      'the commitment stripped from an account-anchored code':
-          _mangle(anchored, (j) => j.remove('pqc')),
-      'a claim with no proof': _mangle(anchored, (j) => j.remove('cert')),
-      'a commitment of the wrong length':
-          _mangle(v3Code, (j) => j['pqc'] = b64(Uint8List(16))),
-      'an account key of the wrong length':
-          _mangle(anchored, (j) => j['acct'] = b64(Uint8List(31))),
-      'an account key that is not base64':
-          _mangle(anchored, (j) => j['acct'] = 'not base64!'),
-      'a certificate that is not a certificate':
-          _mangle(anchored, (j) => j['cert'] = <String, Object?>{'no': 'thanks'}),
-    };
-    for (final e in broken.entries) {
-      await expectLater(ConnectIdentity.fromCode(e.value), throwsFormatException,
-          reason: e.key);
-      // And the two identity-reading paths agree, which is the property that
-      // stops this class of bug rather than this instance of it.
-      await expectLater(scanContactCode(e.value), throwsFormatException,
-          reason: '${e.key} (scan)');
-    }
-  });
+  test(
+    '1. a v3 code that will not decode is refused, never downgraded',
+    () async {
+      final broken = <String, String>{
+        'the commitment stripped from an account-anchored code': _mangle(
+          anchored,
+          (j) => j.remove('pqc'),
+        ),
+        'a claim with no proof': _mangle(anchored, (j) => j.remove('cert')),
+        'a commitment of the wrong length': _mangle(
+          v3Code,
+          (j) => j['pqc'] = b64(Uint8List(16)),
+        ),
+        'an account key of the wrong length': _mangle(
+          anchored,
+          (j) => j['acct'] = b64(Uint8List(31)),
+        ),
+        'an account key that is not base64': _mangle(
+          anchored,
+          (j) => j['acct'] = 'not base64!',
+        ),
+        'a certificate that is not a certificate': _mangle(
+          anchored,
+          (j) => j['cert'] = <String, Object?>{'no': 'thanks'},
+        ),
+      };
+      for (final e in broken.entries) {
+        await expectLater(
+          ConnectIdentity.fromCode(e.value),
+          throwsFormatException,
+          reason: e.key,
+        );
+        // And the two identity-reading paths agree, which is the property that
+        // stops this class of bug rather than this instance of it.
+        await expectLater(
+          scanContactCode(e.value),
+          throwsFormatException,
+          reason: '${e.key} (scan)',
+        );
+      }
+    },
+  );
 
-  test('2. a genuinely classical code is still a classical identity',
-      () async {
+  test('2. a genuinely classical code is still a classical identity', () async {
     // Not a degrade: a code carrying no v3 member at all is a supported
     // thing, and it must keep reading as the device-is-the-account identity
     // with a commitment of zeroes.
-    final classical =
-        (await ContactBundleV3.decode(v3Code)).classical.encode();
+    final classical = (await ContactBundleV3.decode(v3Code)).classical.encode();
     final id = await ConnectIdentity.fromCode(classical);
     expect(b64(id.accountEdPub), b64(root.edPub));
-    expect(b64(id.pqCommit), b64(Uint8List(32)),
-        reason: 'a classical code commits to nothing');
+    expect(
+      b64(id.pqCommit),
+      b64(Uint8List(32)),
+      reason: 'a classical code commits to nothing',
+    );
 
     // And the v3 code for the same account reads as the hybrid identity,
     // which is a DIFFERENT identity to confirm (§18.2).
@@ -116,8 +146,11 @@ void main() {
 
     // The account-anchored code names the ACCOUNT, not the laptop holding it.
     final byLaptop = await ConnectIdentity.fromCode(anchored);
-    expect(b64(byLaptop.accountEdPub), b64(root.edPub),
-        reason: 'the device is not the account when a cert says otherwise');
+    expect(
+      b64(byLaptop.accountEdPub),
+      b64(root.edPub),
+      reason: 'the device is not the account when a cert says otherwise',
+    );
     expect(b64(byLaptop.accountEdPub), isNot(b64(laptop.edPub)));
   });
 
@@ -141,20 +174,29 @@ void main() {
   test('4. a reveal carrying such a code aborts the ceremony', () async {
     final alice = await ConnectIdentity.fromCode(v3Code, displayName: 'Root');
     final bobSeed = randomBytes(32);
-    final bobId =
-        await ZIdentity.fromSeeds(edSeed: bobSeed, xSeed: randomBytes(32));
-    final bobPq =
-        await HybridKeyPair.fromSeeds(edSeed: bobSeed, mlSeed: randomBytes(32));
-    final bobCode = (await ContactBundleV3.forIdentity(bobId, bobPq.publicKey,
-            displayName: 'Bob'))
+    final bobId = await ZIdentity.fromSeeds(
+      edSeed: bobSeed,
+      xSeed: randomBytes(32),
+    );
+    final bobPq = await HybridKeyPair.fromSeeds(
+      edSeed: bobSeed,
+      mlSeed: randomBytes(32),
+    );
+    final bobCode = (await ContactBundleV3.forIdentity(
+      bobId,
+      bobPq.publicKey,
+      displayName: 'Bob',
+    ))
         .encode();
     final bob = await ConnectIdentity.fromCode(bobCode, displayName: 'Bob');
 
     // The ceremony, honestly, up to the point where the acceptor reveals.
     final inviter = await ConnectInviter.create(me: alice);
-    final (reply, acceptor) =
-        await ConnectAcceptor.reply(await inviter.commit(),
-            me: bob, code: inviter.code);
+    final (reply, acceptor) = await ConnectAcceptor.reply(
+      await inviter.commit(),
+      me: bob,
+      code: inviter.code,
+    );
     final opening = await inviter.open(reply);
     final (_, session) = await acceptor.accept(opening);
 
@@ -167,27 +209,37 @@ void main() {
     final poisoned = _mangle(bobCode, (j) => j.remove('pqc'));
     final aead = Chacha20.poly1305Aead();
     final box = await aead.encrypt(
-        Uint8List.fromList(
-            utf8.encode(jsonEncode({'code': poisoned, 'name': 'Bob'}))),
-        secretKey: SecretKey(session.channelKey),
-        nonce: randomBytes(12));
+      Uint8List.fromList(
+        utf8.encode(jsonEncode({'code': poisoned, 'name': 'Bob'})),
+      ),
+      secretKey: SecretKey(session.channelKey),
+      nonce: randomBytes(12),
+    );
     final blob = {'blob': b64(Uint8List.fromList(box.concatenation()))};
 
-    await expectLater(inviter.complete(blob), throwsA(isA<ConnectAbort>()),
-        reason: 'an unusable code is an abort, not a weaker identity');
+    await expectLater(
+      inviter.complete(blob),
+      throwsA(isA<ConnectAbort>()),
+      reason: 'an unusable code is an abort, not a weaker identity',
+    );
 
     // The honest reveal still completes, so the abort is about the code and
     // not about the frame.
     final inviter2 = await ConnectInviter.create(me: alice);
-    final (reply2, acceptor2) =
-        await ConnectAcceptor.reply(await inviter2.commit(),
-            me: bob, code: inviter2.code);
+    final (reply2, acceptor2) = await ConnectAcceptor.reply(
+      await inviter2.commit(),
+      me: bob,
+      code: inviter2.code,
+    );
     final opening2 = await inviter2.open(reply2);
     final (honest, session2) = await acceptor2.accept(opening2);
     final done = await inviter2.complete(honest);
     expect(done.sas, session2.sas);
     expect(b64(done.peer.accountEdPub), b64(bobId.edPub));
-    expect(b64(done.peer.pqCommit), isNot(b64(Uint8List(32))),
-        reason: 'the identity the digits covered is the hybrid one');
+    expect(
+      b64(done.peer.pqCommit),
+      isNot(b64(Uint8List(32))),
+      reason: 'the identity the digits covered is the hybrid one',
+    );
   });
 }

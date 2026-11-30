@@ -90,12 +90,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final prefs = context.read<AppPrefs>();
       final now = DateTime.now().millisecondsSinceEpoch;
       const dayMs = 24 * 60 * 60 * 1000;
-      if (now - prefs.lastUpdateCheckMs < dayMs) return; // the cached answer stands
+      if (now - prefs.lastUpdateCheckMs < dayMs)
+        return; // the cached answer stands
       final relayUrl = context.read<Transport>().serverUrl;
       final status = await checkForUpdate(
-          current: info.version,
-          relayUrl: relayUrl,
-          installerStore: info.installerStore);
+        current: info.version,
+        relayUrl: relayUrl,
+        installerStore: info.installerStore,
+      );
       if (!mounted) return;
       await prefs.recordUpdateCheck(atMs: now, latestVersion: status.latest);
     } catch (_) {
@@ -133,8 +135,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               prefs.latestVersion != null &&
               isBehind(_appVersion!, prefs.latestVersion!))
             _UpdateNotice(
-                latest: prefs.latestVersion!,
-                url: updateDestination(installerStore: _installer)),
+              latest: prefs.latestVersion!,
+              url: updateDestination(installerStore: _installer),
+            ),
           _SectionHeader(l.stProfile),
           ListTile(
             leading: const Icon(Icons.badge_outlined),
@@ -149,19 +152,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   content: TextField(controller: ctrl, autofocus: true),
                   actions: [
                     TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: Text(l.cancel)),
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(l.cancel),
+                    ),
                     FilledButton(
-                        onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-                        child: Text(l.save)),
+                      onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+                      child: Text(l.save),
+                    ),
                   ],
                 ),
               );
               if (name != null && name.isNotEmpty) {
                 await svc.setDisplayName(name);
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(l.stDisplayNameSaved)));
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(l.stDisplayNameSaved)));
                 }
               }
             },
@@ -174,10 +180,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ListTile(
             leading: const Icon(Icons.alternate_email),
             title: Text(l.hdlYourHandle),
-            subtitle: Text(handleRowText(l, svc.handles),
-                style: const TextStyle(fontSize: 12)),
-            onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const HandleScreen())),
+            subtitle: Text(
+              handleRowText(l, svc.handles),
+              style: const TextStyle(fontSize: 12),
+            ),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const HandleScreen())),
           ),
           // §19.5, §21.8: whether the handle service is being checked against
           // its witness — when it last agreed, when, after a day of lookups
@@ -190,11 +199,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (svc.devMode ||
               svc.handles.witnessState != HandleWitnessState.none)
             ListTile(
-              leading: Icon(_hdlWitnessIcon(svc.handles.witnessState),
-                  color: _hdlWitnessTone(context, svc.handles.witnessState)),
+              leading: Icon(
+                _hdlWitnessIcon(svc.handles.witnessState),
+                color: _hdlWitnessTone(context, svc.handles.witnessState),
+              ),
               title: Text(l.stHdlWitness),
-              subtitle: Text(_hdlWitnessText(context, l, svc.handles),
-                  style: const TextStyle(fontSize: 12)),
+              subtitle: Text(
+                _hdlWitnessText(context, l, svc.handles),
+                style: const TextStyle(fontSize: 12),
+              ),
             ),
           // Where the handle log is and which key signs it, and its witness:
           // developer-mode rows like the transparency log's, empty until a
@@ -204,39 +217,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
               leading: const Icon(Icons.dns_outlined),
               title: Text(l.stHdlLogAddress),
               subtitle: Text(
-                  svc.handles.config.logUrl.isEmpty
-                      ? l.stKtNone
-                      : svc.handles.config.logUrl,
-                  style: const TextStyle(fontSize: 12)),
+                svc.handles.config.logUrl.isEmpty
+                    ? l.stKtNone
+                    : svc.handles.config.logUrl,
+                style: const TextStyle(fontSize: 12),
+              ),
               onTap: () => _editHandles(
-                  context,
-                  svc,
-                  l.stHdlLogUrlTitle,
-                  svc.handles.config.logUrl,
-                  (v) => HandleConfig(
-                      logUrl: v,
-                      logPubB64: svc.handles.config.logPubB64,
-                      witnessUrl: svc.handles.config.witnessUrl,
-                      witnessPubB64: svc.handles.config.witnessPubB64)),
+                context,
+                svc,
+                l.stHdlLogUrlTitle,
+                svc.handles.config.logUrl,
+                (v) => HandleConfig(
+                  logUrl: v,
+                  logPubB64: svc.handles.config.logPubB64,
+                  witnessUrl: svc.handles.config.witnessUrl,
+                  witnessPubB64: svc.handles.config.witnessPubB64,
+                ),
+              ),
             ),
             ListTile(
               leading: const Icon(Icons.key_outlined),
               title: Text(l.stHdlLogKey),
               subtitle: Text(
-                  svc.handles.config.logPubB64.isEmpty
-                      ? l.stKtNone
-                      : svc.handles.config.logPubB64,
-                  style: const TextStyle(fontSize: 12)),
+                svc.handles.config.logPubB64.isEmpty
+                    ? l.stKtNone
+                    : svc.handles.config.logPubB64,
+                style: const TextStyle(fontSize: 12),
+              ),
               onTap: () => _editHandles(
-                  context,
-                  svc,
-                  l.stHdlLogKeyTitle,
-                  svc.handles.config.logPubB64,
-                  (v) => HandleConfig(
-                      logUrl: svc.handles.config.logUrl,
-                      logPubB64: v,
-                      witnessUrl: svc.handles.config.witnessUrl,
-                      witnessPubB64: svc.handles.config.witnessPubB64)),
+                context,
+                svc,
+                l.stHdlLogKeyTitle,
+                svc.handles.config.logPubB64,
+                (v) => HandleConfig(
+                  logUrl: svc.handles.config.logUrl,
+                  logPubB64: v,
+                  witnessUrl: svc.handles.config.witnessUrl,
+                  witnessPubB64: svc.handles.config.witnessPubB64,
+                ),
+              ),
             ),
             // One row for the witness's pair, as for the transparency log's:
             // two rows cannot express that an address with no key is not a
@@ -245,14 +264,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               leading: const Icon(Icons.verified_outlined),
               title: Text(l.stHdlWitnessPin),
               subtitle: Text(
-                  svc.handles.config.witnessUrl.isEmpty &&
-                          svc.handles.config.witnessPubB64.isEmpty
-                      ? l.stKtNone
-                      : [
-                          svc.handles.config.witnessUrl,
-                          svc.handles.config.witnessPubB64
-                        ].join('\n'),
-                  style: const TextStyle(fontSize: 12)),
+                svc.handles.config.witnessUrl.isEmpty &&
+                        svc.handles.config.witnessPubB64.isEmpty
+                    ? l.stKtNone
+                    : [
+                        svc.handles.config.witnessUrl,
+                        svc.handles.config.witnessPubB64,
+                      ].join('\n'),
+                style: const TextStyle(fontSize: 12),
+              ),
               onTap: () => _editHandleWitness(context, svc),
             ),
           ],
@@ -263,10 +283,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ListTile(
               leading: const Icon(Icons.link),
               title: Text(l.plinkYourLink),
-              subtitle: Text(introLinkRowText(l, svc.handles),
-                  style: const TextStyle(fontSize: 12)),
+              subtitle: Text(
+                introLinkRowText(l, svc.handles),
+                style: const TextStyle(fontSize: 12),
+              ),
               onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const IntroLinkScreen())),
+                MaterialPageRoute(builder: (_) => const IntroLinkScreen()),
+              ),
             ),
           ],
           _SectionHeader(l.stAppearance),
@@ -283,11 +306,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 showSelectedIcon: false,
                 segments: [
                   ButtonSegment(
-                      value: ThemeMode.system, label: Text(l.stThemeSystem)),
+                    value: ThemeMode.system,
+                    label: Text(l.stThemeSystem),
+                  ),
                   ButtonSegment(
-                      value: ThemeMode.light, label: Text(l.stThemeLight)),
+                    value: ThemeMode.light,
+                    label: Text(l.stThemeLight),
+                  ),
                   ButtonSegment(
-                      value: ThemeMode.dark, label: Text(l.stThemeDark)),
+                    value: ThemeMode.dark,
+                    label: Text(l.stThemeDark),
+                  ),
                 ],
                 selected: {prefs.themeMode},
                 onSelectionChanged: (s) => prefs.setThemeMode(s.first),
@@ -304,14 +333,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             title: Text(l.stRelay),
             subtitle: Text(
-              switch (transport.status) {
-                LinkStatus.connected => l.stRelayConnected,
-                LinkStatus.connecting => l.stRelayConnecting,
-                LinkStatus.disconnected =>
-                  relayOfflineText(l, transport.lastError),
-              },
-              style: const TextStyle(fontSize: 12),
-            ),
+                switch (transport.status) {
+                  LinkStatus.connected => l.stRelayConnected,
+                  LinkStatus.connecting => l.stRelayConnecting,
+                  LinkStatus.disconnected => relayOfflineText(
+                      l,
+                      transport.lastError,
+                    ),
+                },
+                style: const TextStyle(fontSize: 12)),
           ),
           _SectionHeader(l.stDevices),
           ListTile(
@@ -322,7 +352,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: const TextStyle(fontSize: 12),
             ),
             onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const LinkedDevicesScreen())),
+              MaterialPageRoute(builder: (_) => const LinkedDevicesScreen()),
+            ),
           ),
           // Phase 41 (ADR 0028): receipts are the one thing this app sends
           // because somebody else did something, so whether it does is the
@@ -331,8 +362,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             secondary: Icon(
               svc.sendsReceipts ? Icons.done_all : Icons.remove_done,
-              color:
-                  svc.sendsReceipts ? context.z.ok : context.z.textSecondary,
+              color: svc.sendsReceipts ? context.z.ok : context.z.textSecondary,
             ),
             title: Text(l.stReceipts),
             subtitle: Text(
@@ -359,17 +389,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               // registered — why, including a withdrawal the relay has not
               // heard yet, which until then it can still act on.
               subtitle: Text(
-                switch (push.status) {
-                  PushStatus.on => l.stPushOnHelp,
-                  PushStatus.notAllowed => push.withdrawalPending
-                      ? l.stPushNotAllowedPendingHelp
-                      : l.stPushNotAllowedHelp,
-                  PushStatus.off => push.withdrawalPending
-                      ? l.stPushOffPendingHelp
-                      : l.stPushOffHelp,
-                },
-                style: const TextStyle(fontSize: 12),
-              ),
+                  switch (push.status) {
+                    PushStatus.on => l.stPushOnHelp,
+                    PushStatus.notAllowed => push.withdrawalPending
+                        ? l.stPushNotAllowedPendingHelp
+                        : l.stPushNotAllowedHelp,
+                    PushStatus.off => push.withdrawalPending
+                        ? l.stPushOffPendingHelp
+                        : l.stPushOffHelp,
+                  },
+                  style: const TextStyle(fontSize: 12)),
               value: push.enabled,
               activeThumbColor: context.z.accent,
               onChanged: (v) => context.read<PushService>().setEnabled(v),
@@ -410,7 +439,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     : lock.settings.lockAfterSec == 0
                         ? l.stScreenLockOnImmediateHelp
                         : l.stScreenLockOnHelp(
-                            _lockAfterLabel(l, lock.settings.lockAfterSec)),
+                            _lockAfterLabel(l, lock.settings.lockAfterSec),
+                          ),
                 style: const TextStyle(fontSize: 12),
               ),
               value: lock.settings.screenLock,
@@ -421,8 +451,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ListTile(
                 leading: const Icon(Icons.timer_outlined),
                 title: Text(l.stLockAfter),
-                subtitle: Text(_lockAfterLabel(l, lock.settings.lockAfterSec),
-                    style: const TextStyle(fontSize: 12)),
+                subtitle: Text(
+                  _lockAfterLabel(l, lock.settings.lockAfterSec),
+                  style: const TextStyle(fontSize: 12),
+                ),
                 onTap: () => _pickLockAfter(context, lock),
               ),
           ],
@@ -461,7 +493,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   : context.z.textSecondary,
             ),
             title: Text(
-                svc.vault.hasPassphrase ? l.stPassphraseOn : l.stPassphraseOff),
+              svc.vault.hasPassphrase ? l.stPassphraseOn : l.stPassphraseOff,
+            ),
             subtitle: Text(
               svc.vault.hasPassphrase
                   ? l.stPassphraseOnHelp
@@ -480,9 +513,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ? context.z.ok
                     : context.z.textSecondary,
               ),
-              title: Text(lock.biometricUnlockBound
-                  ? l.stBiometricBound
-                  : l.stBiometric),
+              title: Text(
+                lock.biometricUnlockBound ? l.stBiometricBound : l.stBiometric,
+              ),
               subtitle: Text(
                 _biometricUnlockCopy(l, lock),
                 style: const TextStyle(fontSize: 12),
@@ -494,10 +527,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ListTile(
             leading: const Icon(Icons.enhanced_encryption),
             title: Text(l.stBackup),
-            subtitle:
-                Text(l.stBackupHelp, style: const TextStyle(fontSize: 12)),
-            onTap: () => Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const BackupScreen())),
+            subtitle: Text(
+              l.stBackupHelp,
+              style: const TextStyle(fontSize: 12),
+            ),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const BackupScreen())),
           ),
           // 7.7b (ADR 0006): the transparency log. Everyone sees its health
           // and can ask for a check; where it is and which key signs it are
@@ -505,10 +541,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // never touch them, and a self-hoster needs them.
           _SectionHeader(l.stTransparency),
           ListTile(
-            leading: Icon(_ktIcon(svc.kt.health), color: _ktTone(context, svc.kt.health)),
+            leading: Icon(
+              _ktIcon(svc.kt.health),
+              color: _ktTone(context, svc.kt.health),
+            ),
             title: Text(l.stKtStatus),
-            subtitle: Text(_ktHealthText(context, l, svc.kt),
-                style: const TextStyle(fontSize: 12)),
+            subtitle: Text(
+              _ktHealthText(context, l, svc.kt),
+              style: const TextStyle(fontSize: 12),
+            ),
           ),
           // A fault's own words are the evidence: kept as the client recorded
           // them, shown here untranslated and copied with the heads it
@@ -518,8 +559,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ListTile(
               leading: const Icon(Icons.description_outlined),
               title: Text(l.stKtFaultDetails),
-              subtitle: Text(l.stKtFaultDetailsHelp,
-                  style: const TextStyle(fontSize: 12)),
+              subtitle: Text(
+                l.stKtFaultDetailsHelp,
+                style: const TextStyle(fontSize: 12),
+              ),
               onTap: () => _showKtFault(context, svc.kt.fault!),
             ),
           // §19.5: when the log last agreed with its witness — and, a day
@@ -528,11 +571,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // nothing else on any screen says so. Everyone's row, like Status.
           if (svc.kt.witnessState != KtWitnessState.none)
             ListTile(
-              leading: Icon(_ktWitnessIcon(svc.kt.witnessState),
-                  color: _ktWitnessTone(context, svc.kt.witnessState)),
+              leading: Icon(
+                _ktWitnessIcon(svc.kt.witnessState),
+                color: _ktWitnessTone(context, svc.kt.witnessState),
+              ),
               title: Text(l.stKtWitnessCheck),
-              subtitle: Text(_ktWitnessText(context, l, svc.kt),
-                  style: const TextStyle(fontSize: 12)),
+              subtitle: Text(
+                _ktWitnessText(context, l, svc.kt),
+                style: const TextStyle(fontSize: 12),
+              ),
             ),
           if (svc.kt.health != KtHealth.off)
             ListTile(
@@ -548,26 +595,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ListTile(
               leading: const Icon(Icons.dns_outlined),
               title: Text(l.stKtLogAddress),
-              subtitle: Text(svc.kt.config.logUrl.isEmpty ? l.stKtNone : svc.kt.config.logUrl,
-                  style: const TextStyle(fontSize: 12)),
-              onTap: () => _editKt(context, svc, l.stKtLogUrlTitle, svc.kt.config.logUrl,
-                  (v) => KtConfig(
-                      logUrl: v,
-                      logPubB64: svc.kt.config.logPubB64,
-                      witnessUrl: svc.kt.config.witnessUrl,
-                      witnessPubB64: svc.kt.config.witnessPubB64)),
+              subtitle: Text(
+                svc.kt.config.logUrl.isEmpty
+                    ? l.stKtNone
+                    : svc.kt.config.logUrl,
+                style: const TextStyle(fontSize: 12),
+              ),
+              onTap: () => _editKt(
+                context,
+                svc,
+                l.stKtLogUrlTitle,
+                svc.kt.config.logUrl,
+                (v) => KtConfig(
+                  logUrl: v,
+                  logPubB64: svc.kt.config.logPubB64,
+                  witnessUrl: svc.kt.config.witnessUrl,
+                  witnessPubB64: svc.kt.config.witnessPubB64,
+                ),
+              ),
             ),
             ListTile(
               leading: const Icon(Icons.key_outlined),
               title: Text(l.stKtLogKey),
-              subtitle: Text(svc.kt.config.logPubB64.isEmpty ? l.stKtNone : svc.kt.config.logPubB64,
-                  style: const TextStyle(fontSize: 12)),
-              onTap: () => _editKt(context, svc, l.stKtLogKeyTitle, svc.kt.config.logPubB64,
-                  (v) => KtConfig(
-                      logUrl: svc.kt.config.logUrl,
-                      logPubB64: v,
-                      witnessUrl: svc.kt.config.witnessUrl,
-                      witnessPubB64: svc.kt.config.witnessPubB64)),
+              subtitle: Text(
+                svc.kt.config.logPubB64.isEmpty
+                    ? l.stKtNone
+                    : svc.kt.config.logPubB64,
+                style: const TextStyle(fontSize: 12),
+              ),
+              onTap: () => _editKt(
+                context,
+                svc,
+                l.stKtLogKeyTitle,
+                svc.kt.config.logPubB64,
+                (v) => KtConfig(
+                  logUrl: svc.kt.config.logUrl,
+                  logPubB64: v,
+                  witnessUrl: svc.kt.config.witnessUrl,
+                  witnessPubB64: svc.kt.config.witnessPubB64,
+                ),
+              ),
             ),
             // One row for the pair. They were two, and two rows cannot express
             // the rule: an address with no key is not a weaker witness but a
@@ -577,10 +644,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               leading: const Icon(Icons.verified_outlined),
               title: Text(l.stKtWitness),
               subtitle: Text(
-                  svc.kt.config.witnessUrl.isEmpty && svc.kt.config.witnessPubB64.isEmpty
-                      ? l.stKtNone
-                      : [svc.kt.config.witnessUrl, svc.kt.config.witnessPubB64].join('\n'),
-                  style: const TextStyle(fontSize: 12)),
+                svc.kt.config.witnessUrl.isEmpty &&
+                        svc.kt.config.witnessPubB64.isEmpty
+                    ? l.stKtNone
+                    : [
+                        svc.kt.config.witnessUrl,
+                        svc.kt.config.witnessPubB64,
+                      ].join('\n'),
+                style: const TextStyle(fontSize: 12),
+              ),
               onTap: () => _editWitness(context, svc),
             ),
             // ADR 0029: how this account signs its device list, and what its
@@ -589,13 +661,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ListTile(
               leading: const Icon(Icons.history_edu_outlined),
               title: Text(l.stDevlistSigning),
-              subtitle: Text(_devlistGateText(l, svc.devlistGate),
-                  style: const TextStyle(fontSize: 12)),
+              subtitle: Text(
+                _devlistGateText(l, svc.devlistGate),
+                style: const TextStyle(fontSize: 12),
+              ),
             ),
             ListTile(
               leading: Icon(Icons.history_toggle_off, color: context.z.warn),
               title: Text(l.stKtReset),
-              subtitle: Text(l.stKtResetHelp, style: const TextStyle(fontSize: 12)),
+              subtitle: Text(
+                l.stKtResetHelp,
+                style: const TextStyle(fontSize: 12),
+              ),
               onTap: () async {
                 final ok = await showDialog<bool>(
                   context: context,
@@ -603,8 +680,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: Text(l.stKtResetConfirm),
                     content: Text(l.stKtResetHelp),
                     actions: [
-                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
-                      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l.stKtReset)),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: Text(l.cancel),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(l.stKtReset),
+                      ),
                     ],
                   ),
                 );
@@ -631,8 +714,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ListTile(
               leading: const Icon(Icons.dns_outlined),
               title: Text(l.stRelayAddress),
-              subtitle: Text(transport.serverUrl,
-                  style: const TextStyle(fontSize: 12)),
+              subtitle: Text(
+                transport.serverUrl,
+                style: const TextStyle(fontSize: 12),
+              ),
               onTap: () async {
                 final ctrl = TextEditingController(text: transport.serverUrl);
                 final url = await showDialog<String>(
@@ -643,22 +728,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       controller: ctrl,
                       autofocus: true,
                       decoration: const InputDecoration(
-                          hintText: 'wss://relay.example.com'),
+                        hintText: 'wss://relay.example.com',
+                      ),
                     ),
                     actions: [
                       TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: Text(l.cancel)),
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(l.cancel),
+                      ),
                       FilledButton(
-                          onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-                          child: Text(l.stConnect)),
+                        onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+                        child: Text(l.stConnect),
+                      ),
                     ],
                   ),
                 );
                 if (url != null && url.isNotEmpty) {
                   if (!context.mounted) return;
                   if (!await confirmInsecureRelay(
-                      context, normalizeRelayUrl(url))) {
+                    context,
+                    normalizeRelayUrl(url),
+                  )) {
                     return;
                   }
                   await svc.setServerUrl(url, acceptedInsecure: true);
@@ -669,12 +759,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ListTile(
               leading: const Icon(Icons.speed_outlined),
               title: Text(l.stCryptoBench),
-              subtitle: Text(l.stCryptoBenchHelp,
-                  style: const TextStyle(fontSize: 12)),
+              subtitle: Text(
+                l.stCryptoBenchHelp,
+                style: const TextStyle(fontSize: 12),
+              ),
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
-                    builder: (_) => const CryptoBenchScreen()),
+                  builder: (_) => const CryptoBenchScreen(),
+                ),
               ),
             ),
           _SectionHeader(l.stDangerZone),
@@ -692,15 +785,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
             // version to read; the footer then shows just its text.
             child: Column(
               children: [
-                Text(l.stFooter,
-                    textAlign: TextAlign.center,
-                    style:
-                        TextStyle(color: context.z.textSecondary, fontSize: 12)),
+                Text(
+                  l.stFooter,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: context.z.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
                 if (_appVersion != null) ...[
                   const SizedBox(height: 4),
-                  Text(l.stVersion(_appVersion!),
-                      style: TextStyle(
-                          color: context.z.textSecondary, fontSize: 12)),
+                  Text(
+                    l.stVersion(_appVersion!),
+                    style: TextStyle(
+                      color: context.z.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -733,16 +834,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
         KtWitnessState.quiet => Icons.cloud_off_outlined,
       };
 
-  static Color _ktWitnessTone(BuildContext context, KtWitnessState s) => switch (s) {
+  static Color _ktWitnessTone(BuildContext context, KtWitnessState s) =>
+      switch (s) {
         KtWitnessState.agreed => context.z.ok,
         KtWitnessState.quiet => context.z.warn,
         _ => context.z.textSecondary,
       };
 
-  static String _ktWitnessText(BuildContext context, AppLocalizations l, KeyTransparency kt) =>
+  static String _ktWitnessText(
+    BuildContext context,
+    AppLocalizations l,
+    KeyTransparency kt,
+  ) =>
       switch (kt.witnessState) {
-        KtWitnessState.agreed => l.stKtWitnessAgreed(whenText(context, kt.witnessOkMs ?? 0)),
-        KtWitnessState.quiet => l.stKtWitnessQuiet(whenText(context, kt.witnessQuietSinceMs ?? 0)),
+        KtWitnessState.agreed => l.stKtWitnessAgreed(
+            whenText(context, kt.witnessOkMs ?? 0),
+          ),
+        KtWitnessState.quiet => l.stKtWitnessQuiet(
+            whenText(context, kt.witnessQuietSinceMs ?? 0),
+          ),
         _ => l.stKtWitnessPending,
       };
 
@@ -766,31 +876,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
       };
 
   static String _hdlWitnessText(
-          BuildContext context, AppLocalizations l, HandleService h) =>
+    BuildContext context,
+    AppLocalizations l,
+    HandleService h,
+  ) =>
       switch (h.witnessState) {
         HandleWitnessState.none => l.stHdlWitnessOff,
         HandleWitnessState.pending => l.stHdlWitnessPending,
-        HandleWitnessState.agreed =>
-          l.stHdlWitnessAgreed(whenText(context, h.witnessOkMs ?? 0)),
-        HandleWitnessState.quiet =>
-          l.stHdlWitnessQuiet(whenText(context, h.witnessQuietSinceMs ?? 0)),
+        HandleWitnessState.agreed => l.stHdlWitnessAgreed(
+            whenText(context, h.witnessOkMs ?? 0),
+          ),
+        HandleWitnessState.quiet => l.stHdlWitnessQuiet(
+            whenText(context, h.witnessQuietSinceMs ?? 0),
+          ),
         // A fork found after the fact is said first: a request was sent on
         // it (§21.8), where a lookup refused as one sent nothing — unless an
         // earlier answer a request was sent on may have relied on the
         // history that lookup was shown.
-        HandleWitnessState.forked =>
-          switch (h.forkWarnings.where((w) => w.isFork).firstOrNull) {
+        HandleWitnessState.forked => switch (
+              h.forkWarnings.where((w) => w.isFork).firstOrNull) {
             final w? => l.stHdlWitnessForkedAfter(
-                w.handle, whenText(context, w.lookedUpMs)),
+                w.handle,
+                whenText(context, w.lookedUpMs),
+              ),
             null => h.witnessForkRelied
                 ? l.stHdlWitnessForkedRelied(
-                    whenText(context, h.witnessForkMs ?? 0))
+                    whenText(context, h.witnessForkMs ?? 0),
+                  )
                 : l.stHdlWitnessForked(whenText(context, h.witnessForkMs ?? 0)),
           },
         // An answer a request was sent on that the witness never confirmed.
         HandleWitnessState.unconfirmed => switch (h.forkWarnings.firstOrNull) {
             final w? => l.stHdlWitnessUnconfirmed(
-                w.handle, whenText(context, w.lookedUpMs)),
+                w.handle,
+                whenText(context, w.lookedUpMs),
+              ),
             null => l.stHdlWitnessPending,
           },
       };
@@ -813,12 +933,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           : l.stDevlistWaiting,
       ].join('\n');
 
-  static String _ktHealthText(BuildContext context, AppLocalizations l, KeyTransparency kt) =>
+  static String _ktHealthText(
+    BuildContext context,
+    AppLocalizations l,
+    KeyTransparency kt,
+  ) =>
       switch (kt.health) {
         KtHealth.off => l.stKtHealthOff,
         KtHealth.unknown => l.stKtHealthUnknown,
-        KtHealth.ok => l.stKtHealthOk(whenText(context, kt.lastOkMs), kt.head?.size ?? 0),
-        KtHealth.unreachable => l.stKtHealthUnreachable(whenText(context, kt.lastOkMs)),
+        KtHealth.ok => l.stKtHealthOk(
+            whenText(context, kt.lastOkMs),
+            kt.head?.size ?? 0,
+          ),
+        KtHealth.unreachable => l.stKtHealthUnreachable(
+            whenText(context, kt.lastOkMs),
+          ),
         KtHealth.fault => ktFaultText(l, kt.fault),
       };
 
@@ -836,12 +965,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(l.stKtFaultDetailsBody,
-                  style: const TextStyle(fontSize: 12)),
+              Text(
+                l.stKtFaultDetailsBody,
+                style: const TextStyle(fontSize: 12),
+              ),
               const SizedBox(height: 12),
-              SelectableText(fault.reason,
-                  style:
-                      const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+              SelectableText(
+                fault.reason,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
             ],
           ),
         ),
@@ -849,21 +981,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
           TextButton(
             onPressed: () async {
               await Clipboard.setData(
-                  ClipboardData(text: jsonEncode(fault.toJson())));
-              messenger
-                  .showSnackBar(SnackBar(content: Text(l.stKtFaultCopied)));
+                ClipboardData(text: jsonEncode(fault.toJson())),
+              );
+              messenger.showSnackBar(
+                SnackBar(content: Text(l.stKtFaultCopied)),
+              );
             },
             child: Text(l.copy),
           ),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(l.ok)),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.ok)),
         ],
       ),
     );
   }
 
-  Future<void> _editKt(BuildContext context, ChatService svc, String title,
-      String current, KtConfig Function(String) update) async {
+  Future<void> _editKt(
+    BuildContext context,
+    ChatService svc,
+    String title,
+    String current,
+    KtConfig Function(String) update,
+  ) async {
     final l = AppLocalizations.of(context);
     final ctrl = TextEditingController(text: current);
     final v = await showDialog<String>(
@@ -872,16 +1010,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Text(title),
         content: TextField(controller: ctrl, autofocus: true),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: Text(l.stKtSave)),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: Text(l.stKtSave),
+          ),
         ],
       ),
     );
     if (v != null) await svc.setKtConfig(update(v));
   }
 
-  Future<void> _editHandles(BuildContext context, ChatService svc, String title,
-      String current, HandleConfig Function(String) update) async {
+  Future<void> _editHandles(
+    BuildContext context,
+    ChatService svc,
+    String title,
+    String current,
+    HandleConfig Function(String) update,
+  ) async {
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final ctrl = TextEditingController(text: current);
@@ -891,10 +1040,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Text(title),
         content: TextField(controller: ctrl, autofocus: true),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l.cancel),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-              child: Text(l.stKtSave)),
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: Text(l.stKtSave),
+          ),
         ],
       ),
     );
@@ -904,7 +1057,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } on HandleConfigInvalid catch (e) {
       // A witness pair saved half-set by no screen — an archive's, say —
       // is refused again with the log's address or key: said, not thrown.
-      messenger.showSnackBar(SnackBar(content: Text(_witnessReason(l, e.reason))));
+      messenger.showSnackBar(
+        SnackBar(content: Text(_witnessReason(l, e.reason))),
+      );
     }
   }
 
@@ -915,50 +1070,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// together, the reason comes back in the user's own language, and the
   /// dialog stays open with what they typed.
   Future<void> _editWitness(BuildContext context, ChatService svc) =>
-      _editWitnessPair(context,
-          title: AppLocalizations.of(context).stKtWitnessEdit,
-          url: svc.kt.config.witnessUrl,
-          key: svc.kt.config.witnessPubB64, save: (url, key) async {
-        try {
-          await svc.setKtConfig(KtConfig(
-            logUrl: svc.kt.config.logUrl,
-            logPubB64: svc.kt.config.logPubB64,
-            witnessUrl: url,
-            witnessPubB64: key,
-          ));
-          return null;
-        } on KtConfigInvalid catch (e) {
-          return e.reason;
-        }
-      });
+      _editWitnessPair(
+        context,
+        title: AppLocalizations.of(context).stKtWitnessEdit,
+        url: svc.kt.config.witnessUrl,
+        key: svc.kt.config.witnessPubB64,
+        save: (url, key) async {
+          try {
+            await svc.setKtConfig(
+              KtConfig(
+                logUrl: svc.kt.config.logUrl,
+                logPubB64: svc.kt.config.logPubB64,
+                witnessUrl: url,
+                witnessPubB64: key,
+              ),
+            );
+            return null;
+          } on KtConfigInvalid catch (e) {
+            return e.reason;
+          }
+        },
+      );
 
   /// The handle service's witness, edited the same way: `HandleService.setConfig`
   /// refuses a half-set pair with the same three reasons.
   Future<void> _editHandleWitness(BuildContext context, ChatService svc) =>
-      _editWitnessPair(context,
-          title: AppLocalizations.of(context).stHdlWitnessPin,
-          url: svc.handles.config.witnessUrl,
-          key: svc.handles.config.witnessPubB64, save: (url, key) async {
-        try {
-          await svc.handles.setConfig(HandleConfig(
-            logUrl: svc.handles.config.logUrl,
-            logPubB64: svc.handles.config.logPubB64,
-            witnessUrl: url,
-            witnessPubB64: key,
-          ));
-          return null;
-        } on HandleConfigInvalid catch (e) {
-          return e.reason;
-        }
-      });
+      _editWitnessPair(
+        context,
+        title: AppLocalizations.of(context).stHdlWitnessPin,
+        url: svc.handles.config.witnessUrl,
+        key: svc.handles.config.witnessPubB64,
+        save: (url, key) async {
+          try {
+            await svc.handles.setConfig(
+              HandleConfig(
+                logUrl: svc.handles.config.logUrl,
+                logPubB64: svc.handles.config.logPubB64,
+                witnessUrl: url,
+                witnessPubB64: key,
+              ),
+            );
+            return null;
+          } on HandleConfigInvalid catch (e) {
+            return e.reason;
+          }
+        },
+      );
 
   /// A witness's address and key in one dialog: [save] takes both and says
   /// why it refused them (an l10n key), or null once they are saved.
-  Future<void> _editWitnessPair(BuildContext context,
-      {required String title,
-      required String url,
-      required String key,
-      required Future<String?> Function(String url, String key) save}) async {
+  Future<void> _editWitnessPair(
+    BuildContext context, {
+    required String title,
+    required String url,
+    required String key,
+    required Future<String?> Function(String url, String key) save,
+  }) async {
     final l = AppLocalizations.of(context);
     final urlField = TextEditingController(text: url);
     final keyField = TextEditingController(text: key);
@@ -976,27 +1143,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text(l.stKtWitnessHelp, style: const TextStyle(fontSize: 12)),
                 const SizedBox(height: 12),
                 TextField(
-                    controller: urlField,
-                    autofocus: true,
-                    decoration: InputDecoration(labelText: l.stKtWitnessTitle)),
+                  controller: urlField,
+                  autofocus: true,
+                  decoration: InputDecoration(labelText: l.stKtWitnessTitle),
+                ),
                 const SizedBox(height: 8),
                 TextField(
-                    controller: keyField,
-                    decoration: InputDecoration(labelText: l.stKtWitnessKeyTitle)),
+                  controller: keyField,
+                  decoration: InputDecoration(labelText: l.stKtWitnessKeyTitle),
+                ),
                 if (error != null) ...[
                   const SizedBox(height: 12),
-                  Text(error!,
-                      style: TextStyle(fontSize: 12, color: ctx.z.danger)),
+                  Text(
+                    error!,
+                    style: TextStyle(fontSize: 12, color: ctx.z.danger),
+                  ),
                 ],
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l.cancel),
+            ),
             FilledButton(
               onPressed: () async {
-                final refused =
-                    await save(urlField.text.trim(), keyField.text.trim());
+                final refused = await save(
+                  urlField.text.trim(),
+                  keyField.text.trim(),
+                );
                 if (refused == null) {
                   if (ctx.mounted) Navigator.pop(ctx);
                 } else {
@@ -1030,7 +1206,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       sec == 0 ? l.lockImmediately : ttlText(l, sec);
 
   Future<void> _toggleScreenLock(
-      BuildContext context, AppLock lock, bool on) async {
+    BuildContext context,
+    AppLock lock,
+    bool on,
+  ) async {
     final messenger = ScaffoldMessenger.of(context);
     final l = AppLocalizations.of(context);
     if (!on) {
@@ -1042,8 +1221,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       case GateResult.ok:
         messenger.showSnackBar(SnackBar(content: Text(l.stScreenLockOn)));
       case GateResult.unavailable:
-        messenger
-            .showSnackBar(SnackBar(content: Text(l.stScreenLockUnavailable)));
+        messenger.showSnackBar(
+          SnackBar(content: Text(l.stScreenLockUnavailable)),
+        );
       case GateResult.cancelled:
       case GateResult.failed:
         messenger.showSnackBar(SnackBar(content: Text(l.stPromptNotCompleted)));
@@ -1108,14 +1288,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child:
-                      Text(error!, style: TextStyle(color: context.z.danger)),
+                  child: Text(
+                    error!,
+                    style: TextStyle(color: context.z.danger),
+                  ),
                 ),
             ],
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l.cancel),
+            ),
             FilledButton(
               onPressed: () {
                 if (a.text.length < 12) {
@@ -1135,7 +1319,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _toggleBiometricUnlock(
-      BuildContext context, ChatService svc, AppLock lock, bool on) async {
+    BuildContext context,
+    ChatService svc,
+    AppLock lock,
+    bool on,
+  ) async {
     final messenger = ScaffoldMessenger.of(context);
     final l = AppLocalizations.of(context);
     if (!on) {
@@ -1147,8 +1335,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (pass == null || pass.isEmpty) return;
     try {
       final ok = await lock.enrolBiometricUnlock(svc.vault, pass);
-      messenger.showSnackBar(SnackBar(
-          content: Text(ok ? l.stBiometricOn : l.stPromptNotCompleted)));
+      messenger.showSnackBar(
+        SnackBar(content: Text(ok ? l.stBiometricOn : l.stPromptNotCompleted)),
+      );
     } on WrongPassphraseException {
       messenger.showSnackBar(SnackBar(content: Text(l.stIncorrectPassphrase)));
     } catch (_) {
@@ -1159,7 +1348,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _managePassphrase(
-      BuildContext context, ChatService svc, AppLock lock) async {
+    BuildContext context,
+    ChatService svc,
+    AppLock lock,
+  ) async {
     final messenger = ScaffoldMessenger.of(context);
     final l = AppLocalizations.of(context);
     if (!svc.vault.hasPassphrase) {
@@ -1235,10 +1427,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l.cancel),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text),
-              child: Text(l.ok)),
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            child: Text(l.ok),
+          ),
         ],
       ),
     );
@@ -1253,8 +1448,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         content: Text(l.stWipeBody),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l.cancel),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: context.z.danger),
             onPressed: () => Navigator.pop(ctx, true),
@@ -1289,8 +1485,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: Text(l.stWipeFailedTitle),
           content: Text(l.stWipeFailedBody),
           actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx), child: Text(l.ok)),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.ok)),
           ],
         ),
       );
@@ -1328,16 +1523,22 @@ class _UpdateNotice extends StatelessWidget {
             children: [
               Icon(Icons.system_update_alt, size: 18, color: context.z.accent),
               const SizedBox(width: 8),
-              Text(l.stUpdateTitle,
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                l.stUpdateTitle,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
             ],
           ),
           const SizedBox(height: 6),
-          Text(l.stUpdateBody(latest),
-              style: const TextStyle(fontSize: 13, height: 1.4)),
+          Text(
+            l.stUpdateBody(latest),
+            style: const TextStyle(fontSize: 13, height: 1.4),
+          ),
           const SizedBox(height: 6),
-          SelectableText(url,
-              style: TextStyle(fontSize: 13, color: context.z.accent)),
+          SelectableText(
+            url,
+            style: TextStyle(fontSize: 13, color: context.z.accent),
+          ),
         ],
       ),
     );

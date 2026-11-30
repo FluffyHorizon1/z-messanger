@@ -61,8 +61,7 @@ import 'pq.dart'
         pqEncapsulate,
         pqGenerate,
         pqKeyPairFromSeed;
-import 'pqsign.dart'
-    show HybridPublicKey, mlDsaPublicKeyBytes, pqCommitContext;
+import 'pqsign.dart' show HybridPublicKey, mlDsaPublicKeyBytes, pqCommitContext;
 import 'util.dart';
 
 const String _rendezvousCtx = 'z-connect-rendezvous-v1:';
@@ -239,7 +238,7 @@ class ConnectCode {
     final raw = '$marker${base32Encode(secret)}';
     return [
       for (var i = 0; i < raw.length; i += 5)
-        raw.substring(i, i + 5 > raw.length ? raw.length : i + 5)
+        raw.substring(i, i + 5 > raw.length ? raw.length : i + 5),
     ].join('-');
   }
 
@@ -264,7 +263,7 @@ class ConnectCode {
     const separators = [0x2D, 0x20, 0x09, 0x0A, 0x0D]; // - space tab nl cr
     final chars = <int>[
       for (final ch in code.toUpperCase().codeUnits)
-        if (!separators.contains(ch)) ch
+        if (!separators.contains(ch)) ch,
     ];
     if (chars.isNotEmpty && chars.first == connectV2Marker.codeUnitAt(0)) {
       final rest = chars.sublist(1);
@@ -297,7 +296,7 @@ class ConnectCode {
     const separators = [0x2D, 0x20, 0x09, 0x0A, 0x0D]; // - space tab nl cr
     final chars = <int>[
       for (final ch in code.toUpperCase().codeUnits)
-        if (!separators.contains(ch)) ch
+        if (!separators.contains(ch)) ch,
     ];
     if (chars.isEmpty || chars.first != connectV3Marker.codeUnitAt(0)) {
       throw const FormatException('not a version-3 connect code');
@@ -375,8 +374,7 @@ class ConnectCode {
         : bound
             ? _rendezvousCtxV2
             : _rendezvousCtx;
-    return b64url(
-        await sha256Bytes(concatBytes([utf8.encode(ctx), secret])));
+    return b64url(await sha256Bytes(concatBytes([utf8.encode(ctx), secret])));
   }
 
   Future<Uint8List>? _inviteKey;
@@ -394,11 +392,15 @@ class ConnectCode {
   Future<Uint8List?> inviteKey() {
     if (!bound) return Future.value(null);
     return _inviteKey ??= _deriveInviteKey(
-        secret, version == 3 ? connectInviteKeyCtxV3 : connectInviteKeyCtx);
+      secret,
+      version == 3 ? connectInviteKeyCtxV3 : connectInviteKeyCtx,
+    );
   }
 
   static Future<Uint8List> _deriveInviteKey(
-      Uint8List secret, String context) async {
+    Uint8List secret,
+    String context,
+  ) async {
     final k = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
       secretKey: SecretKey(secret),
       nonce: Uint8List(0),
@@ -412,8 +414,11 @@ class ConnectCode {
 /// would run it (§20.9: a version-3 invite never runs as version 2).
 void _refuseV3(ConnectCode code) {
   if (code.version == 3) {
-    throw ArgumentError.value(code.version, 'code',
-        'a version-3 invite runs as version 3 and nothing else');
+    throw ArgumentError.value(
+      code.version,
+      'code',
+      'a version-3 invite runs as version 3 and nothing else',
+    );
   }
 }
 
@@ -445,8 +450,12 @@ class ConnectIdentity {
   final Uint8List? sealKeyCommit;
 
   ConnectIdentity._(
-      this.contactCode, this.displayName, this.accountEdPub, this.pqCommit,
-      {this.sealKeyCommit});
+    this.contactCode,
+    this.displayName,
+    this.accountEdPub,
+    this.pqCommit, {
+    this.sealKeyCommit,
+  });
 
   static final Uint8List _noPq = Uint8List(32);
 
@@ -467,14 +476,20 @@ class ConnectIdentity {
   /// exactly this), and the contact is added by re-scanning the same string,
   /// so the record could be account-anchored while the number that "verified"
   /// it was the device's. The two paths now share one rule.
-  static Future<ConnectIdentity> fromCode(String contactCode,
-      {String? displayName}) async {
+  static Future<ConnectIdentity> fromCode(
+    String contactCode, {
+    String? displayName,
+  }) async {
     final scanned = await scanContactCode(contactCode);
     final v3 = scanned.v3;
     if (v3 != null) {
       return ConnectIdentity._(
-          contactCode, displayName ?? v3.displayName, v3.accountEdPub, v3.pqCommit,
-          sealKeyCommit: v3.sealKeyCommit);
+        contactCode,
+        displayName ?? v3.displayName,
+        v3.accountEdPub,
+        v3.pqCommit,
+        sealKeyCommit: v3.sealKeyCommit,
+      );
     }
     // A genuinely classical code — one that carries no v3 member at all. No
     // post-quantum commitment to bind, and by §3.5 the device in it *is* the
@@ -482,7 +497,11 @@ class ConnectIdentity {
     // here; it raises, which is the whole change.
     final b = scanned.classical;
     return ConnectIdentity._(
-        contactCode, displayName ?? b.displayName, b.edPub, _noPq);
+      contactCode,
+      displayName ?? b.displayName,
+      b.edPub,
+      _noPq,
+    );
   }
 
   /// The bytes a commitment covers: this side's ephemeral and everything it
@@ -508,8 +527,9 @@ class ConnectIdentity {
       return sha256Bytes(concatBytes([utf8.encode(_commitCtx), ...fields]));
     }
     final mac = await Hmac.sha256().calculateMac(
-        concatBytes([utf8.encode(_commitCtxV2), ...fields]),
-        secretKey: SecretKey(inviteKey));
+      concatBytes([utf8.encode(_commitCtxV2), ...fields]),
+      secretKey: SecretKey(inviteKey),
+    );
     return Uint8List.fromList(mac.bytes);
   }
 
@@ -532,26 +552,33 @@ class ConnectIdentity {
   /// ephemeral. Both are fixed-width, so the code's length prefix and the name
   /// last keep the concatenation unambiguous, as in version 1.
   Future<Uint8List> _commitmentV3(
-      Uint8List ephPub, List<int> kemValue, Uint8List inviteKey) async {
+    Uint8List ephPub,
+    List<int> kemValue,
+    Uint8List inviteKey,
+  ) async {
     final code = utf8.encode(contactCode);
     final mac = await Hmac.sha256().calculateMac(
-        concatBytes([
-          utf8.encode(_commitCtxV3),
-          ephPub,
-          await sha256Bytes(kemValue),
-          u16be(code.length),
-          code,
-          utf8.encode(displayName ?? ''),
-        ]),
-        secretKey: SecretKey(inviteKey));
+      concatBytes([
+        utf8.encode(_commitCtxV3),
+        ephPub,
+        await sha256Bytes(kemValue),
+        u16be(code.length),
+        code,
+        utf8.encode(displayName ?? ''),
+      ]),
+      secretKey: SecretKey(inviteKey),
+    );
     return Uint8List.fromList(mac.bytes);
   }
 
   /// What this side seals into a version-3 message 3 or 4: version 2's
   /// reveal, then the account's ML-DSA-65 key [pqKey] when the code commits
   /// to one, then this device's sealing key [sealKey].
-  Map<String, Object?> _revealV3(
-          {bool? group, Uint8List? pqKey, required Uint8List sealKey}) =>
+  Map<String, Object?> _revealV3({
+    bool? group,
+    Uint8List? pqKey,
+    required Uint8List sealKey,
+  }) =>
       {
         ..._reveal(group: group),
         if (pqKey != null) connectPqKeyMember: b64(pqKey),
@@ -586,8 +613,7 @@ const int connectGoAheadTagBytes = 16;
 /// the key which seals the two reveals is used for that and nothing else.
 /// Until 2026-10-03 the tag was HMAC-SHA256 under the channel key directly.
 Future<Uint8List> connectGoAheadTag(Uint8List channelKey) async {
-  final hkdf =
-      Hkdf(hmac: Hmac.sha256(), outputLength: connectGoAheadTagBytes);
+  final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: connectGoAheadTagBytes);
   final k = await hkdf.deriveKey(
     secretKey: SecretKey(channelKey),
     nonce: Uint8List(32),
@@ -619,11 +645,12 @@ class ConnectSession {
   /// was to a group — and could not have told its person so.
   final bool? group;
 
-  ConnectSession(
-      {required this.channelKey,
-      required this.sas,
-      required this.peer,
-      this.group});
+  ConnectSession({
+    required this.channelKey,
+    required this.sas,
+    required this.peer,
+    this.group,
+  });
 
   /// This ceremony's go-ahead tag ([connectGoAheadTag]).
   Future<Uint8List> goAheadTag() => connectGoAheadTag(channelKey);
@@ -652,15 +679,19 @@ class ConnectInviter {
   /// [connectInviteVersion] — so an invite this library makes on its own is
   /// bound to its secret (§20.8). A version-1 [code] runs the ceremony as
   /// ADR 0009 built it, which is what the recorded vectors are.
-  static Future<ConnectInviter> create(
-      {required ConnectIdentity me, ConnectCode? code, bool? group}) async {
+  static Future<ConnectInviter> create({
+    required ConnectIdentity me,
+    ConnectCode? code,
+    bool? group,
+  }) async {
     // A version-3 invite handed in is refused before anything is drawn; one
     // [ConnectCode.generate] minted is refused as well, so this ceremony
     // never runs version 3 whatever [connectInviteVersion] says.
     if (code != null) _refuseV3(code);
     final seed = randomBytes(32);
     final pub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes,
+    );
     final invite = code ?? ConnectCode.generate();
     _refuseV3(invite);
     return ConnectInviter._(invite, me, seed, pub, group);
@@ -688,16 +719,20 @@ class ConnectInviter {
       };
 
   static Future<ConnectInviter> fromJson(Map<String, Object?> j) async {
-    final me = await ConnectIdentity.fromCode(j['me'] as String,
-        displayName: j['name'] as String?);
+    final me = await ConnectIdentity.fromCode(
+      j['me'] as String,
+      displayName: j['name'] as String?,
+    );
     final seed = unb64(j['eph'] as String);
     final pub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes,
+    );
     final grp = j['grp'];
-    final code = ConnectCode(unb64(j['code'] as String),
-        version: connectRecordVersion(j['cv']));
-    final out =
-        ConnectInviter._(code, me, seed, pub, grp is bool ? grp : null);
+    final code = ConnectCode(
+      unb64(j['code'] as String),
+      version: connectRecordVersion(j['cv']),
+    );
+    final out = ConnectInviter._(code, me, seed, pub, grp is bool ? grp : null);
     final pe = j['peerEph'], pc = j['peerC'];
     if (pe is String && pc is String) {
       try {
@@ -720,8 +755,9 @@ class ConnectInviter {
   bool get opened => _channelKey != null;
 
   /// Message 1: the commitment, and nothing else.
-  Future<Map<String, Object?>> commit() async =>
-      {'c': b64(await me._commitment(ephPub, await code.inviteKey()))};
+  Future<Map<String, Object?>> commit() async => {
+        'c': b64(await me._commitment(ephPub, await code.inviteKey())),
+      };
 
   /// Message 3, from the acceptor's reply (message 2): this side's opening,
   /// with its identity sealed under the channel the reply completes.
@@ -758,22 +794,34 @@ class ConnectInviter {
     if (key == null) {
       throw const ConnectAbort('complete() before open(): out of order');
     }
-    final (peer, echo) =
-        await _openReveal(key, reveal, readGroup: group != null);
+    final (peer, echo) = await _openReveal(
+      key,
+      reveal,
+      readGroup: group != null,
+    );
     if (!constantTimeEquals(
-        await peer._commitment(_peerEph!, await code.inviteKey()),
-        _peerCommitment!)) {
+      await peer._commitment(_peerEph!, await code.inviteKey()),
+      _peerCommitment!,
+    )) {
       throw const ConnectAbort(
-          'the other side revealed something it had not committed to');
+        'the other side revealed something it had not committed to',
+      );
     }
     if (echo != null && echo != group) {
       throw const ConnectAbort(
-          'the other side read a different group bit from the one sent');
+        'the other side read a different group bit from the one sent',
+      );
     }
     return ConnectSession(
       channelKey: key,
-      sas: await _deriveSas(_dh!, me, ephPub, peer, _peerEph!,
-          version: code.version),
+      sas: await _deriveSas(
+        _dh!,
+        me,
+        ephPub,
+        peer,
+        _peerEph!,
+        version: code.version,
+      ),
       peer: peer,
       group: echo,
     );
@@ -797,8 +845,14 @@ class ConnectAcceptor {
   /// vectors are and what a test standing in for such a client needs.
   final bool groupAware;
 
-  ConnectAcceptor._(this.me, this.code, this._ephSeed, this._ephPub,
-      this._peerCommitment, this.groupAware);
+  ConnectAcceptor._(
+    this.me,
+    this.code,
+    this._ephSeed,
+    this._ephPub,
+    this._peerCommitment,
+    this.groupAware,
+  );
 
   Uint8List get ephPub => _ephPub;
 
@@ -814,16 +868,27 @@ class ConnectAcceptor {
         if (groupAware) 'ga': true,
       };
 
-  static Future<ConnectAcceptor> fromJson(Map<String, Object?> j,
-      {required ConnectCode code}) async {
+  static Future<ConnectAcceptor> fromJson(
+    Map<String, Object?> j, {
+    required ConnectCode code,
+  }) async {
     _refuseV3(code);
-    final me = await ConnectIdentity.fromCode(j['me'] as String,
-        displayName: j['name'] as String?);
+    final me = await ConnectIdentity.fromCode(
+      j['me'] as String,
+      displayName: j['name'] as String?,
+    );
     final seed = unb64(j['eph'] as String);
     final pub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes,
+    );
     return ConnectAcceptor._(
-        me, code, seed, pub, unb64(j['peerC'] as String), j['ga'] == true);
+      me,
+      code,
+      seed,
+      pub,
+      unb64(j['peerC'] as String),
+      j['ga'] == true,
+    );
   }
 
   /// Message 2: a fresh ephemeral and this side's own commitment, chosen
@@ -834,21 +899,23 @@ class ConnectAcceptor {
   /// for version 2 the key, come from it and from nowhere else — not from
   /// the frames, which whoever carries them can write.
   static Future<(Map<String, Object?>, ConnectAcceptor)> reply(
-      Map<String, Object?> commit,
-      {required ConnectIdentity me,
-      required ConnectCode code,
-      bool groupAware = false}) async {
+    Map<String, Object?> commit, {
+    required ConnectIdentity me,
+    required ConnectCode code,
+    bool groupAware = false,
+  }) async {
     _refuseV3(code);
     final c = _need(commit, 'c');
     if (c.length != 32) throw const ConnectAbort('malformed commitment');
     final seed = randomBytes(32);
     final pub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes,
+    );
     final acceptor = ConnectAcceptor._(me, code, seed, pub, c, groupAware);
     return (
       {
         'ephx': b64(pub),
-        'c': b64(await me._commitment(pub, await code.inviteKey()))
+        'c': b64(await me._commitment(pub, await code.inviteKey())),
       },
       acceptor,
     );
@@ -862,7 +929,8 @@ class ConnectAcceptor {
   /// inviter wrote none, so this side's reveal is the same length whatever
   /// the invite was.
   Future<(Map<String, Object?>, ConnectSession)> accept(
-      Map<String, Object?> open) async {
+    Map<String, Object?> open,
+  ) async {
     final eph = _need(open, 'ephx');
     if (eph.length != 32) throw const ConnectAbort('malformed opening');
     final inviteKey = await code.inviteKey();
@@ -870,19 +938,32 @@ class ConnectAcceptor {
     final key = await _deriveChannelKey(dh, inviteKey);
     final (peer, group) = await _openReveal(key, open, readGroup: groupAware);
     if (!constantTimeEquals(
-        await peer._commitment(eph, inviteKey), _peerCommitment)) {
+      await peer._commitment(eph, inviteKey),
+      _peerCommitment,
+    )) {
       throw const ConnectAbort(
-          'the other side revealed something it had not committed to');
+        'the other side revealed something it had not committed to',
+      );
     }
     return (
       {
-        'blob': b64(await _seal(
-            key, me._reveal(group: groupAware ? (group ?? false) : null)))
+        'blob': b64(
+          await _seal(
+            key,
+            me._reveal(group: groupAware ? (group ?? false) : null),
+          ),
+        ),
       },
       ConnectSession(
         channelKey: key,
-        sas: await _deriveSas(dh, peer, eph, me, _ephPub,
-            version: code.version),
+        sas: await _deriveSas(
+          dh,
+          peer,
+          eph,
+          me,
+          _ephPub,
+          version: code.version,
+        ),
         peer: peer,
         group: group,
       ),
@@ -935,7 +1016,8 @@ Future<Uint8List> _dhOf(Uint8List seed, Uint8List peerPub) async {
   }
   if (any == 0) {
     throw const ConnectAbort(
-        'the other side\'s ephemeral key is a point of small order');
+      'the other side\'s ephemeral key is a point of small order',
+    );
   }
   return out;
 }
@@ -969,9 +1051,14 @@ Future<Uint8List> _deriveChannelKey(Uint8List dh, Uint8List? inviteKey) async {
 ///
 /// [version] 2 computes the same thing under a context of its own (§20.8),
 /// so digits of one version are never the digits of the other.
-Future<String> _deriveSas(Uint8List dh, ConnectIdentity a, Uint8List ephA,
-    ConnectIdentity b, Uint8List ephB,
-    {required int version}) async {
+Future<String> _deriveSas(
+  Uint8List dh,
+  ConnectIdentity a,
+  Uint8List ephA,
+  ConnectIdentity b,
+  Uint8List ephB, {
+  required int version,
+}) async {
   final aFirst = _lexLess(a.accountEdPub, b.accountEdPub);
   final lo = aFirst ? a : b, hi = aFirst ? b : a;
   final loEph = aFirst ? ephA : ephB, hiEph = aFirst ? ephB : ephA;
@@ -1005,9 +1092,10 @@ bool _lexLess(Uint8List a, Uint8List b) {
 
 Future<Uint8List> _seal(Uint8List key, Map<String, Object?> payload) async {
   final box = await _aead.encrypt(
-      Uint8List.fromList(utf8.encode(jsonEncode(payload))),
-      secretKey: SecretKey(key),
-      nonce: randomBytes(12));
+    Uint8List.fromList(utf8.encode(jsonEncode(payload))),
+    secretKey: SecretKey(key),
+    nonce: randomBytes(12),
+  );
   return Uint8List.fromList(box.concatenation());
 }
 
@@ -1018,14 +1106,19 @@ Future<Uint8List> _seal(Uint8List key, Map<String, Object?> payload) async {
 /// the same answer a malformed name gets: a field that is not what it must
 /// be is an abort, not a value to work around (§20.3).
 Future<(ConnectIdentity, bool?)> _openReveal(
-    Uint8List key, Map<String, Object?> frame,
-    {required bool readGroup}) async {
+  Uint8List key,
+  Map<String, Object?> frame, {
+  required bool readGroup,
+}) async {
   final sealed = _need(frame, 'blob');
   final Uint8List clear;
   try {
-    clear = Uint8List.fromList(await _aead.decrypt(
+    clear = Uint8List.fromList(
+      await _aead.decrypt(
         SecretBox.fromConcatenation(sealed, nonceLength: 12, macLength: 16),
-        secretKey: SecretKey(key)));
+        secretKey: SecretKey(key),
+      ),
+    );
   } catch (_) {
     throw const ConnectAbort('the sealed reveal did not open');
   }
@@ -1052,7 +1145,7 @@ Future<(ConnectIdentity, bool?)> _openReveal(
   try {
     return (
       await ConnectIdentity.fromCode(code, displayName: name as String?),
-      group
+      group,
     );
   } on FormatException catch (e) {
     // A code the ceremony cannot read is an abort, never a weaker identity:
@@ -1092,29 +1185,45 @@ Uint8List _sha256Sync(List<int> data) =>
 /// code carries `sk`, the key it names; [pqKey] present exactly when [me]'s
 /// code commits to an ML-DSA key, and that key. An [ArgumentError] when not:
 /// the caller handed over the wrong keys, which no frame could change.
-void checkConnectOwnKeysV3(ConnectIdentity me,
-    {required List<int> sealKey, List<int>? pqKey}) {
+void checkConnectOwnKeysV3(
+  ConnectIdentity me, {
+  required List<int> sealKey,
+  List<int>? pqKey,
+}) {
   if (!mlKemEncapsulationKeyValid(sealKey)) {
     throw ArgumentError.value(
-        sealKey.length, 'sealKey', 'not an ML-KEM-768 encapsulation key');
+      sealKey.length,
+      'sealKey',
+      'not an ML-KEM-768 encapsulation key',
+    );
   }
   final sk = me.sealKeyCommit;
   if (sk != null && !constantTimeEquals(sealKeyHash(sealKey), sk)) {
     throw ArgumentError.value(
-        'sealKey', 'sealKey', 'not the sealing key this code names');
+      'sealKey',
+      'sealKey',
+      'not the sealing key this code names',
+    );
   }
   if (me._commitsToPq) {
     if (pqKey == null ||
         pqKey.length != mlDsaPublicKeyBytes ||
         !constantTimeEquals(
-            _sha256Sync([...utf8.encode(pqCommitContext), ...pqKey]),
-            me.pqCommit)) {
+          _sha256Sync([...utf8.encode(pqCommitContext), ...pqKey]),
+          me.pqCommit,
+        )) {
       throw ArgumentError.value(
-          'pqKey', 'pqKey', 'not the ML-DSA key this code commits to');
+        'pqKey',
+        'pqKey',
+        'not the ML-DSA key this code commits to',
+      );
     }
   } else if (pqKey != null) {
     throw ArgumentError.value(
-        'pqKey', 'pqKey', 'a classical code commits to no ML-DSA key');
+      'pqKey',
+      'pqKey',
+      'a classical code commits to no ML-DSA key',
+    );
   }
 }
 
@@ -1126,7 +1235,10 @@ Uint8List _kemMember(Map<String, Object?> j, String k, int length) {
 }
 
 /// `channelKey = HKDF(dh || K, inviteKey3, "z-connect-channel-v3", 32)`.
-Future<Uint8List> _deriveChannelKeyV3(Uint8List ikm, Uint8List inviteKey) async {
+Future<Uint8List> _deriveChannelKeyV3(
+  Uint8List ikm,
+  Uint8List inviteKey,
+) async {
   final k = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
     secretKey: SecretKey(ikm),
     nonce: inviteKey,
@@ -1139,8 +1251,15 @@ Future<Uint8List> _deriveChannelKeyV3(Uint8List ikm, Uint8List inviteKey) async 
 /// parties' canonical order as salt, and in the info, after both identities,
 /// SHA-256 of the inviter's KEM key and the acceptor's ciphertext, so the
 /// digits cover the KEM exchange as well as its secret.
-Future<String> _deriveSasV3(Uint8List ikm, ConnectIdentity a, Uint8List ephA,
-    ConnectIdentity b, Uint8List ephB, Uint8List kemEk, Uint8List ct) async {
+Future<String> _deriveSasV3(
+  Uint8List ikm,
+  ConnectIdentity a,
+  Uint8List ephA,
+  ConnectIdentity b,
+  Uint8List ephB,
+  Uint8List kemEk,
+  Uint8List ct,
+) async {
   final aFirst = _lexLess(a.accountEdPub, b.accountEdPub);
   final lo = aFirst ? a : b, hi = aFirst ? b : a;
   final loEph = aFirst ? ephA : ephB, hiEph = aFirst ? ephB : ephA;
@@ -1173,14 +1292,19 @@ Future<String> _deriveSasV3(Uint8List ikm, ConnectIdentity a, Uint8List ephA,
 /// key that passes FIPS 203 §7.2's check — and, when the code carries `sk`,
 /// the key it names.
 Future<(ConnectIdentity, bool?, Uint8List?, Uint8List)> _openRevealV3(
-    Uint8List key, Map<String, Object?> frame,
-    {required bool readGroup}) async {
+  Uint8List key,
+  Map<String, Object?> frame, {
+  required bool readGroup,
+}) async {
   final sealed = _need(frame, 'blob');
   final Uint8List clear;
   try {
-    clear = Uint8List.fromList(await _aead.decrypt(
+    clear = Uint8List.fromList(
+      await _aead.decrypt(
         SecretBox.fromConcatenation(sealed, nonceLength: 12, macLength: 16),
-        secretKey: SecretKey(key)));
+        secretKey: SecretKey(key),
+      ),
+    );
   } catch (_) {
     throw const ConnectAbort('the sealed reveal did not open');
   }
@@ -1214,18 +1338,23 @@ Future<(ConnectIdentity, bool?, Uint8List?, Uint8List)> _openRevealV3(
   if (peer._commitsToPq) {
     if (j[connectPqKeyMember] == null) {
       throw const ConnectAbort(
-          'the reveal carries no ML-DSA key, and its code commits to one');
+        'the reveal carries no ML-DSA key, and its code commits to one',
+      );
     }
     pqKey = _kemMember(j, connectPqKeyMember, mlDsaPublicKeyBytes);
-    final commit = await HybridPublicKey(edPub: peer.accountEdPub, mlPub: pqKey)
-        .pqCommitment();
+    final commit = await HybridPublicKey(
+      edPub: peer.accountEdPub,
+      mlPub: pqKey,
+    ).pqCommitment();
     if (!constantTimeEquals(commit, peer.pqCommit)) {
       throw const ConnectAbort(
-          'the reveal carries an ML-DSA key its code does not commit to');
+        'the reveal carries an ML-DSA key its code does not commit to',
+      );
     }
   } else if (j[connectPqKeyMember] != null) {
     throw const ConnectAbort(
-        'the reveal carries an ML-DSA key, and its code commits to none');
+      'the reveal carries an ML-DSA key, and its code commits to none',
+    );
   }
   final sealKey = _kemMember(j, connectSealKeyMember, pqEkLength);
   if (!mlKemEncapsulationKeyValid(sealKey)) {
@@ -1234,7 +1363,8 @@ Future<(ConnectIdentity, bool?, Uint8List?, Uint8List)> _openRevealV3(
   final sk = peer.sealKeyCommit;
   if (sk != null && !constantTimeEquals(sealKeyHash(sealKey), sk)) {
     throw const ConnectAbort(
-        'the reveal carries a sealing key its code does not name');
+      'the reveal carries a sealing key its code does not name',
+    );
   }
   return (peer, group, pqKey, sealKey);
 }
@@ -1280,37 +1410,52 @@ class ConnectInviterV3 {
 
   Uint8List? _peerEph, _peerCommitment, _peerCt, _k, _dh, _channelKey;
 
-  ConnectInviterV3._(this.code, this.me, this.pqKey, this.sealKey,
-      this.ephSeed, this.ephPub, this.kemSeed, this.kemEk, this.group);
+  ConnectInviterV3._(
+    this.code,
+    this.me,
+    this.pqKey,
+    this.sealKey,
+    this.ephSeed,
+    this.ephPub,
+    this.kemSeed,
+    this.kemEk,
+    this.group,
+  );
 
   /// A new version-3 invite, made with [code] — which must be of version 3 —
   /// or, without one, with a fresh one: `ConnectCode.generate(version: 3)`,
   /// the minting function [ConnectCode.generate] does not call.
-  static Future<ConnectInviterV3> create(
-      {required ConnectIdentity me,
-      required List<int> sealKey,
-      List<int>? pqKey,
-      ConnectCode? code,
-      bool? group}) async {
+  static Future<ConnectInviterV3> create({
+    required ConnectIdentity me,
+    required List<int> sealKey,
+    List<int>? pqKey,
+    ConnectCode? code,
+    bool? group,
+  }) async {
     if (code != null && code.version != 3) {
       throw ArgumentError.value(
-          code.version, 'code', 'a version-3 ceremony needs a version-3 invite');
+        code.version,
+        'code',
+        'a version-3 ceremony needs a version-3 invite',
+      );
     }
     checkConnectOwnKeysV3(me, sealKey: sealKey, pqKey: pqKey);
     final seed = randomBytes(32);
     final pub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes,
+    );
     final (kemSeed, kemEk) = pqGenerate();
     return ConnectInviterV3._(
-        code ?? ConnectCode.generate(version: 3),
-        me,
-        pqKey == null ? null : Uint8List.fromList(pqKey),
-        Uint8List.fromList(sealKey),
-        seed,
-        pub,
-        kemSeed,
-        kemEk,
-        group);
+      code ?? ConnectCode.generate(version: 3),
+      me,
+      pqKey == null ? null : Uint8List.fromList(pqKey),
+      Uint8List.fromList(sealKey),
+      seed,
+      pub,
+      kemSeed,
+      kemEk,
+      group,
+    );
   }
 
   /// As [ConnectInviter.toJson]. Once message 3 has gone, K is kept as well,
@@ -1336,25 +1481,29 @@ class ConnectInviterV3 {
     if (j['cv'] != 3) {
       throw const FormatException('not a version-3 invite record');
     }
-    final me = await ConnectIdentity.fromCode(j['me'] as String,
-        displayName: j['name'] as String?);
+    final me = await ConnectIdentity.fromCode(
+      j['me'] as String,
+      displayName: j['name'] as String?,
+    );
     final seed = unb64(j['eph'] as String);
     final pub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes,
+    );
     final kemSeed = unb64(j['kem'] as String);
     final (kemEk, _) = pqKeyPairFromSeed(kemSeed);
     final grp = j['grp'];
     final pqk = j['pqk'];
     final out = ConnectInviterV3._(
-        ConnectCode(unb64(j['code'] as String), version: 3),
-        me,
-        pqk is String ? unb64(pqk) : null,
-        unb64(j['seal'] as String),
-        seed,
-        pub,
-        kemSeed,
-        kemEk,
-        grp is bool ? grp : null);
+      ConnectCode(unb64(j['code'] as String), version: 3),
+      me,
+      pqk is String ? unb64(pqk) : null,
+      unb64(j['seal'] as String),
+      seed,
+      pub,
+      kemSeed,
+      kemEk,
+      grp is bool ? grp : null,
+    );
     final pe = j['peerEph'], pc = j['peerC'], pct = j['peerCt'], k = j['k'];
     if (pe is String && pc is String && pct is String && k is String) {
       final dh = await _dhOf(seed, unb64(pe));
@@ -1364,7 +1513,9 @@ class ConnectInviterV3 {
       out._k = unb64(k);
       out._dh = dh;
       out._channelKey = await _deriveChannelKeyV3(
-          concatBytes([dh, out._k!]), (await out.code.inviteKey())!);
+        concatBytes([dh, out._k!]),
+        (await out.code.inviteKey())!,
+      );
     }
     return out;
   }
@@ -1374,8 +1525,8 @@ class ConnectInviterV3 {
 
   /// Message 1: the commitment, and beside it the KEM key it covers.
   Future<Map<String, Object?>> commit() async => {
-        'c': b64(await me._commitmentV3(
-            ephPub, kemEk, (await code.inviteKey())!)),
+        'c': b64(
+            await me._commitmentV3(ephPub, kemEk, (await code.inviteKey())!)),
         'ek': b64(kemEk),
       };
 
@@ -1385,7 +1536,8 @@ class ConnectInviterV3 {
   Future<Map<String, Object?>> open(Map<String, Object?> reply) async {
     if (opened) {
       throw const ConnectAbort(
-          'a second reply: this invite has decapsulated its one ciphertext');
+        'a second reply: this invite has decapsulated its one ciphertext',
+      );
     }
     final eph = _need(reply, 'ephx');
     final commitment = _need(reply, 'c');
@@ -1412,11 +1564,17 @@ class ConnectInviterV3 {
     _k = k;
     _dh = dh;
     _channelKey = await _deriveChannelKeyV3(
-        concatBytes([dh, k]), (await code.inviteKey())!);
+      concatBytes([dh, k]),
+      (await code.inviteKey())!,
+    );
     return {
       'ephx': b64(ephPub),
-      'blob': b64(await _seal(_channelKey!,
-          me._revealV3(group: group, pqKey: pqKey, sealKey: sealKey))),
+      'blob': b64(
+        await _seal(
+          _channelKey!,
+          me._revealV3(group: group, pqKey: pqKey, sealKey: sealKey),
+        ),
+      ),
     };
   }
 
@@ -1428,23 +1586,35 @@ class ConnectInviterV3 {
     if (key == null) {
       throw const ConnectAbort('complete() before open(): out of order');
     }
-    final (peer, echo, peerPq, peerSeal) =
-        await _openRevealV3(key, reveal, readGroup: group != null);
+    final (peer, echo, peerPq, peerSeal) = await _openRevealV3(
+      key,
+      reveal,
+      readGroup: group != null,
+    );
     if (!constantTimeEquals(
-        await peer._commitmentV3(
-            _peerEph!, _peerCt!, (await code.inviteKey())!),
-        _peerCommitment!)) {
+      await peer._commitmentV3(_peerEph!, _peerCt!, (await code.inviteKey())!),
+      _peerCommitment!,
+    )) {
       throw const ConnectAbort(
-          'the other side revealed something it had not committed to');
+        'the other side revealed something it had not committed to',
+      );
     }
     if (echo != null && echo != group) {
       throw const ConnectAbort(
-          'the other side read a different group bit from the one sent');
+        'the other side read a different group bit from the one sent',
+      );
     }
     return ConnectSessionV3(
       channelKey: key,
-      sas: await _deriveSasV3(concatBytes([_dh!, _k!]), me, ephPub, peer,
-          _peerEph!, kemEk, _peerCt!),
+      sas: await _deriveSasV3(
+        concatBytes([_dh!, _k!]),
+        me,
+        ephPub,
+        peer,
+        _peerEph!,
+        kemEk,
+        _peerCt!,
+      ),
       peer: peer,
       group: echo,
       peerPqKey: peerPq,
@@ -1466,18 +1636,19 @@ class ConnectAcceptorV3 {
   final Uint8List _ephSeed, _ephPub, _peerCommitment, _peerEk, _m, _ct, _k;
 
   ConnectAcceptorV3._(
-      this.me,
-      this.code,
-      this.pqKey,
-      this.sealKey,
-      this._ephSeed,
-      this._ephPub,
-      this._peerCommitment,
-      this._peerEk,
-      this._m,
-      this._ct,
-      this._k,
-      this.groupAware);
+    this.me,
+    this.code,
+    this.pqKey,
+    this.sealKey,
+    this._ephSeed,
+    this._ephPub,
+    this._peerCommitment,
+    this._peerEk,
+    this._m,
+    this._ct,
+    this._k,
+    this.groupAware,
+  );
 
   Uint8List get ephPub => _ephPub;
 
@@ -1498,49 +1669,62 @@ class ConnectAcceptorV3 {
         if (groupAware) 'ga': true,
       };
 
-  static Future<ConnectAcceptorV3> fromJson(Map<String, Object?> j,
-      {required ConnectCode code}) async {
+  static Future<ConnectAcceptorV3> fromJson(
+    Map<String, Object?> j, {
+    required ConnectCode code,
+  }) async {
     if (code.version != 3) {
       throw ArgumentError.value(
-          code.version, 'code', 'a version-3 ceremony needs a version-3 invite');
+        code.version,
+        'code',
+        'a version-3 ceremony needs a version-3 invite',
+      );
     }
-    final me = await ConnectIdentity.fromCode(j['me'] as String,
-        displayName: j['name'] as String?);
+    final me = await ConnectIdentity.fromCode(
+      j['me'] as String,
+      displayName: j['name'] as String?,
+    );
     final seed = unb64(j['eph'] as String);
     final pub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes,
+    );
     final peerEk = unb64(j['peerEk'] as String);
     final m = unb64(j['m'] as String);
     final (ct, k) = pqEncapsulate(peerEk, m: m);
     final pqk = j['pqk'];
     return ConnectAcceptorV3._(
-        me,
-        code,
-        pqk is String ? unb64(pqk) : null,
-        unb64(j['seal'] as String),
-        seed,
-        pub,
-        unb64(j['peerC'] as String),
-        peerEk,
-        m,
-        ct,
-        k,
-        j['ga'] == true);
+      me,
+      code,
+      pqk is String ? unb64(pqk) : null,
+      unb64(j['seal'] as String),
+      seed,
+      pub,
+      unb64(j['peerC'] as String),
+      peerEk,
+      m,
+      ct,
+      k,
+      j['ga'] == true,
+    );
   }
 
   /// Message 2: a fresh ephemeral, an encapsulation to the inviter's KEM key
   /// and this side's commitment, which covers the ciphertext's hash — all
   /// chosen holding only a hash of the inviter's opening.
   static Future<(Map<String, Object?>, ConnectAcceptorV3)> reply(
-      Map<String, Object?> commit,
-      {required ConnectIdentity me,
-      required ConnectCode code,
-      required List<int> sealKey,
-      List<int>? pqKey,
-      bool groupAware = false}) async {
+    Map<String, Object?> commit, {
+    required ConnectIdentity me,
+    required ConnectCode code,
+    required List<int> sealKey,
+    List<int>? pqKey,
+    bool groupAware = false,
+  }) async {
     if (code.version != 3) {
       throw ArgumentError.value(
-          code.version, 'code', 'a version-3 ceremony needs a version-3 invite');
+        code.version,
+        'code',
+        'a version-3 ceremony needs a version-3 invite',
+      );
     }
     checkConnectOwnKeysV3(me, sealKey: sealKey, pqKey: pqKey);
     final c = _need(commit, 'c');
@@ -1551,22 +1735,24 @@ class ConnectAcceptorV3 {
     }
     final seed = randomBytes(32);
     final pub = Uint8List.fromList(
-        (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes);
+      (await (await _x.newKeyPairFromSeed(seed)).extractPublicKey()).bytes,
+    );
     final m = randomBytes(32);
     final (ct, k) = pqEncapsulate(ek, m: m);
     final acceptor = ConnectAcceptorV3._(
-        me,
-        code,
-        pqKey == null ? null : Uint8List.fromList(pqKey),
-        Uint8List.fromList(sealKey),
-        seed,
-        pub,
-        c,
-        ek,
-        m,
-        ct,
-        k,
-        groupAware);
+      me,
+      code,
+      pqKey == null ? null : Uint8List.fromList(pqKey),
+      Uint8List.fromList(sealKey),
+      seed,
+      pub,
+      c,
+      ek,
+      m,
+      ct,
+      k,
+      groupAware,
+    );
     return (
       {
         'ephx': b64(pub),
@@ -1581,28 +1767,39 @@ class ConnectAcceptorV3 {
   /// channel, check it against the commitment of message 1 — which covers the
   /// KEM key this side encapsulated to — and reveal this side.
   Future<(Map<String, Object?>, ConnectSessionV3)> accept(
-      Map<String, Object?> open) async {
+    Map<String, Object?> open,
+  ) async {
     final eph = _need(open, 'ephx');
     if (eph.length != 32) throw const ConnectAbort('malformed opening');
     final inviteKey = (await code.inviteKey())!;
     final dh = await _dhOf(_ephSeed, eph);
     final ikm = concatBytes([dh, _k]);
     final key = await _deriveChannelKeyV3(ikm, inviteKey);
-    final (peer, group, peerPq, peerSeal) =
-        await _openRevealV3(key, open, readGroup: groupAware);
+    final (peer, group, peerPq, peerSeal) = await _openRevealV3(
+      key,
+      open,
+      readGroup: groupAware,
+    );
     if (!constantTimeEquals(
-        await peer._commitmentV3(eph, _peerEk, inviteKey), _peerCommitment)) {
+      await peer._commitmentV3(eph, _peerEk, inviteKey),
+      _peerCommitment,
+    )) {
       throw const ConnectAbort(
-          'the other side revealed something it had not committed to');
+        'the other side revealed something it had not committed to',
+      );
     }
     return (
       {
-        'blob': b64(await _seal(
+        'blob': b64(
+          await _seal(
             key,
             me._revealV3(
-                group: groupAware ? (group ?? false) : null,
-                pqKey: pqKey,
-                sealKey: sealKey)))
+              group: groupAware ? (group ?? false) : null,
+              pqKey: pqKey,
+              sealKey: sealKey,
+            ),
+          ),
+        ),
       },
       ConnectSessionV3(
         channelKey: key,

@@ -114,8 +114,10 @@ import 'package:z_protocol/z_protocol.dart';
 // side sends next — often nothing but a receipt. This suite is about proofs
 // and claims, not about when a tick turns, so its devices answer within
 // 300 ms, as every device did before phase 41.
-const promptReceipts =
-    ReceiptTiming(floor: Duration.zero, ceiling: Duration(milliseconds: 300));
+const promptReceipts = ReceiptTiming(
+  floor: Duration.zero,
+  ceiling: Duration(milliseconds: 300),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -128,8 +130,9 @@ void main() {
   late Process log;
   late int logPort;
   late Uint8List logPub;
-  final logSeed =
-      Uint8List.fromList(List<int>.generate(32, (i) => (i * 29 + 3) & 0xff));
+  final logSeed = Uint8List.fromList(
+    List<int>.generate(32, (i) => (i * 29 + 3) & 0xff),
+  );
   // The clients that use it; every other client here has no log reachable.
   final withLog = <String>{};
   final dirs = <String, Directory>{};
@@ -152,27 +155,33 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = probe.port;
     await probe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory:
-            '${Directory.current.parent.path}${Platform.pathSeparator}server',
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory:
+          '${Directory.current.parent.path}${Platform.pathSeparator}server',
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     final logProbe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     logPort = logProbe.port;
     await logProbe.close();
-    log = await Process.start('node', ['server.js'],
-        workingDirectory:
-            '${Directory.current.parent.path}${Platform.pathSeparator}kt',
-        environment: {
-          'KT_SEED': [
-            for (final b in logSeed) b.toRadixString(16).padLeft(2, '0')
-          ].join(),
-          'KT_EPHEMERAL': '1',
-          'KT_PORT': '$logPort',
-          'PUBLISH_PER_MIN': '1000000',
-          'PUBLISH_PER_MIN_TOTAL': '1000000',
-          'PUBLISH_PER_ACCT_PER_DAY': '1000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
-        });
+    log = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory:
+          '${Directory.current.parent.path}${Platform.pathSeparator}kt',
+      environment: {
+        'KT_SEED': [
+          for (final b in logSeed) b.toRadixString(16).padLeft(2, '0'),
+        ].join(),
+        'KT_EPHEMERAL': '1',
+        'KT_PORT': '$logPort',
+        'PUBLISH_PER_MIN': '1000000',
+        'PUBLISH_PER_MIN_TOTAL': '1000000',
+        'PUBLISH_PER_ACCT_PER_DAY': '1000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
+      },
+    );
     log.stdout.drain<void>();
     log.stderr.drain<void>();
     final kp = await Ed25519().newKeyPairFromSeed(logSeed);
@@ -181,8 +190,9 @@ void main() {
       var ok = false;
       for (var i = 0; i < 100 && !ok; i++) {
         try {
-          final res = await (await HttpClient()
-                  .getUrl(Uri.parse('http://127.0.0.1:$p/health')))
+          final res = await (await HttpClient().getUrl(
+            Uri.parse('http://127.0.0.1:$p/health'),
+          ))
               .close();
           await res.drain<void>();
           ok = res.statusCode == 200;
@@ -208,44 +218,52 @@ void main() {
   Future<ChatService> run(String name, Vault vault, ZIdentity id) {
     final ready = Completer<ChatService>();
     ChatService? made;
-    runZonedGuarded(() async {
-      try {
-        final svc = await ChatService.init(
-          vault: vault,
-          identity: id,
-          displayName: name,
-          transport: Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port'),
-          // ADR 0022 is what this file tests: proofs, claims and patch 41's
-          // first-come rule, on dual-signed lists. The v2-only move (ADR 0029)
-          // is a separate concern with its own tests; left on, its one-time
-          // version bump once the gate opens lands on top of the versions
-          // these criteria count, so every account here keeps the switch
-          // thrown and the list stays dual-signed.
-          signDevlistV2Only: false,
-          receiptTiming: promptReceipts,
-          ktConfig: withLog.contains(name)
-              ? KtConfig(
-                  logUrl: 'http://127.0.0.1:$logPort', logPubB64: b64(logPub))
-              : KtConfig.defaults,
-        );
-        made = svc;
-        // The log is checked when a criterion says so, not on a timer.
-        if (withLog.contains(name)) svc.kt.scheduled = false;
-        live.add(svc);
-        ready.complete(svc);
-      } catch (e, st) {
-        ready.completeError(e, st);
-      }
-    }, (e, st) {
-      final svc = made;
-      if (svc != null &&
-          stopped.contains(svc) &&
-          e is DatabaseException &&
-          e.isDatabaseClosedError()) {
-        return;
-      }
-      strays.add('$name: $e\n$st');
-    });
+    runZonedGuarded(
+      () async {
+        try {
+          final svc = await ChatService.init(
+            vault: vault,
+            identity: id,
+            displayName: name,
+            transport: Transport(
+              identity: id,
+              serverUrl: 'ws://127.0.0.1:$port',
+            ),
+            // ADR 0022 is what this file tests: proofs, claims and patch 41's
+            // first-come rule, on dual-signed lists. The v2-only move (ADR 0029)
+            // is a separate concern with its own tests; left on, its one-time
+            // version bump once the gate opens lands on top of the versions
+            // these criteria count, so every account here keeps the switch
+            // thrown and the list stays dual-signed.
+            signDevlistV2Only: false,
+            receiptTiming: promptReceipts,
+            ktConfig: withLog.contains(name)
+                ? KtConfig(
+                    logUrl: 'http://127.0.0.1:$logPort',
+                    logPubB64: b64(logPub),
+                  )
+                : KtConfig.defaults,
+          );
+          made = svc;
+          // The log is checked when a criterion says so, not on a timer.
+          if (withLog.contains(name)) svc.kt.scheduled = false;
+          live.add(svc);
+          ready.complete(svc);
+        } catch (e, st) {
+          ready.completeError(e, st);
+        }
+      },
+      (e, st) {
+        final svc = made;
+        if (svc != null &&
+            stopped.contains(svc) &&
+            e is DatabaseException &&
+            e.isDatabaseClosedError()) {
+          return;
+        }
+        strays.add('$name: $e\n$st');
+      },
+    );
     return ready.future;
   }
 
@@ -253,8 +271,9 @@ void main() {
   /// [stop] — a linked device's included, which keeps its account.
   Future<ChatService> start(String name, {bool logged = false}) async {
     if (logged) withLog.add(name);
-    final dir =
-        dirs[name] ??= await Directory.systemTemp.createTemp('z_pop_$name');
+    final dir = dirs[name] ??= await Directory.systemTemp.createTemp(
+      'z_pop_$name',
+    );
     final vault = await Vault.open(rootOverride: dir);
     final stored = await vault.kvGet('identity');
     final ZIdentity id;
@@ -263,7 +282,8 @@ void main() {
       await vault.kvPut('identity', jsonEncode(id.toJson()));
     } else {
       id = await ZIdentity.fromJson(
-          (jsonDecode(stored) as Map).cast<String, Object?>());
+        (jsonDecode(stored) as Map).cast<String, Object?>(),
+      );
     }
     return run(name, vault, id);
   }
@@ -273,15 +293,22 @@ void main() {
   /// (`addMyDevice`). Its certificate carries no proof: the root signs it
   /// and cannot make one.
   Future<({ChatService svc, DeviceCertificate cert})> linkedTo(
-      ChatService host, String name, {bool logged = false}) async {
+    ChatService host,
+    String name, {
+    bool logged = false,
+  }) async {
     if (logged) withLog.add(name);
     final account = await host.accountIdentity();
     final ml = await host.pqAccountPublic();
     final devId = await ZIdentity.generate();
     final cert = await account.signDeviceCert(
-        deviceEdPub: devId.edPub, deviceXPub: devId.xPub, deviceId: name);
-    final dir =
-        dirs[name] = await Directory.systemTemp.createTemp('z_pop_$name');
+      deviceEdPub: devId.edPub,
+      deviceXPub: devId.xPub,
+      deviceId: name,
+    );
+    final dir = dirs[name] = await Directory.systemTemp.createTemp(
+      'z_pop_$name',
+    );
     final vault = await Vault.open(rootOverride: dir);
     await vault.kvPut('identity', jsonEncode(devId.toJson()));
     final enrolled = await AccountIdentity.fromEnrollment(
@@ -293,8 +320,11 @@ void main() {
       deviceCert: cert,
     );
     await vault.kvPut('account', jsonEncode(enrolled.toJson()));
-    await vault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([account.deviceCert.toJson()]),
+      sensitive: false,
+    );
     return (svc: await run(name, vault, devId), cert: cert);
   }
 
@@ -306,9 +336,11 @@ void main() {
     await svc.vault.db.close();
   }
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {required String what,
-      Duration timeout = const Duration(seconds: 30)}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    required String what,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -322,9 +354,11 @@ void main() {
   /// polls until [cond] holds or [timeout] passes and returns either way, so
   /// that a build on which the condition never comes true — the base this
   /// was written against — reaches that `expect` and says what it found.
-  Future<void> upTo(FutureOr<bool> Function() cond,
-      {required String what,
-      Duration timeout = const Duration(seconds: 20)}) async {
+  Future<void> upTo(
+    FutureOr<bool> Function() cond, {
+    required String what,
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -350,18 +384,25 @@ void main() {
     await a.sendText(b.myRid, 'hello ${b.displayName}');
     await b.sendText(a.myRid, 'hello ${a.displayName}');
     await waitUntil(
-        () =>
-            received(a, b.myRid, 'hello ${a.displayName}') &&
-            received(b, a.myRid, 'hello ${b.displayName}'),
-        what: '${a.displayName} and ${b.displayName} have spoken');
+      () =>
+          received(a, b.myRid, 'hello ${a.displayName}') &&
+          received(b, a.myRid, 'hello ${b.displayName}'),
+      what: '${a.displayName} and ${b.displayName} have spoken',
+    );
   }
 
   /// [from] says [text] to [to], and it arrives — filed under [asRid].
-  Future<void> heard(ChatService from, ChatService to, String asRid,
-      String text) async {
+  Future<void> heard(
+    ChatService from,
+    ChatService to,
+    String asRid,
+    String text,
+  ) async {
     await from.sendText(to.myRid, text);
-    await waitUntil(() => received(to, asRid, text),
-        what: '"$text" reaches ${to.displayName}');
+    await waitUntil(
+      () => received(to, asRid, text),
+      what: '"$text" reaches ${to.displayName}',
+    );
   }
 
   /// The list [svc] holds installed for [rid]'s account, as stored.
@@ -371,24 +412,37 @@ void main() {
   /// [claimant]'s own devices plus a device under [keysOf]'s public keys,
   /// signed by [claimant]'s account at [version] — what a modified client
   /// can sign, since the account signs whatever certificate it is handed.
-  Future<SignedDeviceList> claim(ChatService claimant,
-      ({Uint8List edPub, Uint8List xPub}) keysOf, int version) async {
+  Future<SignedDeviceList> claim(
+    ChatService claimant,
+    ({Uint8List edPub, Uint8List xPub}) keysOf,
+    int version,
+  ) async {
     final acct = await claimant.accountIdentity();
     final crafted = await acct.signDeviceCert(
-        deviceEdPub: keysOf.edPub, deviceXPub: keysOf.xPub, deviceId: 'extra');
-    return acct.signDeviceList(
-        [...await claimant.myFullDeviceList(), crafted], version);
+      deviceEdPub: keysOf.edPub,
+      deviceXPub: keysOf.xPub,
+      deviceId: 'extra',
+    );
+    return acct.signDeviceList([
+      ...await claimant.myFullDeviceList(),
+      crafted,
+    ], version);
   }
 
   Future<void> sendList(
-          ChatService from, ChatService to, SignedDeviceList list) =>
+    ChatService from,
+    ChatService to,
+    SignedDeviceList list,
+  ) =>
       from.debugSendRawInner(
-          to.myRid,
-          InnerMessage(
-              kind: 'devlist',
-              mid: newMessageId(),
-              ts: DateTime.now().millisecondsSinceEpoch,
-              data: {'list': jsonEncode(list.toJson())}));
+        to.myRid,
+        InnerMessage(
+          kind: 'devlist',
+          mid: newMessageId(),
+          ts: DateTime.now().millisecondsSinceEpoch,
+          data: {'list': jsonEncode(list.toJson())},
+        ),
+      );
 
   ({Uint8List edPub, Uint8List xPub}) keysOfCert(DeviceCertificate c) =>
       (edPub: c.deviceEdPub, xPub: c.deviceXPub);
@@ -405,8 +459,9 @@ void main() {
   /// Waits for [svc] to refuse a list from [rid] for naming a device held
   /// elsewhere: the alert that refusal raises.
   Future<void> refused(ChatService svc, String rid) => waitUntil(
-      () => isSharedDeviceAlert(svc.contactDevlistAlerts[rid]),
-      what: '${svc.displayName} refuses the list from $rid');
+        () => isSharedDeviceAlert(svc.contactDevlistAlerts[rid]),
+        what: '${svc.displayName} refuses the list from $rid',
+      );
 
   /// Whether [host]'s root holds a proof of possession for its linked
   /// device [deviceRid] — read from the certificates it holds, in the form
@@ -433,11 +488,19 @@ void main() {
     // laptop's own code — and Mal lists them at once.
     final laptop = await linkedTo(bob, 'bob1laptop');
     final laptopRid = await laptop.cert.routingId();
-    await sendList(mal, vic,
-        await claim(mal, keysOfCert(laptop.cert),
-            await vic.heldContactListVersion(mal.myRid) + 1));
-    await waitUntil(() => vic.debugListedDeviceOwner(laptopRid) == mal.myRid,
-        what: "Mal's claim installed: nothing held contradicted it");
+    await sendList(
+      mal,
+      vic,
+      await claim(
+        mal,
+        keysOfCert(laptop.cert),
+        await vic.heldContactListVersion(mal.myRid) + 1,
+      ),
+    );
+    await waitUntil(
+      () => vic.debugListedDeviceOwner(laptopRid) == mal.myRid,
+      what: "Mal's claim installed: nothing held contradicted it",
+    );
 
     // Bob lists his laptop. The root has no proof from it yet, so the list
     // proves nothing, and here it is the one refused: first come.
@@ -447,23 +510,39 @@ void main() {
     expect(await vic.heldContactListVersion(bob.myRid), 1);
 
     // The laptop hands its proof to Bob's root when Bob's list reaches it.
-    await upTo(() => rootHoldsProof(bob, laptopRid),
-        what: "Bob's root holds the laptop's proof");
+    await upTo(
+      () => rootHoldsProof(bob, laptopRid),
+      what: "Bob's root holds the laptop's proof",
+    );
     // Vic's next message to Bob echoes the list she holds for him — the one
     // before the laptop — and Bob's root hands the list over again: the same
     // version, carrying the proof now.
     await vic.sendText(bob.myRid, 'still there?');
-    await upTo(() => vic.debugListedDeviceOwner(laptopRid) == bob.myRid,
-        what: "Vic holds the laptop for Bob");
-    expect(vic.debugListedDeviceOwner(laptopRid), bob.myRid,
-        reason: 'a claim that arrived first is withdrawn once the device '
-            'proves whose it is');
-    expect(await vic.heldContactListVersion(bob.myRid), 2,
-        reason: "Bob's list installed");
-    expect(alertOn(vic, mal.myRid), (k: 'dl_claimed', with_: bob.myRid),
-        reason: "Mal's chat says whose device it proved to be");
-    expect(vic.contactDevlistAlerts[bob.myRid], isNull,
-        reason: "the refusal of Bob's list is superseded");
+    await upTo(
+      () => vic.debugListedDeviceOwner(laptopRid) == bob.myRid,
+      what: "Vic holds the laptop for Bob",
+    );
+    expect(
+      vic.debugListedDeviceOwner(laptopRid),
+      bob.myRid,
+      reason: 'a claim that arrived first is withdrawn once the device '
+          'proves whose it is',
+    );
+    expect(
+      await vic.heldContactListVersion(bob.myRid),
+      2,
+      reason: "Bob's list installed",
+    );
+    expect(
+      alertOn(vic, mal.myRid),
+      (k: 'dl_claimed', with_: bob.myRid),
+      reason: "Mal's chat says whose device it proved to be",
+    );
+    expect(
+      vic.contactDevlistAlerts[bob.myRid],
+      isNull,
+      reason: "the refusal of Bob's list is superseded",
+    );
 
     // The laptop is Bob's, both ways, and never Mal's.
     await waitUntil(() => linked(laptop.svc), what: 'the laptop connected');
@@ -483,42 +562,58 @@ void main() {
     await vic.addMyDevice(laptop.cert);
     await introduce(vic, mal);
     await waitUntil(
-        () =>
-            laptop.svc.contacts.containsKey(mal.myRid) &&
-            mal.debugListedDeviceOwner(laptop.svc.myRid) == vic.myRid,
-        what: "the laptop knows Mal, and Mal holds Vic's list with it");
+      () =>
+          laptop.svc.contacts.containsKey(mal.myRid) &&
+          mal.debugListedDeviceOwner(laptop.svc.myRid) == vic.myRid,
+      what: "the laptop knows Mal, and Mal holds Vic's list with it",
+    );
     // A tablet Vic is about to link. Mal has its keys first and lists them;
     // his list reaches Vic's phone and Vic's laptop.
     final tabletId = await ZIdentity.generate();
     final tabletCert = await (await vic.accountIdentity()).signDeviceCert(
-        deviceEdPub: tabletId.edPub,
-        deviceXPub: tabletId.xPub,
-        deviceId: 'tablet');
+      deviceEdPub: tabletId.edPub,
+      deviceXPub: tabletId.xPub,
+      deviceId: 'tablet',
+    );
     final tabletRid = await tabletCert.routingId();
-    await sendList(mal, vic,
-        await claim(mal, keysOfCert(tabletCert),
-            await vic.heldContactListVersion(mal.myRid) + 1));
+    await sendList(
+      mal,
+      vic,
+      await claim(
+        mal,
+        keysOfCert(tabletCert),
+        await vic.heldContactListVersion(mal.myRid) + 1,
+      ),
+    );
     await waitUntil(
-        () =>
-            vic.debugListedDeviceOwner(tabletRid) == mal.myRid &&
-            laptop.svc.debugListedDeviceOwner(tabletRid) == mal.myRid,
-        what: "Mal's claim installed on both of Vic's devices");
+      () =>
+          vic.debugListedDeviceOwner(tabletRid) == mal.myRid &&
+          laptop.svc.debugListedDeviceOwner(tabletRid) == mal.myRid,
+      what: "Mal's claim installed on both of Vic's devices",
+    );
 
     // Vic links the tablet: the phone lists it, and the laptop learns it
     // from the phone's list.
     await vic.addMyDevice(tabletCert);
     // On each, the routing changes first and the alert is written last.
     await upTo(
-        () =>
-            vic.debugListedDeviceOwner(tabletRid) == null &&
-            laptop.svc.debugListedDeviceOwner(tabletRid) == null &&
-            alertOn(vic, mal.myRid).k == 'dl_shared_mine' &&
-            alertOn(laptop.svc, mal.myRid).k == 'dl_shared_mine',
-        what: "the claim withdrawn on both of Vic's devices, and said");
-    expect(vic.debugListedDeviceOwner(tabletRid), isNull,
-        reason: 'the phone: the tablet is mine, whoever listed it first');
-    expect(laptop.svc.debugListedDeviceOwner(tabletRid), isNull,
-        reason: "the laptop, once its account's list names the tablet");
+      () =>
+          vic.debugListedDeviceOwner(tabletRid) == null &&
+          laptop.svc.debugListedDeviceOwner(tabletRid) == null &&
+          alertOn(vic, mal.myRid).k == 'dl_shared_mine' &&
+          alertOn(laptop.svc, mal.myRid).k == 'dl_shared_mine',
+      what: "the claim withdrawn on both of Vic's devices, and said",
+    );
+    expect(
+      vic.debugListedDeviceOwner(tabletRid),
+      isNull,
+      reason: 'the phone: the tablet is mine, whoever listed it first',
+    );
+    expect(
+      laptop.svc.debugListedDeviceOwner(tabletRid),
+      isNull,
+      reason: "the laptop, once its account's list names the tablet",
+    );
     for (final s in [vic, laptop.svc]) {
       expect(alertOn(s, mal.myRid).k, 'dl_shared_mine', reason: s.displayName);
     }
@@ -536,56 +631,90 @@ void main() {
     laptop.svc.debugNoDevicePop = true; // a build from before ADR 0022
     final laptopRid = await laptop.cert.routingId();
     await bob.addMyDevice(laptop.cert);
-    await waitUntil(() => vic.debugListedDeviceOwner(laptopRid) == bob.myRid,
-        what: "Vic installs Bob's list with the laptop");
     await waitUntil(
-        () async => await laptop.svc.vault.kvGet('own_list_json') != null,
-        what: "the laptop learned its account's list");
-    expect(vic.debugProvenDevice(laptopRid), isNull,
-        reason: 'nothing proven: the old build made no proof');
+      () => vic.debugListedDeviceOwner(laptopRid) == bob.myRid,
+      what: "Vic installs Bob's list with the laptop",
+    );
+    await waitUntil(
+      () async => await laptop.svc.vault.kvGet('own_list_json') != null,
+      what: "the laptop learned its account's list",
+    );
+    expect(
+      vic.debugProvenDevice(laptopRid),
+      isNull,
+      reason: 'nothing proven: the old build made no proof',
+    );
     expect(await rootHoldsProof(bob, laptopRid), isFalse);
 
     // The laptop updated: the same vault, a build that makes proofs.
     await stop(laptop.svc);
     final updated = await start('bob3laptop');
-    await waitUntil(() => rootHoldsProof(bob, laptopRid),
-        what: "Bob's root holds the laptop's proof");
+    await waitUntil(
+      () => rootHoldsProof(bob, laptopRid),
+      what: "Bob's root holds the laptop's proof",
+    );
     final held = (await bob.linkedDevices()).single;
-    expect(held.pop, await (await updated.accountIdentity()).devicePop(),
-        reason: "the laptop's own signature");
+    expect(
+      held.pop,
+      await (await updated.accountIdentity()).devicePop(),
+      reason: "the laptop's own signature",
+    );
     expect(await held.provesPossession(bobAcct), isTrue);
-    expect(await vic.heldContactListVersion(bob.myRid), 2,
-        reason: 'nothing re-signed or sent for it');
+    expect(
+      await vic.heldContactListVersion(bob.myRid),
+      2,
+      reason: 'nothing re-signed or sent for it',
+    );
     expect(vic.debugProvenDevice(laptopRid), isNull);
 
     // The account's next list: Bob links a tablet, and the list carries the
     // laptop's proof to Vic.
     final tablet = await ZIdentity.generate();
-    await bob.addMyDevice(await (await bob.accountIdentity()).signDeviceCert(
-        deviceEdPub: tablet.edPub, deviceXPub: tablet.xPub, deviceId: 'tablet'));
+    await bob.addMyDevice(
+      await (await bob.accountIdentity()).signDeviceCert(
+        deviceEdPub: tablet.edPub,
+        deviceXPub: tablet.xPub,
+        deviceId: 'tablet',
+      ),
+    );
     await waitUntil(
-        () async =>
-            await vic.heldContactListVersion(bob.myRid) == 3 &&
-            vic.debugProvenDevice(laptopRid) != null,
-        what: "Vic installs Bob's next list, and holds the laptop proven");
-    expect(vic.debugProvenDevice(laptopRid), (acct: b64(bobAcct), inList: true));
+      () async =>
+          await vic.heldContactListVersion(bob.myRid) == 3 &&
+          vic.debugProvenDevice(laptopRid) != null,
+      what: "Vic installs Bob's next list, and holds the laptop proven",
+    );
+    expect(vic.debugProvenDevice(laptopRid), (
+      acct: b64(bobAcct),
+      inList: true,
+    ));
     final list = SignedDeviceList.fromJson(
-        (jsonDecode((await heldRow(vic, bob.myRid))!) as Map)
-            .cast<String, Object?>());
-    final carried =
-        list.devices.firstWhere((d) => b64(d.deviceEdPub) == b64(held.deviceEdPub));
+      (jsonDecode((await heldRow(vic, bob.myRid))!) as Map)
+          .cast<String, Object?>(),
+    );
+    final carried = list.devices.firstWhere(
+      (d) => b64(d.deviceEdPub) == b64(held.deviceEdPub),
+    );
     expect(carried.pop, held.pop);
-    expect(vic.debugProvenDevice(await tablet.routingId()), isNull,
-        reason: 'the tablet has no client and has proved nothing');
-    expect(vic.debugProvenDevice(bob.myRid), (acct: b64(bobAcct), inList: true),
-        reason: "the root's own device proves it with its certificate");
+    expect(
+      vic.debugProvenDevice(await tablet.routingId()),
+      isNull,
+      reason: 'the tablet has no client and has proved nothing',
+    );
+    expect(
+      vic.debugProvenDevice(bob.myRid),
+      (acct: b64(bobAcct), inList: true),
+      reason: "the root's own device proves it with its certificate",
+    );
     // And the laptop's own copy of its account's list carries its proof.
     await waitUntil(
-        () async =>
-            (await updated.vault.kvGet('own_list_json'))
-                ?.contains(b64(held.pop!)) ==
-            true,
-        what: "the laptop's copy of the list carries its proof");
+      () async =>
+          (await updated.vault.kvGet(
+            'own_list_json',
+          ))
+              ?.contains(b64(held.pop!)) ==
+          true,
+      what: "the laptop's copy of the list carries its proof",
+    );
   });
 
   test(
@@ -598,23 +727,34 @@ void main() {
     laptop.svc.debugNoDevicePop = true;
     final laptopRid = await laptop.cert.routingId();
     await bob.addMyDevice(laptop.cert);
-    await waitUntil(() => vic.debugListedDeviceOwner(laptopRid) == bob.myRid,
-        what: "Vic installs Bob's list with the old laptop");
+    await waitUntil(
+      () => vic.debugListedDeviceOwner(laptopRid) == bob.myRid,
+      what: "Vic installs Bob's list with the old laptop",
+    );
     await waitUntil(() => linked(laptop.svc), what: 'the laptop connected');
     await laptop.svc.addContactFromCode(await vic.myContactCode());
     await heard(laptop.svc, vic, bob.myRid, 'from the old laptop');
     await vic.sendText(bob.myRid, 'to all of you');
-    await waitUntil(() => received(laptop.svc, vic.myRid, 'to all of you'),
-        what: 'the old laptop is reached');
+    await waitUntil(
+      () => received(laptop.svc, vic.myRid, 'to all of you'),
+      what: 'the old laptop is reached',
+    );
 
     // Bob's next list, still without the laptop's proof, installs: nothing
     // was ever proven for it, so nothing is required.
     final tablet = await ZIdentity.generate();
-    await bob.addMyDevice(await (await bob.accountIdentity()).signDeviceCert(
-        deviceEdPub: tablet.edPub, deviceXPub: tablet.xPub, deviceId: 'tablet'));
+    await bob.addMyDevice(
+      await (await bob.accountIdentity()).signDeviceCert(
+        deviceEdPub: tablet.edPub,
+        deviceXPub: tablet.xPub,
+        deviceId: 'tablet',
+      ),
+    );
     final tabletRid = await tablet.routingId();
-    await waitUntil(() => vic.debugListedDeviceOwner(tabletRid) == bob.myRid,
-        what: "Vic installs Bob's next list");
+    await waitUntil(
+      () => vic.debugListedDeviceOwner(tabletRid) == bob.myRid,
+      what: "Vic installs Bob's next list",
+    );
     expect(vic.debugListedDeviceOwner(laptopRid), bob.myRid);
     expect(vic.debugProvenDevice(laptopRid), isNull);
     expect(vic.contactDevlistAlerts[bob.myRid], isNull);
@@ -633,21 +773,33 @@ void main() {
     laptop.svc.debugNoDevicePop = true;
     final laptopRid = await laptop.cert.routingId();
     await bob.addMyDevice(laptop.cert);
-    await waitUntil(() => vic.debugListedDeviceOwner(laptopRid) == bob.myRid,
-        what: "Vic holds the old laptop for Bob");
+    await waitUntil(
+      () => vic.debugListedDeviceOwner(laptopRid) == bob.myRid,
+      what: "Vic holds the old laptop for Bob",
+    );
 
     // Held for Bob: Mal's claim is refused, naming both, accusing neither.
     final malRow = await heldRow(vic, mal.myRid);
-    await sendList(mal, vic,
-        await claim(mal, keysOfCert(laptop.cert),
-            await vic.heldContactListVersion(mal.myRid) + 1));
+    await sendList(
+      mal,
+      vic,
+      await claim(
+        mal,
+        keysOfCert(laptop.cert),
+        await vic.heldContactListVersion(mal.myRid) + 1,
+      ),
+    );
     await refused(vic, mal.myRid);
     expect(alertOn(vic, mal.myRid), (k: 'dl_shared', with_: bob.myRid));
     expect(
-        devlistAlertText(
-            AppLocalizationsEn(), vic.contactDevlistAlerts[mal.myRid]!, 'mal5',
-            nameOf: (r) => vic.contacts[r]?.name),
-        contains('cannot tell which of them is right'));
+      devlistAlertText(
+        AppLocalizationsEn(),
+        vic.contactDevlistAlerts[mal.myRid]!,
+        'mal5',
+        nameOf: (r) => vic.contacts[r]?.name,
+      ),
+      contains('cannot tell which of them is right'),
+    );
     expect(await heldRow(vic, mal.myRid), malRow);
     expect(vic.debugListedDeviceOwner(laptopRid), bob.myRid);
 
@@ -656,13 +808,24 @@ void main() {
     await vic.acknowledgeContactDevlistAlert(mal.myRid);
     final tablet = await ZIdentity.generate();
     final tabletCert = await (await bob.accountIdentity()).signDeviceCert(
-        deviceEdPub: tablet.edPub, deviceXPub: tablet.xPub, deviceId: 'tablet');
+      deviceEdPub: tablet.edPub,
+      deviceXPub: tablet.xPub,
+      deviceId: 'tablet',
+    );
     final tabletRid = await tabletCert.routingId();
-    await sendList(mal, vic,
-        await claim(mal, keysOfCert(tabletCert),
-            await vic.heldContactListVersion(mal.myRid) + 1));
-    await waitUntil(() => vic.debugListedDeviceOwner(tabletRid) == mal.myRid,
-        what: "Mal's claim on the tablet installed first");
+    await sendList(
+      mal,
+      vic,
+      await claim(
+        mal,
+        keysOfCert(tabletCert),
+        await vic.heldContactListVersion(mal.myRid) + 1,
+      ),
+    );
+    await waitUntil(
+      () => vic.debugListedDeviceOwner(tabletRid) == mal.myRid,
+      what: "Mal's claim on the tablet installed first",
+    );
     await bob.addMyDevice(tabletCert);
     await refused(vic, bob.myRid);
     expect(alertOn(vic, bob.myRid), (k: 'dl_shared', with_: mal.myRid));
@@ -678,14 +841,18 @@ void main() {
     // over again directly.
     await vic.acknowledgeContactDevlistAlert(bob.myRid);
     final again = SignedDeviceList.fromJson(
-        (jsonDecode((await bob.vault.kvGet('own_list_json'))!) as Map)
-            .cast<String, Object?>());
+      (jsonDecode((await bob.vault.kvGet('own_list_json'))!) as Map)
+          .cast<String, Object?>(),
+    );
     expect(again.version, 3, reason: "Bob's list with the tablet");
     await sendList(bob, vic, again);
     await refused(vic, bob.myRid);
     expect(vic.debugListedDeviceOwner(tabletRid), mal.myRid);
-    expect(await vic.heldContactListVersion(bob.myRid), 2,
-        reason: "Bob's list with the tablet is not installed");
+    expect(
+      await vic.heldContactListVersion(bob.myRid),
+      2,
+      reason: "Bob's list with the tablet is not installed",
+    );
   });
 
   /// Bob's laptop, its client running, proven for Bob at [vic]: linked,
@@ -707,18 +874,28 @@ void main() {
     final laptop = await linkedTo(bob, name);
     final rid = await laptop.cert.routingId();
     await bob.addMyDevice(laptop.cert);
-    await waitUntil(() => rootHoldsProof(bob, rid),
-        what: "Bob's root holds the laptop's proof");
-    final tablet = await ZIdentity.generate();
-    await bob.addMyDevice(await (await bob.accountIdentity()).signDeviceCert(
-        deviceEdPub: tablet.edPub, deviceXPub: tablet.xPub, deviceId: 'tablet'));
-    await waitUntil(() => vic.debugProvenDevice(rid)?.inList == true,
-        what: "Vic holds the laptop proven for Bob");
     await waitUntil(
-        () async =>
-            await vic.heldContactListVersion(bob.myRid) ==
-            await bob.ownDeviceListVersion(),
-        what: "Vic holds Bob's current list, the tablet's");
+      () => rootHoldsProof(bob, rid),
+      what: "Bob's root holds the laptop's proof",
+    );
+    final tablet = await ZIdentity.generate();
+    await bob.addMyDevice(
+      await (await bob.accountIdentity()).signDeviceCert(
+        deviceEdPub: tablet.edPub,
+        deviceXPub: tablet.xPub,
+        deviceId: 'tablet',
+      ),
+    );
+    await waitUntil(
+      () => vic.debugProvenDevice(rid)?.inList == true,
+      what: "Vic holds the laptop proven for Bob",
+    );
+    await waitUntil(
+      () async =>
+          await vic.heldContactListVersion(bob.myRid) ==
+          await bob.ownDeviceListVersion(),
+      what: "Vic holds Bob's current list, the tablet's",
+    );
     return (laptop: laptop, rid: rid);
   }
 
@@ -733,35 +910,56 @@ void main() {
     final p = await provenLaptop(vic, bob, 'bob6laptop');
 
     final malRow = await heldRow(vic, mal.myRid);
-    await sendList(mal, vic,
-        await claim(mal, keysOfCert(p.laptop.cert),
-            await vic.heldContactListVersion(mal.myRid) + 1));
+    await sendList(
+      mal,
+      vic,
+      await claim(
+        mal,
+        keysOfCert(p.laptop.cert),
+        await vic.heldContactListVersion(mal.myRid) + 1,
+      ),
+    );
     await refused(vic, mal.myRid);
     expect(alertOn(vic, mal.myRid), (k: 'dl_claimed', with_: bob.myRid));
     final stored = vic.contactDevlistAlerts[mal.myRid]!;
     String? nameOf(String r) => vic.contacts[r]?.name;
-    final en = devlistAlertText(AppLocalizationsEn(), stored, 'mal6',
-        nameOf: nameOf);
-    final es = devlistAlertText(AppLocalizationsEs(), stored, 'mal6',
-        nameOf: nameOf);
+    final en = devlistAlertText(
+      AppLocalizationsEn(),
+      stored,
+      'mal6',
+      nameOf: nameOf,
+    );
+    final es = devlistAlertText(
+      AppLocalizationsEs(),
+      stored,
+      'mal6',
+      nameOf: nameOf,
+    );
     for (final text in [en, es]) {
       expect(text, allOf(contains('mal6'), contains('bob6')));
     }
     expect(en, contains('has proved it belongs to'));
-    expect(en, isNot(contains('cannot tell')),
-        reason: 'this time it can tell');
+    expect(en, isNot(contains('cannot tell')), reason: 'this time it can tell');
     expect(es, isNot(en), reason: 'translated, not copied');
     expect(await heldRow(vic, mal.myRid), malRow);
 
     // Bob drops the laptop. Nobody holds it here now, and it is still
     // Bob's: a device once proven is never accepted for another account.
     await bob.removeMyDevice(p.laptop.cert);
-    await waitUntil(() => vic.debugListedDeviceOwner(p.rid) == null,
-        what: "Vic installs Bob's list without the laptop");
+    await waitUntil(
+      () => vic.debugListedDeviceOwner(p.rid) == null,
+      what: "Vic installs Bob's list without the laptop",
+    );
     await vic.acknowledgeContactDevlistAlert(mal.myRid);
-    await sendList(mal, vic,
-        await claim(mal, keysOfCert(p.laptop.cert),
-            await vic.heldContactListVersion(mal.myRid) + 1));
+    await sendList(
+      mal,
+      vic,
+      await claim(
+        mal,
+        keysOfCert(p.laptop.cert),
+        await vic.heldContactListVersion(mal.myRid) + 1,
+      ),
+    );
     await refused(vic, mal.myRid);
     expect(alertOn(vic, mal.myRid), (k: 'dl_claimed', with_: bob.myRid));
     expect(vic.debugListedDeviceOwner(p.rid), isNull);
@@ -777,98 +975,128 @@ void main() {
       xPub: p.laptop.cert.deviceXPub,
       bindingSig: (await p.laptop.svc.identity.bundle()).bindingSig,
       pqCommit: await HybridPublicKey(
-              edPub: malAccount.accountEdPub,
-              mlPub: (await mal.pqAccountPublic())!)
-          .pqCommitment(),
+        edPub: malAccount.accountEdPub,
+        mlPub: (await mal.pqAccountPublic())!,
+      ).pqCommitment(),
       displayName: 'mal6',
       declaredAccountEdPub: malAccount.accountEdPub,
       deviceCert: await malAccount.signDeviceCert(
-          deviceEdPub: p.laptop.cert.deviceEdPub,
-          deviceXPub: p.laptop.cert.deviceXPub,
-          deviceId: 'extra'),
+        deviceEdPub: p.laptop.cert.deviceEdPub,
+        deviceXPub: p.laptop.cert.deviceXPub,
+        deviceId: 'extra',
+      ),
     ).encode();
-    expect(b64((await scanContactCode(forged)).accountEdPub),
-        b64(malAccount.accountEdPub),
-        reason: "a well-formed code, anchored to Mal's account");
+    expect(
+      b64((await scanContactCode(forged)).accountEdPub),
+      b64(malAccount.accountEdPub),
+      reason: "a well-formed code, anchored to Mal's account",
+    );
     await expectLater(
-        vic.addContactFromCode(forged), throwsA(isA<FormatException>()));
+      vic.addContactFromCode(forged),
+      throwsA(isA<FormatException>()),
+    );
     expect(vic.contacts.containsKey(p.rid), isFalse);
   });
 
   test(
-      "7. once a contact's list carried a device's proof, their list without "
-      'it is refused, in-band and from the log, and an honest one installs',
-      () async {
-    final vic = await start('vic7');
-    final bob = await start('bob7');
-    await introduce(vic, bob);
-    final p = await provenLaptop(vic, bob, 'bob7laptop');
-    final bobAccount = await bob.accountIdentity();
-    final held = await bob.myFullDeviceList();
-    final v = await vic.heldContactListVersion(bob.myRid);
-    final row = await heldRow(vic, bob.myRid);
-    expect(held.any((d) => d.pop != null), isTrue);
+    "7. once a contact's list carried a device's proof, their list without "
+    'it is refused, in-band and from the log, and an honest one installs',
+    () async {
+      final vic = await start('vic7');
+      final bob = await start('bob7');
+      await introduce(vic, bob);
+      final p = await provenLaptop(vic, bob, 'bob7laptop');
+      final bobAccount = await bob.accountIdentity();
+      final held = await bob.myFullDeviceList();
+      final v = await vic.heldContactListVersion(bob.myRid);
+      final row = await heldRow(vic, bob.myRid);
+      expect(held.any((d) => d.pop != null), isTrue);
 
-    final stripped = await bobAccount.signDeviceList(
-        [for (final d in held) d.withPop(null)], v + 1);
-    final otherX = (await ZIdentity.generate()).xPub;
-    final swappedCert = (await bobAccount.signDeviceCert(
-            deviceEdPub: p.laptop.cert.deviceEdPub,
-            deviceXPub: otherX,
-            deviceId: p.laptop.cert.deviceId))
-        .withPop(held.firstWhere((d) => d.pop != null).pop);
-    final swapped = await bobAccount.signDeviceList([
-      for (final d in held)
-        if (b64(d.deviceEdPub) == b64(p.laptop.cert.deviceEdPub))
-          swappedCert
-        else
-          d
-    ], v + 1);
-    expect(await stripped.verify(), isTrue,
-        reason: "well signed: Bob's account signed it");
-    expect(await swapped.verify(), isFalse,
-        reason: 'the old proof does not cover the new ratchet key');
-    final swappedBare = await bobAccount.signDeviceList([
-      for (final d in held)
-        if (b64(d.deviceEdPub) == b64(p.laptop.cert.deviceEdPub))
-          swappedCert.withPop(null)
-        else
-          d
-    ], v + 1);
+      final stripped = await bobAccount.signDeviceList([
+        for (final d in held) d.withPop(null),
+      ], v + 1);
+      final otherX = (await ZIdentity.generate()).xPub;
+      final swappedCert = (await bobAccount.signDeviceCert(
+        deviceEdPub: p.laptop.cert.deviceEdPub,
+        deviceXPub: otherX,
+        deviceId: p.laptop.cert.deviceId,
+      ))
+          .withPop(held.firstWhere((d) => d.pop != null).pop);
+      final swapped = await bobAccount.signDeviceList([
+        for (final d in held)
+          if (b64(d.deviceEdPub) == b64(p.laptop.cert.deviceEdPub))
+            swappedCert
+          else
+            d,
+      ], v + 1);
+      expect(
+        await stripped.verify(),
+        isTrue,
+        reason: "well signed: Bob's account signed it",
+      );
+      expect(
+        await swapped.verify(),
+        isFalse,
+        reason: 'the old proof does not cover the new ratchet key',
+      );
+      final swappedBare = await bobAccount.signDeviceList([
+        for (final d in held)
+          if (b64(d.deviceEdPub) == b64(p.laptop.cert.deviceEdPub))
+            swappedCert.withPop(null)
+          else
+            d,
+      ], v + 1);
 
-    final judged = vic.debugJudged = [];
-    for (final (what, list) in [
-      ('the proof taken off', stripped),
-      ('a ratchet key swapped under the old proof', swapped),
-      ('a ratchet key swapped, the proof taken off', swappedBare),
-    ]) {
-      // What this list's arrival is judged: Bob's root may hand Vic its own
-      // current list meanwhile, and that is judged too.
-      final from = judged.length;
-      Iterable<({String rid, int version, bool installed})> mine() => judged
-          .skip(from)
-          .where((j) => j.rid == bob.myRid && j.version == v + 1);
-      await sendList(bob, vic, list);
-      await waitUntil(() => mine().isNotEmpty, what: '$what: judged in-band');
-      expect(mine().every((j) => !j.installed), isTrue,
-          reason: '$what: refused in-band');
-      expect(await vic.ktInstallFromLog(bob.myRid, list), isFalse,
-          reason: '$what: refused from the log');
-      expect(await heldRow(vic, bob.myRid), row, reason: what);
-      expect(await vic.heldContactListVersion(bob.myRid), v, reason: what);
-      expect(vic.contactDevlistAlerts[bob.myRid], isNull,
-          reason: '$what: refused in silence, as the floor refuses');
-    }
-    expect(vic.debugListedDeviceOwner(p.rid), bob.myRid);
+      final judged = vic.debugJudged = [];
+      for (final (what, list) in [
+        ('the proof taken off', stripped),
+        ('a ratchet key swapped under the old proof', swapped),
+        ('a ratchet key swapped, the proof taken off', swappedBare),
+      ]) {
+        // What this list's arrival is judged: Bob's root may hand Vic its own
+        // current list meanwhile, and that is judged too.
+        final from = judged.length;
+        Iterable<({String rid, int version, bool installed})> mine() => judged
+            .skip(from)
+            .where((j) => j.rid == bob.myRid && j.version == v + 1);
+        await sendList(bob, vic, list);
+        await waitUntil(() => mine().isNotEmpty, what: '$what: judged in-band');
+        expect(
+          mine().every((j) => !j.installed),
+          isTrue,
+          reason: '$what: refused in-band',
+        );
+        expect(
+          await vic.ktInstallFromLog(bob.myRid, list),
+          isFalse,
+          reason: '$what: refused from the log',
+        );
+        expect(await heldRow(vic, bob.myRid), row, reason: what);
+        expect(await vic.heldContactListVersion(bob.myRid), v, reason: what);
+        expect(
+          vic.contactDevlistAlerts[bob.myRid],
+          isNull,
+          reason: '$what: refused in silence, as the floor refuses',
+        );
+      }
+      expect(vic.debugListedDeviceOwner(p.rid), bob.myRid);
 
-    // Bob's own next list, carrying the proof as his root does, installs.
-    final next = await ZIdentity.generate();
-    await bob.addMyDevice(await bobAccount.signDeviceCert(
-        deviceEdPub: next.edPub, deviceXPub: next.xPub, deviceId: 'phone2'));
-    await waitUntil(() async => await vic.heldContactListVersion(bob.myRid) > v,
-        what: "Vic installs Bob's honest next list");
-    expect(vic.debugListedDeviceOwner(p.rid), bob.myRid);
-  });
+      // Bob's own next list, carrying the proof as his root does, installs.
+      final next = await ZIdentity.generate();
+      await bob.addMyDevice(
+        await bobAccount.signDeviceCert(
+          deviceEdPub: next.edPub,
+          deviceXPub: next.xPub,
+          deviceId: 'phone2',
+        ),
+      );
+      await waitUntil(
+        () async => await vic.heldContactListVersion(bob.myRid) > v,
+        what: "Vic installs Bob's honest next list",
+      );
+      expect(vic.debugListedDeviceOwner(p.rid), bob.myRid);
+    },
+  );
 
   test(
       '8. what was proven survives a restart, and goes with the last contact '
@@ -880,27 +1108,44 @@ void main() {
     await introduce(vic, mal);
     final p = await provenLaptop(vic, bob, 'bob8laptop');
     // What a build without the rule would have installed for Mal.
-    final list = await claim(mal, keysOfCert(p.laptop.cert),
-        await vic.heldContactListVersion(mal.myRid) + 1);
-    await vic.vault.kvPut('cdev_${mal.myRid}', jsonEncode(list.toJson()),
-        sensitive: false);
-    await vic.vault.kvPut('cdev_ver_${mal.myRid}', '${list.version}',
-        sensitive: false);
+    final list = await claim(
+      mal,
+      keysOfCert(p.laptop.cert),
+      await vic.heldContactListVersion(mal.myRid) + 1,
+    );
+    await vic.vault.kvPut(
+      'cdev_${mal.myRid}',
+      jsonEncode(list.toJson()),
+      sensitive: false,
+    );
+    await vic.vault.kvPut(
+      'cdev_ver_${mal.myRid}',
+      '${list.version}',
+      sensitive: false,
+    );
 
     await stop(vic);
     vic = await start('vic8');
-    expect(vic.debugProvenDevice(p.rid)?.acct,
-        b64((await bob.accountIdentity()).accountEdPub));
-    expect(vic.debugListedDeviceOwner(p.rid), bob.myRid,
-        reason: "the held list does not take Bob's laptop at start-up");
+    expect(
+      vic.debugProvenDevice(p.rid)?.acct,
+      b64((await bob.accountIdentity()).accountEdPub),
+    );
+    expect(
+      vic.debugListedDeviceOwner(p.rid),
+      bob.myRid,
+      reason: "the held list does not take Bob's laptop at start-up",
+    );
     await waitUntil(() => linked(p.laptop.svc), what: 'the laptop connected');
     await p.laptop.svc.addContactFromCode(await vic.myContactCode());
     await heard(p.laptop.svc, vic, bob.myRid, 'after the restart');
     expect(received(vic, mal.myRid, 'after the restart'), isFalse);
 
     // In-band too, after the restart.
-    await sendList(mal, vic,
-        await claim(mal, keysOfCert(p.laptop.cert), list.version + 1));
+    await sendList(
+      mal,
+      vic,
+      await claim(mal, keysOfCert(p.laptop.cert), list.version + 1),
+    );
     await refused(vic, mal.myRid);
     expect(alertOn(vic, mal.myRid), (k: 'dl_claimed', with_: bob.myRid));
 
@@ -911,9 +1156,13 @@ void main() {
     expect(vic.debugProvenDevice(bob.myRid), isNull);
     expect(alertOn(vic, mal.myRid), (k: 'dl_claimed', with_: null));
     expect(
-        devlistAlertText(AppLocalizationsEn(),
-            vic.contactDevlistAlerts[mal.myRid]!, 'mal8'),
-        allOf(contains('mal8'), contains('another account')));
+      devlistAlertText(
+        AppLocalizationsEn(),
+        vic.contactDevlistAlerts[mal.myRid]!,
+        'mal8',
+      ),
+      allOf(contains('mal8'), contains('another account')),
+    );
   });
 
   test(
@@ -928,58 +1177,82 @@ void main() {
     final laptop = await linkedTo(bob, 'bob9laptop');
     final laptopRid = await laptop.cert.routingId();
     await bob.addMyDevice(laptop.cert);
-    await sendList(mal, vic,
-        await claim(mal, keysOfCert(laptop.cert),
-            await vic.heldContactListVersion(mal.myRid) + 1));
-    await waitUntil(() => vic.debugListedDeviceOwner(laptopRid) == mal.myRid,
-        what: "Mal's claim installed: the laptop is nobody's here yet");
+    await sendList(
+      mal,
+      vic,
+      await claim(
+        mal,
+        keysOfCert(laptop.cert),
+        await vic.heldContactListVersion(mal.myRid) + 1,
+      ),
+    );
+    await waitUntil(
+      () => vic.debugListedDeviceOwner(laptopRid) == mal.myRid,
+      what: "Mal's claim installed: the laptop is nobody's here yet",
+    );
 
     // Vic adds Bob from the laptop's own code: anchored to Bob's account, and
     // signed over it by the laptop's key (`pqcs`).
     await waitUntil(() => linked(laptop.svc), what: 'the laptop connected');
     await vic.addContactFromCode(await laptop.svc.myContactCode());
-    expect(vic.contacts[laptopRid]!.pqcSigned, isTrue,
-        reason: 'the code the laptop hands out signs its account');
+    expect(
+      vic.contacts[laptopRid]!.pqcSigned,
+      isTrue,
+      reason: 'the code the laptop hands out signs its account',
+    );
     // The routing changes first and the alert is written last.
     await upTo(
-        () =>
-            vic.debugListedDeviceOwner(laptopRid) == null &&
-            alertOn(vic, mal.myRid).k == 'dl_claimed',
-        what: "Mal's claim on the laptop withdrawn, and said");
-    expect(vic.debugListedDeviceOwner(laptopRid), isNull,
-        reason: 'the device Vic added Bob from is not Mal\'s');
+      () =>
+          vic.debugListedDeviceOwner(laptopRid) == null &&
+          alertOn(vic, mal.myRid).k == 'dl_claimed',
+      what: "Mal's claim on the laptop withdrawn, and said",
+    );
+    expect(
+      vic.debugListedDeviceOwner(laptopRid),
+      isNull,
+      reason: 'the device Vic added Bob from is not Mal\'s',
+    );
     expect(alertOn(vic, mal.myRid), (k: 'dl_claimed', with_: laptopRid));
     await laptop.svc.addContactFromCode(await vic.myContactCode());
     await heard(laptop.svc, vic, laptopRid, "Bob's laptop, as Bob");
     expect(received(vic, mal.myRid, "Bob's laptop, as Bob"), isFalse);
     await heard(mal, vic, mal.myRid, 'Mal is still a contact');
   });
+
   /// What the log serves for [root]'s account, opened: the version, and
   /// whether its copy carries [device]'s proof of possession.
   Future<({int version, bool proven})?> inLog(
-      ChatService root, DeviceCertificate device) async {
+    ChatService root,
+    DeviceCertificate device,
+  ) async {
     final acct = (await root.accountIdentity()).accountEdPub;
     final label = await ktLabel(acct);
-    final hex =
-        [for (final b in label) b.toRadixString(16).padLeft(2, '0')].join();
+    final hex = [
+      for (final b in label) b.toRadixString(16).padLeft(2, '0'),
+    ].join();
     final res = await (await HttpClient().getUrl(
-            Uri.parse('http://127.0.0.1:$logPort/kt/v1/lookup/$hex')))
+      Uri.parse('http://127.0.0.1:$logPort/kt/v1/lookup/$hex'),
+    ))
         .close();
     final body = await res.transform(utf8.decoder).join();
     if (res.statusCode != 200) return null;
     final r = await ktVerifyLookup(
-        await KtLookup.fromJson(
-            (jsonDecode(body) as Map).cast<String, Object?>()),
-        label: label,
-        logPub: logPub);
+      await KtLookup.fromJson(
+        (jsonDecode(body) as Map).cast<String, Object?>(),
+      ),
+      label: label,
+      logPub: logPub,
+    );
     final e = r.latest;
     if (e == null) return null;
     final plain = await ktOpenValue(acct, e.value);
     if (plain == null) return null;
     final list = SignedDeviceList.fromJson(
-        (jsonDecode(utf8.decode(plain)) as Map).cast<String, Object?>());
-    final d = list.devices
-        .where((c) => b64(c.deviceEdPub) == b64(device.deviceEdPub));
+      (jsonDecode(utf8.decode(plain)) as Map).cast<String, Object?>(),
+    );
+    final d = list.devices.where(
+      (c) => b64(c.deviceEdPub) == b64(device.deviceEdPub),
+    );
     return (version: e.version, proven: d.isNotEmpty && d.first.pop != null);
   }
 
@@ -987,7 +1260,11 @@ void main() {
   /// list from the log alone, and a victim Mallory reached first, both hold
   /// [device] proven for [root]'s account, at [version] or above.
   Future<void> logReadersHoldItProven(
-      ChatService root, DeviceCertificate device, int version, String tag) async {
+    ChatService root,
+    DeviceCertificate device,
+    int version,
+    String tag,
+  ) async {
     final rid = await device.routingId();
     final dave = await start('dave$tag', logged: true);
     await waitUntil(() => linked(dave), what: 'Dave connected');
@@ -997,29 +1274,40 @@ void main() {
       return (await dave.heldContactListVersion(root.myRid)) >= version;
     }, what: "Dave installs the list (v$version) from the log");
     expect(dave.debugListedDeviceOwner(rid), root.myRid);
-    expect(dave.debugProvenDevice(rid)?.inList, isTrue,
-        reason: 'the log copy carries the proof, so a contact that reads the '
-            'list from the log holds the device proven');
+    expect(
+      dave.debugProvenDevice(rid)?.inList,
+      isTrue,
+      reason: 'the log copy carries the proof, so a contact that reads the '
+          'list from the log holds the device proven',
+    );
 
     final mal = await start('mal$tag', logged: true);
     final vic = await start('vic$tag', logged: true);
     await introduce(vic, mal);
     await sendList(
+      mal,
+      vic,
+      await claim(
         mal,
-        vic,
-        await claim(mal, keysOfCert(device),
-            await vic.heldContactListVersion(mal.myRid) + 1));
-    await waitUntil(() => vic.debugListedDeviceOwner(rid) == mal.myRid,
-        what: 'Mallory first-come holds the device at the victim');
+        keysOfCert(device),
+        await vic.heldContactListVersion(mal.myRid) + 1,
+      ),
+    );
+    await waitUntil(
+      () => vic.debugListedDeviceOwner(rid) == mal.myRid,
+      what: 'Mallory first-come holds the device at the victim',
+    );
     // The victim learns the genuine list from the log and nowhere else.
     await vic.addContactFromCode(await root.myContactCode());
     await waitUntil(() async {
       await vic.kt.check();
       return vic.debugListedDeviceOwner(rid) == root.myRid;
     }, what: 'the victim installs the genuine list from the log');
-    expect(await vic.heldContactListVersion(root.myRid),
-        greaterThanOrEqualTo(version),
-        reason: 'the genuine list installed whole; Mallory is evicted');
+    expect(
+      await vic.heldContactListVersion(root.myRid),
+      greaterThanOrEqualTo(version),
+      reason: 'the genuine list installed whole; Mallory is evicted',
+    );
   }
 
   test(
@@ -1034,15 +1322,24 @@ void main() {
     final laptopRid = await laptop.cert.routingId();
     await waitUntil(() => linked(laptop.svc), what: 'laptop connected');
     await alice.addMyDevice(laptop.cert, awaitProof: true); // as pairing does
-    await waitUntil(() => rootHoldsProof(alice, laptopRid),
-        what: "Alice's root holds the laptop's proof");
     await waitUntil(
-        () async => (await inLog(alice, laptop.cert))?.version == 2,
-        what: 'the log takes v2');
-    expect((await inLog(alice, laptop.cert))!.proven, isTrue,
-        reason: 'v2 went to the log once, carrying the proof');
-    expect(await alice.ownDeviceListVersion(), 2,
-        reason: 'no version moved for the proof');
+      () => rootHoldsProof(alice, laptopRid),
+      what: "Alice's root holds the laptop's proof",
+    );
+    await waitUntil(
+      () async => (await inLog(alice, laptop.cert))?.version == 2,
+      what: 'the log takes v2',
+    );
+    expect(
+      (await inLog(alice, laptop.cert))!.proven,
+      isTrue,
+      reason: 'v2 went to the log once, carrying the proof',
+    );
+    expect(
+      await alice.ownDeviceListVersion(),
+      2,
+      reason: 'no version moved for the proof',
+    );
     await logReadersHoldItProven(alice, laptop.cert, 2, '10');
   });
 
@@ -1058,23 +1355,31 @@ void main() {
     await waitUntil(() => linked(laptop.svc), what: 'laptop connected');
     await alice.addMyDevice(laptop.cert); // a link that held nothing back
     await waitUntil(
-        () async => (await inLog(alice, laptop.cert))?.version == 2,
-        what: 'the log takes v2, without the proof');
+      () async => (await inLog(alice, laptop.cert))?.version == 2,
+      what: 'the log takes v2, without the proof',
+    );
     expect((await inLog(alice, laptop.cert))!.proven, isFalse);
     await waitUntil(
-        () async => await laptop.svc.vault.kvGet('own_list_json') != null,
-        what: "the laptop learned its account's list");
+      () async => await laptop.svc.vault.kvGet('own_list_json') != null,
+      what: "the laptop learned its account's list",
+    );
 
     // The laptop updated: the same vault, a build that makes proofs.
     await stop(laptop.svc);
     await start('alice11laptop');
-    await waitUntil(() => rootHoldsProof(alice, laptopRid),
-        what: "Alice's root holds the laptop's proof");
     await waitUntil(
-        () async => (await inLog(alice, laptop.cert))?.version == 3,
-        what: 'the list moves to v3');
-    expect((await inLog(alice, laptop.cert))!.proven, isTrue,
-        reason: 'v3 carries the proof to the log');
+      () => rootHoldsProof(alice, laptopRid),
+      what: "Alice's root holds the laptop's proof",
+    );
+    await waitUntil(
+      () async => (await inLog(alice, laptop.cert))?.version == 3,
+      what: 'the list moves to v3',
+    );
+    expect(
+      (await inLog(alice, laptop.cert))!.proven,
+      isTrue,
+      reason: 'v3 carries the proof to the log',
+    );
     expect(await alice.ownDeviceListVersion(), 3);
     await logReadersHoldItProven(alice, laptop.cert, 3, '11');
   });
@@ -1090,14 +1395,20 @@ void main() {
     final laptopRid = await laptop.cert.routingId();
     await waitUntil(() => linked(laptop.svc), what: 'laptop connected');
     await alice.addMyDevice(laptop.cert);
-    await waitUntil(() => rootHoldsProof(alice, laptopRid),
-        what: "Alice's root holds the laptop's proof");
     await waitUntil(
-        () async => (await inLog(alice, laptop.cert))?.version == 2,
-        what: 'the log takes v2');
+      () => rootHoldsProof(alice, laptopRid),
+      what: "Alice's root holds the laptop's proof",
+    );
+    await waitUntil(
+      () async => (await inLog(alice, laptop.cert))?.version == 2,
+      what: 'the log takes v2',
+    );
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    expect((await inLog(alice, laptop.cert))!.proven, isFalse,
-        reason: "4.2.0's log copy: the version, without the proof");
+    expect(
+      (await inLog(alice, laptop.cert))!.proven,
+      isFalse,
+      reason: "4.2.0's log copy: the version, without the proof",
+    );
     expect(await alice.ownDeviceListVersion(), 2);
 
     // The same root on this build: its next check of the log.
@@ -1106,8 +1417,11 @@ void main() {
       await alice.kt.check();
       return (await inLog(alice, laptop.cert))?.version == 3;
     }, what: 'the log check moves the list to v3');
-    expect((await inLog(alice, laptop.cert))!.proven, isTrue,
-        reason: 'v3 carries the proof the log lacked');
+    expect(
+      (await inLog(alice, laptop.cert))!.proven,
+      isTrue,
+      reason: 'v3 carries the proof the log lacked',
+    );
     await logReadersHoldItProven(alice, laptop.cert, 3, '12');
   });
 
@@ -1123,11 +1437,19 @@ void main() {
     final laptop = await linkedTo(bob, 'bob13laptop');
     final laptopRid = await laptop.cert.routingId();
     laptop.svc.debugNoDevicePop = true; // its proof comes later
-    await sendList(mal, vic,
-        await claim(mal, keysOfCert(laptop.cert),
-            await vic.heldContactListVersion(mal.myRid) + 1));
-    await waitUntil(() => vic.debugListedDeviceOwner(laptopRid) == mal.myRid,
-        what: "Mal's claim installed: nothing held contradicted it");
+    await sendList(
+      mal,
+      vic,
+      await claim(
+        mal,
+        keysOfCert(laptop.cert),
+        await vic.heldContactListVersion(mal.myRid) + 1,
+      ),
+    );
+    await waitUntil(
+      () => vic.debugListedDeviceOwner(laptopRid) == mal.myRid,
+      what: "Mal's claim installed: nothing held contradicted it",
+    );
 
     // Bob lists his laptop, which has not handed over its proof, and Vic
     // refuses the list: first come. A message of hers then echoes the list
@@ -1140,13 +1462,18 @@ void main() {
     await refused(vic, bob.myRid);
     Iterable<String> resentToVic() => [
           for (final r in bob.debugListResends!)
-            if (r.rid == vic.myRid && r.sent != null) r.sent!
+            if (r.rid == vic.myRid && r.sent != null) r.sent!,
         ];
     await vic.sendText(bob.myRid, 'are you there?');
-    await waitUntil(() => resentToVic().isNotEmpty,
-        what: "Bob's root hands its list over again");
-    expect(resentToVic().single, isNot(contains('"pop"')),
-        reason: 'the laptop has handed over no proof');
+    await waitUntil(
+      () => resentToVic().isNotEmpty,
+      what: "Bob's root hands its list over again",
+    );
+    expect(
+      resentToVic().single,
+      isNot(contains('"pop"')),
+      reason: 'the laptop has handed over no proof',
+    );
     expect(vic.debugListedDeviceOwner(laptopRid), mal.myRid);
 
     // The minute still bounds retries of one list: Vic's next message,
@@ -1154,38 +1481,57 @@ void main() {
     final answered = bob.debugListResends!.length;
     await vic.sendText(bob.myRid, 'anyone?');
     await waitUntil(
-        () => bob.debugListResends!
-            .skip(answered)
-            .any((r) => r.rid == vic.myRid),
-        what: "Bob's root answers Vic's next echo");
-    expect(resentToVic(), hasLength(1),
-        reason: 'the same list is not handed over twice in a minute');
+      () => bob.debugListResends!.skip(answered).any((r) => r.rid == vic.myRid),
+      what: "Bob's root answers Vic's next echo",
+    );
+    expect(
+      resentToVic(),
+      hasLength(1),
+      reason: 'the same list is not handed over twice in a minute',
+    );
 
     // The laptop updated: the same vault, a build that makes proofs. Its
     // proof reaches Bob's root inside the minute of that re-send.
     await waitUntil(
-        () async => await laptop.svc.vault.kvGet('own_list_json') != null,
-        what: "the laptop learned its account's list");
+      () async => await laptop.svc.vault.kvGet('own_list_json') != null,
+      what: "the laptop learned its account's list",
+    );
     await stop(laptop.svc);
     await start('bob13laptop');
-    await waitUntil(() => rootHoldsProof(bob, laptopRid),
-        what: "Bob's root holds the laptop's proof");
+    await waitUntil(
+      () => rootHoldsProof(bob, laptopRid),
+      what: "Bob's root holds the laptop's proof",
+    );
 
     // Vic's next message: the list it is answered with is a different one
     // now, carrying the proof, and it goes at once.
     await vic.sendText(bob.myRid, 'still there?');
-    await upTo(() => vic.debugListedDeviceOwner(laptopRid) == bob.myRid,
-        what: "Vic holds the laptop for Bob");
-    expect(vic.debugListedDeviceOwner(laptopRid), bob.myRid,
-        reason: 'the minute holds back the list it re-sent, not a list that '
-            'has gained a proof since');
+    await upTo(
+      () => vic.debugListedDeviceOwner(laptopRid) == bob.myRid,
+      what: "Vic holds the laptop for Bob",
+    );
+    expect(
+      vic.debugListedDeviceOwner(laptopRid),
+      bob.myRid,
+      reason: 'the minute holds back the list it re-sent, not a list that '
+          'has gained a proof since',
+    );
     expect(resentToVic(), hasLength(2));
     expect(resentToVic().last, contains('"pop"'));
-    expect(await vic.heldContactListVersion(bob.myRid), 2,
-        reason: "Bob's list installed, at the version it always had");
-    expect(alertOn(vic, mal.myRid), (k: 'dl_claimed', with_: bob.myRid),
-        reason: "Mal's chat says whose device it proved to be");
-    expect(vic.contactDevlistAlerts[bob.myRid], isNull,
-        reason: "the refusal of Bob's list is superseded");
+    expect(
+      await vic.heldContactListVersion(bob.myRid),
+      2,
+      reason: "Bob's list installed, at the version it always had",
+    );
+    expect(
+      alertOn(vic, mal.myRid),
+      (k: 'dl_claimed', with_: bob.myRid),
+      reason: "Mal's chat says whose device it proved to be",
+    );
+    expect(
+      vic.contactDevlistAlerts[bob.myRid],
+      isNull,
+      reason: "the refusal of Bob's list is superseded",
+    );
   });
 }

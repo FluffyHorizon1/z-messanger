@@ -79,7 +79,11 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
       appBar: AppBar(title: Text(contact.name)),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
-            16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
+          16,
+          16,
+          16,
+          16 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Center(
             child: CircleAvatar(
@@ -88,9 +92,10 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
               child: Text(
                 contact.name.isNotEmpty ? contact.name[0].toUpperCase() : '?',
                 style: TextStyle(
-                    fontSize: 32,
-                    color: context.z.accent,
-                    fontWeight: FontWeight.w700),
+                  fontSize: 32,
+                  color: context.z.accent,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
@@ -99,9 +104,10 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
             child: Text(
               l.ciRoutingId(contact.rid.substring(0, 16)),
               style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: 'monospace',
-                  color: context.z.textSecondary),
+                fontSize: 11,
+                fontFamily: 'monospace',
+                color: context.z.textSecondary,
+              ),
             ),
           ),
           const SizedBox(height: 24),
@@ -129,7 +135,10 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
               icon: Icons.cloud_off_outlined,
               title: l.ciPqSigMissing,
               body: devlistAlertText(
-                  l, svc.pqListAlerts[widget.rid]!, contact.name),
+                l,
+                svc.pqListAlerts[widget.rid]!,
+                contact.name,
+              ),
             ),
             const SizedBox(height: 12),
           ],
@@ -193,10 +202,14 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
           if (svc.handles.forkWarningForContact(widget.rid) case final w?) ...[
             _Banner(
               tone: w.isFork ? context.z.danger : context.z.warn,
-              icon: w.isFork ? Icons.gpp_bad_outlined : Icons.gpp_maybe_outlined,
+              icon:
+                  w.isFork ? Icons.gpp_bad_outlined : Icons.gpp_maybe_outlined,
               title: w.isFork ? l.hdlForkAfterTitle : l.hdlUnconfirmedTitle,
-              body: (w.isFork ? l.hdlForkAfterContact : l.hdlUnconfirmedContact)(
-                  w.handle, whenText(context, w.lookedUpMs)),
+              body:
+                  (w.isFork ? l.hdlForkAfterContact : l.hdlUnconfirmedContact)(
+                w.handle,
+                whenText(context, w.lookedUpMs),
+              ),
             ),
             const SizedBox(height: 12),
           ],
@@ -210,12 +223,15 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                     children: [
                       Icon(Icons.security, size: 18, color: context.z.accent),
                       const SizedBox(width: 8),
-                      Text(l.ciSafetyNumber,
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(
+                        l.ciSafetyNumber,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                       const Spacer(),
                       _AssurancePill(
-                          display: contact.pqDisplay,
-                          requiredLink: pillLink),
+                        display: contact.pqDisplay,
+                        requiredLink: pillLink,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -238,17 +254,19 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                   Text(
                     l.ciSafetyCompare,
                     style: TextStyle(
-                        fontSize: 12,
-                        color: context.z.textSecondary,
-                        height: 1.5),
+                      fontSize: 12,
+                      color: context.z.textSecondary,
+                      height: 1.5,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     _pqBlurb(l, contact),
                     style: TextStyle(
-                        fontSize: 12,
-                        color: context.z.textSecondary,
-                        height: 1.5),
+                      fontSize: 12,
+                      color: context.z.textSecondary,
+                      height: 1.5,
+                    ),
                   ),
                   // Beside the number, the link to the device they were added
                   // from (44.5, ADR 0033 §2): post-quantum when their account
@@ -266,13 +284,14 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                         linkLine.text,
                         key: ValueKey(linkLine.key),
                         style: TextStyle(
-                            fontSize: 12,
-                            color: switch (link) {
-                              DeviceLink.refused => context.z.danger,
-                              DeviceLink.keyChanged => context.z.warn,
-                              _ => context.z.textSecondary,
-                            },
-                            height: 1.5),
+                          fontSize: 12,
+                          color: switch (link) {
+                            DeviceLink.refused => context.z.danger,
+                            DeviceLink.keyChanged => context.z.warn,
+                            _ => context.z.textSecondary,
+                          },
+                          height: 1.5,
+                        ),
                       ),
                     ),
                   ],
@@ -290,22 +309,25 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                               ? l.ciDevListHybridKeys
                               : l.ciDevListHybrid,
                       style: TextStyle(
-                          fontSize: 12,
-                          color: context.z.textSecondary,
-                          height: 1.5),
+                        fontSize: 12,
+                        color: context.z.textSecondary,
+                        height: 1.5,
+                      ),
                     ),
                   ],
                   if (svc.verificationWith(widget.rid) !=
                       VerificationState.unverified) ...[
                     const SizedBox(height: 12),
                     _VerificationNotice(
-                        state: svc.verificationWith(widget.rid),
-                        name: contact.name),
+                      state: svc.verificationWith(widget.rid),
+                      name: contact.name,
+                    ),
                   ],
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title:
-                        Text(_switchLabel(l, svc.verificationWith(widget.rid))),
+                    title: Text(
+                      _switchLabel(l, svc.verificationWith(widget.rid)),
+                    ),
                     value: svc.verificationWith(widget.rid) ==
                         VerificationState.verified,
                     activeThumbColor: context.z.ok,
@@ -320,7 +342,10 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
           // messages, which travel on ratchets with a post-quantum state of
           // their own.
           MessagePqNotice.contact(
-              l, svc.messagePqWith(widget.rid), contact.name),
+            l,
+            svc.messagePqWith(widget.rid),
+            contact.name,
+          ),
           const SizedBox(height: 8),
           ListTile(
             leading: const Icon(Icons.timer_outlined),
@@ -343,11 +368,13 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                   content: TextField(controller: ctrl, autofocus: true),
                   actions: [
                     TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: Text(l.cancel)),
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(l.cancel),
+                    ),
                     FilledButton(
-                        onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-                        child: Text(l.save)),
+                      onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+                      child: Text(l.save),
+                    ),
                   ],
                 ),
               );
@@ -374,28 +401,34 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                   content: Text(l.ciResetBody),
                   actions: [
                     TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: Text(l.cancel)),
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: Text(l.cancel),
+                    ),
                     FilledButton(
-                        style: FilledButton.styleFrom(
-                            backgroundColor: context.z.danger),
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: Text(l.ciResetConfirm)),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: context.z.danger,
+                      ),
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: Text(l.ciResetConfirm),
+                    ),
                   ],
                 ),
               );
               if (sure != true) return;
               await svc.resetSecureSession(widget.rid);
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(l.ciResetSessionDone)));
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(l.ciResetSessionDone)));
               }
             },
           ),
           ListTile(
             leading: Icon(Icons.delete_outline, color: context.z.danger),
-            title: Text(l.ciDeleteContact,
-                style: TextStyle(color: context.z.danger)),
+            title: Text(
+              l.ciDeleteContact,
+              style: TextStyle(color: context.z.danger),
+            ),
             onTap: () async {
               // Deleting a contact takes nobody out of a group: a group I
               // am in that names them goes on doing so, and the dialog says
@@ -406,20 +439,27 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                 builder: (ctx) => AlertDialog(
                   title: Text(l.ciDeleteTitle),
                   content: SingleChildScrollView(
-                    child: Text(shared.isEmpty
-                        ? l.ciDeleteBody
-                        : l.ciDeleteBodyInGroups(shared.length,
-                            shared.map((g) => g.name).join(', '))),
+                    child: Text(
+                      shared.isEmpty
+                          ? l.ciDeleteBody
+                          : l.ciDeleteBodyInGroups(
+                              shared.length,
+                              shared.map((g) => g.name).join(', '),
+                            ),
+                    ),
                   ),
                   actions: [
                     TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: Text(l.cancel)),
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: Text(l.cancel),
+                    ),
                     FilledButton(
-                        style: FilledButton.styleFrom(
-                            backgroundColor: context.z.danger),
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: Text(l.delete)),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: context.z.danger,
+                      ),
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: Text(l.delete),
+                    ),
                   ],
                 ),
               );
@@ -484,7 +524,11 @@ String _pqBlurb(AppLocalizations l, Contact c) => switch (c.pqDisplay) {
 /// version (decision 3: shown) it is a fact that was always so; and for one
 /// added since (required) it says the screen waits for the link.
 ({String text, String key})? _deviceLinkLine(
-    AppLocalizations l, Contact c, DeviceLink link, bool required) {
+  AppLocalizations l,
+  Contact c,
+  DeviceLink link,
+  bool required,
+) {
   switch (link) {
     case DeviceLink.ceremony:
       return (text: l.ciDeviceLinkConnect, key: 'ci-device-link-connect');
@@ -495,7 +539,7 @@ String _pqBlurb(AppLocalizations l, Contact c) => switch (c.pqDisplay) {
     case DeviceLink.keyChanged:
       return (
         text: l.ciDeviceLinkKeyChanged,
-        key: 'ci-device-link-key-changed'
+        key: 'ci-device-link-key-changed',
       );
     case DeviceLink.classical:
       if (c.assurance != IdentityAssurance.hybrid) return null;
@@ -547,8 +591,10 @@ class _AssurancePill extends StatelessWidget {
       PqDisplay.pending => (l.ciPillPqPending, context.z.warn),
       PqDisplay.waitingForThem => (l.ciPillPqWaiting, context.z.textSecondary),
       PqDisplay.unverified => (l.ciPillPqUnconfirmed, context.z.warn),
-      PqDisplay.postQuantum when link == DeviceLink.refused =>
-        (l.ciPillDeviceLinkRefused, context.z.danger),
+      PqDisplay.postQuantum when link == DeviceLink.refused => (
+          l.ciPillDeviceLinkRefused,
+          context.z.danger,
+        ),
       PqDisplay.postQuantum
           when link == DeviceLink.classical || link == DeviceLink.keyChanged =>
         (l.ciPillDeviceLinkClassical, context.z.warn),
@@ -562,9 +608,14 @@ class _AssurancePill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: tone.withValues(alpha: 0.4)),
       ),
-      child: Text(label,
-          style: TextStyle(
-              fontSize: 11, color: tone, fontWeight: FontWeight.w600)),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          color: tone,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }
@@ -605,7 +656,11 @@ class _VerificationNotice extends StatelessWidget {
 }
 
 List<Widget> _ktSection(
-    BuildContext context, AppLocalizations l, ChatService svc, Contact contact) {
+  BuildContext context,
+  AppLocalizations l,
+  ChatService svc,
+  Contact contact,
+) {
   final st = svc.kt.statusOf(contact.rid);
   final String body;
   Color tone = context.z.textSecondary;
@@ -642,12 +697,13 @@ class _Banner extends StatelessWidget {
   final IconData icon;
   final String title;
   final String body;
-  const _Banner(
-      {super.key,
-      required this.tone,
-      required this.icon,
-      required this.title,
-      required this.body});
+  const _Banner({
+    super.key,
+    required this.tone,
+    required this.icon,
+    required this.title,
+    required this.body,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -667,17 +723,23 @@ class _Banner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: tone)),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: tone,
+                  ),
+                ),
                 const SizedBox(height: 4),
-                Text(body,
-                    style: TextStyle(
-                        fontSize: 12,
-                        height: 1.5,
-                        color: context.z.textPrimary)),
+                Text(
+                  body,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: context.z.textPrimary,
+                  ),
+                ),
               ],
             ),
           ),
@@ -704,7 +766,10 @@ class MessagePqNotice extends StatelessWidget {
 
   /// For the chat with [name].
   factory MessagePqNotice.contact(
-      AppLocalizations l, MessagePq pq, String name) {
+    AppLocalizations l,
+    MessagePq pq,
+    String name,
+  ) {
     if (pq.all) {
       return MessagePqNotice._(protected: true, body: l.ciMsgPqBody);
     }
@@ -715,13 +780,18 @@ class MessagePqNotice extends StatelessWidget {
       if (pq.minePq < pq.mine) l.ciMsgChanMine(pq.mine - pq.minePq),
     ];
     return MessagePqNotice._(
-        protected: false, body: l.ciMsgNotYetBody(missing.join(', ')));
+      protected: false,
+      body: l.ciMsgNotYetBody(missing.join(', ')),
+    );
   }
 
   /// For a group: [names] are the members [GroupMessagePq.notYet] lists, as
   /// the group screen names them.
   factory MessagePqNotice.group(
-      AppLocalizations l, GroupMessagePq pq, List<String> names) {
+    AppLocalizations l,
+    GroupMessagePq pq,
+    List<String> names,
+  ) {
     if (pq.all) {
       return MessagePqNotice._(protected: true, body: l.grpMsgPqBody);
     }
@@ -730,7 +800,9 @@ class MessagePqNotice extends StatelessWidget {
       if (pq.minePq < pq.mine) l.ciMsgChanMine(pq.mine - pq.minePq),
     ];
     return MessagePqNotice._(
-        protected: false, body: l.ciMsgNotYetBody(missing.join(', ')));
+      protected: false,
+      body: l.ciMsgNotYetBody(missing.join(', ')),
+    );
   }
 
   @override
@@ -757,27 +829,34 @@ class MessagePqNotice extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
-                protected
-                    ? Icons.enhanced_encryption_outlined
-                    : Icons.lock_clock_outlined,
-                size: 18,
-                color: tone),
+              protected
+                  ? Icons.enhanced_encryption_outlined
+                  : Icons.lock_clock_outlined,
+              size: 18,
+              color: tone,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title,
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: tone)),
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: tone,
+                    ),
+                  ),
                   const SizedBox(height: 4),
-                  Text(body,
-                      style: TextStyle(
-                          fontSize: 12,
-                          height: 1.5,
-                          color: context.z.textPrimary)),
+                  Text(
+                    body,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: context.z.textPrimary,
+                    ),
+                  ),
                 ],
               ),
             ),

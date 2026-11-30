@@ -70,7 +70,10 @@ class Account {
     final root = await ZIdentity.generate();
     return Account(
       root,
-      await HybridKeyPair.fromSeeds(edSeed: root.edSeed, mlSeed: randomBytes(32)),
+      await HybridKeyPair.fromSeeds(
+        edSeed: root.edSeed,
+        mlSeed: randomBytes(32),
+      ),
       SealingKey.generate(),
       await ZIdentity.generate(),
       SealingKey.generate(),
@@ -80,30 +83,36 @@ class Account {
   Uint8List get acct => key.publicKey.edPub;
   Uint8List get mlPub => key.publicKey.mlPub;
 
-  Future<Uint8List> attest(ZIdentity device, SealingKey seal,
-          {bool deterministic = false}) =>
+  Future<Uint8List> attest(
+    ZIdentity device,
+    SealingKey seal, {
+    bool deterministic = false,
+  }) =>
       signDeviceAttestation(
-          accountKey: key,
-          deviceEdPub: device.edPub,
-          deviceXPub: device.xPub,
-          sealEk: seal.ek,
-          deterministic: deterministic);
+        accountKey: key,
+        deviceEdPub: device.edPub,
+        deviceXPub: device.xPub,
+        sealEk: seal.ek,
+        deterministic: deterministic,
+      );
 }
 
-bool valid(
-        {required List<int> mlPub,
-        required List<int> acct,
-        required List<int> ded,
-        required List<int> dx,
-        required List<int> ek,
-        required List<int> pqdc}) =>
+bool valid({
+  required List<int> mlPub,
+  required List<int> acct,
+  required List<int> ded,
+  required List<int> dx,
+  required List<int> ek,
+  required List<int> pqdc,
+}) =>
     deviceAttestationValid(
-        accountMlPub: mlPub,
-        accountEdPub: acct,
-        deviceEdPub: ded,
-        deviceXPub: dx,
-        sealEk: ek,
-        pqdc: pqdc);
+      accountMlPub: mlPub,
+      accountEdPub: acct,
+      deviceEdPub: ded,
+      deviceXPub: dx,
+      sealEk: ek,
+      pqdc: pqdc,
+    );
 
 void main() {
   late Account a, b;
@@ -112,7 +121,8 @@ void main() {
     b = await Account.make();
   });
 
-  test('1. a sealing key is its seed\'s ML-KEM-768 pair, and holds only the '
+  test(
+      '1. a sealing key is its seed\'s ML-KEM-768 pair, and holds only the '
       'seed and ek', () async {
     final seed = randomBytes(64);
     final key = SealingKey.fromSeed(seed);
@@ -133,13 +143,17 @@ void main() {
     final (ctOther, kOther) = pqEncapsulate(SealingKey.generate().ek);
     expect(key.decapsulate(ctOther), isNot(kOther));
     for (final n in [0, 32, 63, 65]) {
-      expect(() => SealingKey.fromSeed(Uint8List(n)), throwsArgumentError,
-          reason: '$n bytes');
+      expect(
+        () => SealingKey.fromSeed(Uint8List(n)),
+        throwsArgumentError,
+        reason: '$n bytes',
+      );
     }
     expect(SealingKey.generate().ek, isNot(SealingKey.generate().ek));
   });
 
-  test('2. pqdc is ML-DSA-65 by the account over the 143-byte input, for '
+  test(
+      '2. pqdc is ML-DSA-65 by the account over the 143-byte input, for '
       'the root device and a linked one', () async {
     for (final (name, device, seal) in [
       ('root', a.root, a.rootSeal),
@@ -154,29 +168,40 @@ void main() {
       ]);
       expect(input.length, 143, reason: name);
       expect(
-          deviceAttestationInput(
-              accountEdPub: a.acct,
-              deviceEdPub: device.edPub,
-              deviceXPub: device.xPub,
-              sealEk: seal.ek),
-          input,
-          reason: name);
+        deviceAttestationInput(
+          accountEdPub: a.acct,
+          deviceEdPub: device.edPub,
+          deviceXPub: device.xPub,
+          sealEk: seal.ek,
+        ),
+        input,
+        reason: name,
+      );
       final pqdc = await a.attest(device, seal);
       expect(pqdc.length, 3309, reason: name);
-      expect(pqDsaVerify(a.mlPub, input, pqdc), isTrue,
-          reason: '$name: ML-DSA-65 over exactly that input');
       expect(
-          valid(
-              mlPub: a.mlPub,
-              acct: a.acct,
-              ded: device.edPub,
-              dx: device.xPub,
-              ek: seal.ek,
-              pqdc: pqdc),
-          isTrue,
-          reason: name);
+        pqDsaVerify(a.mlPub, input, pqdc),
+        isTrue,
+        reason: '$name: ML-DSA-65 over exactly that input',
+      );
+      expect(
+        valid(
+          mlPub: a.mlPub,
+          acct: a.acct,
+          ded: device.edPub,
+          dx: device.xPub,
+          ek: seal.ek,
+          pqdc: pqdc,
+        ),
+        isTrue,
+        reason: name,
+      );
     }
-    expect(a.root.edPub, a.acct, reason: "the root device's ded is the account key");
+    expect(
+      a.root.edPub,
+      a.acct,
+      reason: "the root device's ded is the account key",
+    );
     // The context: named as the others are, and apart from each of them.
     expect(devicePqContext, 'z-device-pq-v1:');
     for (final other in [
@@ -194,7 +219,8 @@ void main() {
     }
   });
 
-  test('3. a swapped acct, ded, dx or sealing key, another device\'s pqdc and '
+  test(
+      '3. a swapped acct, ded, dx or sealing key, another device\'s pqdc and '
       'another account\'s key are refused', () async {
     final pqdc = await a.attest(a.laptop, a.laptopSeal);
     final rootPqdc = await a.attest(a.root, a.rootSeal);
@@ -206,36 +232,81 @@ void main() {
       ek: a.laptopSeal.ek,
     );
     expect(
-        valid(
-            mlPub: ok.mlPub,
-            acct: ok.acct,
-            ded: ok.ded,
-            dx: ok.dx,
-            ek: ok.ek,
-            pqdc: pqdc),
-        isTrue);
+      valid(
+        mlPub: ok.mlPub,
+        acct: ok.acct,
+        ded: ok.ded,
+        dx: ok.dx,
+        ek: ok.ek,
+        pqdc: pqdc,
+      ),
+      isTrue,
+    );
     final cases = <String, bool>{
       'acct swapped': valid(
-          mlPub: ok.mlPub, acct: b.acct, ded: ok.ded, dx: ok.dx, ek: ok.ek, pqdc: pqdc),
+        mlPub: ok.mlPub,
+        acct: b.acct,
+        ded: ok.ded,
+        dx: ok.dx,
+        ek: ok.ek,
+        pqdc: pqdc,
+      ),
       'ded swapped': valid(
-          mlPub: ok.mlPub, acct: ok.acct, ded: a.root.edPub, dx: ok.dx, ek: ok.ek, pqdc: pqdc),
+        mlPub: ok.mlPub,
+        acct: ok.acct,
+        ded: a.root.edPub,
+        dx: ok.dx,
+        ek: ok.ek,
+        pqdc: pqdc,
+      ),
       'dx swapped': valid(
-          mlPub: ok.mlPub, acct: ok.acct, ded: ok.ded, dx: a.root.xPub, ek: ok.ek, pqdc: pqdc),
+        mlPub: ok.mlPub,
+        acct: ok.acct,
+        ded: ok.ded,
+        dx: a.root.xPub,
+        ek: ok.ek,
+        pqdc: pqdc,
+      ),
       'sealing key swapped': valid(
-          mlPub: ok.mlPub, acct: ok.acct, ded: ok.ded, dx: ok.dx, ek: a.rootSeal.ek, pqdc: pqdc),
+        mlPub: ok.mlPub,
+        acct: ok.acct,
+        ded: ok.ded,
+        dx: ok.dx,
+        ek: a.rootSeal.ek,
+        pqdc: pqdc,
+      ),
       "the root device's pqdc for the laptop": valid(
-          mlPub: ok.mlPub, acct: ok.acct, ded: ok.ded, dx: ok.dx, ek: ok.ek, pqdc: rootPqdc),
+        mlPub: ok.mlPub,
+        acct: ok.acct,
+        ded: ok.ded,
+        dx: ok.dx,
+        ek: ok.ek,
+        pqdc: rootPqdc,
+      ),
       "another account's ML-DSA key": valid(
-          mlPub: b.mlPub, acct: ok.acct, ded: ok.ded, dx: ok.dx, ek: ok.ek, pqdc: pqdc),
+        mlPub: b.mlPub,
+        acct: ok.acct,
+        ded: ok.ded,
+        dx: ok.dx,
+        ek: ok.ek,
+        pqdc: pqdc,
+      ),
       'ded and dx exchanged': valid(
-          mlPub: ok.mlPub, acct: ok.acct, ded: ok.dx, dx: ok.ded, ek: ok.ek, pqdc: pqdc),
+        mlPub: ok.mlPub,
+        acct: ok.acct,
+        ded: ok.dx,
+        dx: ok.ded,
+        ek: ok.ek,
+        pqdc: pqdc,
+      ),
     };
     for (final e in cases.entries) {
       expect(e.value, isFalse, reason: e.key);
     }
   });
 
-  test('4. a wrong length is refused without a throw, and signing refuses a '
+  test(
+      '4. a wrong length is refused without a throw, and signing refuses a '
       'key FIPS 203 refuses', () async {
     final pqdc = await a.attest(a.laptop, a.laptopSeal);
     Uint8List cut(Uint8List x, int d) => d < 0
@@ -243,39 +314,86 @@ void main() {
         : Uint8List.fromList([...x, ...List.filled(d, 0)]);
     for (final d in [-1, 1]) {
       final cases = <String, bool Function()>{
-        'mlPub': () => valid(mlPub: cut(a.mlPub, d), acct: a.acct,
-            ded: a.laptop.edPub, dx: a.laptop.xPub, ek: a.laptopSeal.ek, pqdc: pqdc),
-        'acct': () => valid(mlPub: a.mlPub, acct: cut(a.acct, d),
-            ded: a.laptop.edPub, dx: a.laptop.xPub, ek: a.laptopSeal.ek, pqdc: pqdc),
-        'ded': () => valid(mlPub: a.mlPub, acct: a.acct,
-            ded: cut(a.laptop.edPub, d), dx: a.laptop.xPub, ek: a.laptopSeal.ek, pqdc: pqdc),
-        'dx': () => valid(mlPub: a.mlPub, acct: a.acct, ded: a.laptop.edPub,
-            dx: cut(a.laptop.xPub, d), ek: a.laptopSeal.ek, pqdc: pqdc),
-        'sealEk': () => valid(mlPub: a.mlPub, acct: a.acct, ded: a.laptop.edPub,
-            dx: a.laptop.xPub, ek: cut(a.laptopSeal.ek, d), pqdc: pqdc),
-        'pqdc': () => valid(mlPub: a.mlPub, acct: a.acct, ded: a.laptop.edPub,
-            dx: a.laptop.xPub, ek: a.laptopSeal.ek, pqdc: cut(pqdc, d)),
+        'mlPub': () => valid(
+              mlPub: cut(a.mlPub, d),
+              acct: a.acct,
+              ded: a.laptop.edPub,
+              dx: a.laptop.xPub,
+              ek: a.laptopSeal.ek,
+              pqdc: pqdc,
+            ),
+        'acct': () => valid(
+              mlPub: a.mlPub,
+              acct: cut(a.acct, d),
+              ded: a.laptop.edPub,
+              dx: a.laptop.xPub,
+              ek: a.laptopSeal.ek,
+              pqdc: pqdc,
+            ),
+        'ded': () => valid(
+              mlPub: a.mlPub,
+              acct: a.acct,
+              ded: cut(a.laptop.edPub, d),
+              dx: a.laptop.xPub,
+              ek: a.laptopSeal.ek,
+              pqdc: pqdc,
+            ),
+        'dx': () => valid(
+              mlPub: a.mlPub,
+              acct: a.acct,
+              ded: a.laptop.edPub,
+              dx: cut(a.laptop.xPub, d),
+              ek: a.laptopSeal.ek,
+              pqdc: pqdc,
+            ),
+        'sealEk': () => valid(
+              mlPub: a.mlPub,
+              acct: a.acct,
+              ded: a.laptop.edPub,
+              dx: a.laptop.xPub,
+              ek: cut(a.laptopSeal.ek, d),
+              pqdc: pqdc,
+            ),
+        'pqdc': () => valid(
+              mlPub: a.mlPub,
+              acct: a.acct,
+              ded: a.laptop.edPub,
+              dx: a.laptop.xPub,
+              ek: a.laptopSeal.ek,
+              pqdc: cut(pqdc, d),
+            ),
       };
       for (final e in cases.entries) {
-        expect(e.value(), isFalse, reason: '${e.key} ${d < 0 ? 'short' : 'long'}');
+        expect(
+          e.value(),
+          isFalse,
+          reason: '${e.key} ${d < 0 ? 'short' : 'long'}',
+        );
       }
     }
-    expect(valid(mlPub: [], acct: [], ded: [], dx: [], ek: [], pqdc: []), isFalse);
+    expect(
+      valid(mlPub: [], acct: [], ded: [], dx: [], ek: [], pqdc: []),
+      isFalse,
+    );
     // The input itself has no meaning at another width.
     expect(
-        () => deviceAttestationInput(
-            accountEdPub: a.acct,
-            deviceEdPub: a.laptop.edPub,
-            deviceXPub: Uint8List(31),
-            sealEk: a.laptopSeal.ek),
-        throwsArgumentError);
+      () => deviceAttestationInput(
+        accountEdPub: a.acct,
+        deviceEdPub: a.laptop.edPub,
+        deviceXPub: Uint8List(31),
+        sealEk: a.laptopSeal.ek,
+      ),
+      throwsArgumentError,
+    );
     expect(
-        () => deviceAttestationInput(
-            accountEdPub: a.acct,
-            deviceEdPub: a.laptop.edPub,
-            deviceXPub: a.laptop.xPub,
-            sealEk: Uint8List(1183)),
-        throwsArgumentError);
+      () => deviceAttestationInput(
+        accountEdPub: a.acct,
+        deviceEdPub: a.laptop.edPub,
+        deviceXPub: a.laptop.xPub,
+        sealEk: Uint8List(1183),
+      ),
+      throwsArgumentError,
+    );
     // A root never vouches for a key nobody can encapsulate to.
     final ek = a.laptopSeal.ek;
     final atQ = Uint8List.fromList(ek)
@@ -283,67 +401,110 @@ void main() {
       ..[1] = (ek[1] & 0xf0) | 0x0d; // the first coefficient of t̂ at q
     expect(mlKemEncapsulationKeyValid(atQ), isFalse);
     await expectLater(
-        signDeviceAttestation(
-            accountKey: a.key,
-            deviceEdPub: a.laptop.edPub,
-            deviceXPub: a.laptop.xPub,
-            sealEk: atQ),
-        throwsArgumentError);
+      signDeviceAttestation(
+        accountKey: a.key,
+        deviceEdPub: a.laptop.edPub,
+        deviceXPub: a.laptop.xPub,
+        sealEk: atQ,
+      ),
+      throwsArgumentError,
+    );
   });
 
-  test('5. holding every classical private key and no ML-DSA secret, the '
+  test(
+      '5. holding every classical private key and no ML-DSA secret, the '
       'adversary attests no device of its own', () async {
     // Its device: keys it made, a sealing key it holds.
     final mine = await ZIdentity.generate();
     final mySeal = SealingKey.generate();
     // a) An account key whose Ed25519 half is the genuine one — it holds the
     //    seed — and whose ML-DSA half is its own.
-    final forger =
-        await HybridKeyPair.fromSeeds(edSeed: a.root.edSeed, mlSeed: randomBytes(32));
+    final forger = await HybridKeyPair.fromSeeds(
+      edSeed: a.root.edSeed,
+      mlSeed: randomBytes(32),
+    );
     expect(forger.publicKey.edPub, a.acct);
     final forged = await signDeviceAttestation(
-        accountKey: forger,
-        deviceEdPub: mine.edPub,
-        deviceXPub: mine.xPub,
-        sealEk: mySeal.ek);
+      accountKey: forger,
+      deviceEdPub: mine.edPub,
+      deviceXPub: mine.xPub,
+      sealEk: mySeal.ek,
+    );
     expect(
-        valid(mlPub: forger.publicKey.mlPub, acct: a.acct, ded: mine.edPub,
-            dx: mine.xPub, ek: mySeal.ek, pqdc: forged),
-        isTrue,
-        reason: 'the premise: it verifies under the forger\'s own key');
+      valid(
+        mlPub: forger.publicKey.mlPub,
+        acct: a.acct,
+        ded: mine.edPub,
+        dx: mine.xPub,
+        ek: mySeal.ek,
+        pqdc: forged,
+      ),
+      isTrue,
+      reason: 'the premise: it verifies under the forger\'s own key',
+    );
     expect(
-        valid(mlPub: a.mlPub, acct: a.acct, ded: mine.edPub, dx: mine.xPub,
-            ek: mySeal.ek, pqdc: forged),
-        isFalse,
-        reason: "and not under the account's");
+      valid(
+        mlPub: a.mlPub,
+        acct: a.acct,
+        ded: mine.edPub,
+        dx: mine.xPub,
+        ek: mySeal.ek,
+        pqdc: forged,
+      ),
+      isFalse,
+      reason: "and not under the account's",
+    );
     // b) A genuine pqdc moved to its device, whole or field by field: its
     //    keys, or only its sealing key beside the genuine device's keys.
     final genuine = await a.attest(a.laptop, a.laptopSeal);
     for (final (why, ded, dx, ek) in [
       ('its device', mine.edPub, mine.xPub, mySeal.ek),
-      ('its sealing key, the genuine keys', a.laptop.edPub, a.laptop.xPub,
-          mySeal.ek),
-      ('its keys, the genuine sealing key', mine.edPub, mine.xPub,
-          a.laptopSeal.ek),
+      (
+        'its sealing key, the genuine keys',
+        a.laptop.edPub,
+        a.laptop.xPub,
+        mySeal.ek,
+      ),
+      (
+        'its keys, the genuine sealing key',
+        mine.edPub,
+        mine.xPub,
+        a.laptopSeal.ek,
+      ),
     ]) {
       expect(
-          valid(mlPub: a.mlPub, acct: a.acct, ded: ded, dx: dx, ek: ek,
-              pqdc: genuine),
-          isFalse,
-          reason: why);
+        valid(
+          mlPub: a.mlPub,
+          acct: a.acct,
+          ded: ded,
+          dx: dx,
+          ek: ek,
+          pqdc: genuine,
+        ),
+        isFalse,
+        reason: why,
+      );
     }
     // c) The genuine input re-signed under its own key: still not the
     //    account's signature.
     final input = deviceAttestationInput(
-        accountEdPub: a.acct,
-        deviceEdPub: a.laptop.edPub,
-        deviceXPub: a.laptop.xPub,
-        sealEk: a.laptopSeal.ek);
+      accountEdPub: a.acct,
+      deviceEdPub: a.laptop.edPub,
+      deviceXPub: a.laptop.xPub,
+      sealEk: a.laptopSeal.ek,
+    );
     final resigned = (await forger.sign(input)).ml;
     expect(
-        valid(mlPub: a.mlPub, acct: a.acct, ded: a.laptop.edPub,
-            dx: a.laptop.xPub, ek: a.laptopSeal.ek, pqdc: resigned),
-        isFalse);
+      valid(
+        mlPub: a.mlPub,
+        acct: a.acct,
+        ded: a.laptop.edPub,
+        dx: a.laptop.xPub,
+        ek: a.laptopSeal.ek,
+        pqdc: resigned,
+      ),
+      isFalse,
+    );
   });
 
   test('6. signing is hedged, and deterministic only when asked', () async {
@@ -352,27 +513,38 @@ void main() {
     expect(x, isNot(y), reason: 'hedged: a fresh rnd each time (FIPS 204)');
     for (final s in [x, y]) {
       expect(
-          valid(mlPub: a.mlPub, acct: a.acct, ded: a.laptop.edPub,
-              dx: a.laptop.xPub, ek: a.laptopSeal.ek, pqdc: s),
-          isTrue);
+        valid(
+          mlPub: a.mlPub,
+          acct: a.acct,
+          ded: a.laptop.edPub,
+          dx: a.laptop.xPub,
+          ek: a.laptopSeal.ek,
+          pqdc: s,
+        ),
+        isTrue,
+      );
     }
     final d1 = await a.attest(a.laptop, a.laptopSeal, deterministic: true);
     final d2 = await a.attest(a.laptop, a.laptopSeal, deterministic: true);
     expect(d1, d2);
     final (_, mlSk) = pqDsaKeyPairSeeded(a.key.mlSeed);
     expect(
-        d1,
-        pqDsaSignDeterministic(
-            mlSk,
-            deviceAttestationInput(
-                accountEdPub: a.acct,
-                deviceEdPub: a.laptop.edPub,
-                deviceXPub: a.laptop.xPub,
-                sealEk: a.laptopSeal.ek)),
-        reason: "FIPS 204's rnd = 0 signature");
+      d1,
+      pqDsaSignDeterministic(
+        mlSk,
+        deviceAttestationInput(
+          accountEdPub: a.acct,
+          deviceEdPub: a.laptop.edPub,
+          deviceXPub: a.laptop.xPub,
+          sealEk: a.laptopSeal.ek,
+        ),
+      ),
+      reason: "FIPS 204's rnd = 0 signature",
+    );
   });
 
-  test('7. pqid carrying pqdc, pqseal and pqs: built, read back, and read by '
+  test(
+      '7. pqid carrying pqdc, pqseal and pqs: built, read back, and read by '
       "today's reader as before", () async {
     final pqdc = await a.attest(a.laptop, a.laptopSeal);
     final mid = newMessageId();
@@ -381,15 +553,25 @@ void main() {
     final withIt = InnerMessage.pqIdentity(mid, ts, a.mlPub, pqdc: pqdc);
     final bareJson = utf8.decode(bare.toBytes());
     final json = utf8.decode(withIt.toBytes());
-    expect(json, '${bareJson.substring(0, bareJson.length - 1)},'
-        '"pqdc":"${b64(pqdc)}"}',
-        reason: 'the pqid of today, and one member more');
     expect(
-        utf8.decode(
-            InnerMessage.pqIdentity(mid, ts, a.mlPub, ack: true, pqdc: pqdc)
-                .toBytes()),
-        '${bareJson.substring(0, bareJson.length - 1)},"ack":true,'
-        '"pqdc":"${b64(pqdc)}"}');
+      json,
+      '${bareJson.substring(0, bareJson.length - 1)},'
+      '"pqdc":"${b64(pqdc)}"}',
+      reason: 'the pqid of today, and one member more',
+    );
+    expect(
+      utf8.decode(
+        InnerMessage.pqIdentity(
+          mid,
+          ts,
+          a.mlPub,
+          ack: true,
+          pqdc: pqdc,
+        ).toBytes(),
+      ),
+      '${bareJson.substring(0, bareJson.length - 1)},"ack":true,'
+      '"pqdc":"${b64(pqdc)}"}',
+    );
     // What the app reads of a pqid (`_onPqIdentity`: alg, pk, ack) through
     // the parse it runs (`InnerMessage.fromBytes`), unchanged by the member.
     final read = InnerMessage.fromBytes(withIt.toBytes());
@@ -402,10 +584,12 @@ void main() {
     expect(read.pqidAttestation, pqdc);
     expect(readBare.pqidAttestation, isNull);
     // A pqdc of the wrong length is no pqdc, and the pqid still reads.
-    final short = InnerMessage(kind: 'pqid', mid: mid, ts: ts, data: {
-      ...withIt.data,
-      'pqdc': b64(pqdc.sublist(0, 3308)),
-    });
+    final short = InnerMessage(
+      kind: 'pqid',
+      mid: mid,
+      ts: ts,
+      data: {...withIt.data, 'pqdc': b64(pqdc.sublist(0, 3308))},
+    );
     expect(InnerMessage.fromBytes(short.toBytes()).pqidAttestation, isNull);
     expect(InnerMessage.fromBytes(short.toBytes()).data['pk'], b64(a.mlPub));
 
@@ -433,10 +617,12 @@ void main() {
     }
     // A key under any other kind is not a pqseal's.
     expect(
-        InnerMessage.fromBytes(InnerMessage.pqOffer(mid, ts, ek).toBytes())
-            .pqSealKey,
-        isNull,
-        reason: 'a pqek offer carries a key of the same shape');
+      InnerMessage.fromBytes(
+        InnerMessage.pqOffer(mid, ts, ek).toBytes(),
+      ).pqSealKey,
+      isNull,
+      reason: 'a pqek offer carries a key of the same shape',
+    );
 
     final text = InnerMessage.text(newMessageId(), ts, 'ok');
     expect(InnerMessage.fromBytes(text.toBytes()).saysHoldsSealKey, isFalse);
@@ -447,7 +633,8 @@ void main() {
     expect(held.data['body'], 'ok', reason: 'the message is unchanged');
   });
 
-  test("8. pqdc signed from the sealing key's hash, as pairing v3's root "
+  test(
+      "8. pqdc signed from the sealing key's hash, as pairing v3's root "
       'signs it, is the pqdc over the key', () async {
     for (final (name, device, seal) in [
       ('root', a.root, a.rootSeal),
@@ -457,77 +644,92 @@ void main() {
       // the hash its opening carries.
       final sk = sealKeyHash(seal.ek);
       final fromHash = deviceAttestationInputFromHash(
+        accountEdPub: a.acct,
+        deviceEdPub: device.edPub,
+        deviceXPub: device.xPub,
+        sk: sk,
+      );
+      expect(fromHash.length, 143, reason: name);
+      expect(
+        fromHash,
+        deviceAttestationInput(
           accountEdPub: a.acct,
           deviceEdPub: device.edPub,
           deviceXPub: device.xPub,
-          sk: sk);
-      expect(fromHash.length, 143, reason: name);
-      expect(
-          fromHash,
-          deviceAttestationInput(
-              accountEdPub: a.acct,
-              deviceEdPub: device.edPub,
-              deviceXPub: device.xPub,
-              sealEk: seal.ek),
-          reason: '$name: the same input as from the key');
+          sealEk: seal.ek,
+        ),
+        reason: '$name: the same input as from the key',
+      );
       final hedged = await signDeviceAttestationFromHash(
+        accountKey: a.key,
+        deviceEdPub: device.edPub,
+        deviceXPub: device.xPub,
+        sk: sk,
+      );
+      expect(
+        valid(
+          mlPub: a.mlPub,
+          acct: a.acct,
+          ded: device.edPub,
+          dx: device.xPub,
+          ek: seal.ek,
+          pqdc: hedged,
+        ),
+        isTrue,
+        reason: '$name: it verifies with the key, once its pqseal brings it',
+      );
+      expect(
+        await signDeviceAttestationFromHash(
           accountKey: a.key,
           deviceEdPub: device.edPub,
           deviceXPub: device.xPub,
-          sk: sk);
-      expect(
-          valid(
-              mlPub: a.mlPub,
-              acct: a.acct,
-              ded: device.edPub,
-              dx: device.xPub,
-              ek: seal.ek,
-              pqdc: hedged),
-          isTrue,
-          reason: '$name: it verifies with the key, once its pqseal brings it');
-      expect(
-          await signDeviceAttestationFromHash(
-              accountKey: a.key,
-              deviceEdPub: device.edPub,
-              deviceXPub: device.xPub,
-              sk: sk,
-              deterministic: true),
-          await a.attest(device, seal, deterministic: true),
-          reason: '$name: the same signature as from the key');
+          sk: sk,
+          deterministic: true,
+        ),
+        await a.attest(device, seal, deterministic: true),
+        reason: '$name: the same signature as from the key',
+      );
     }
     // Over another key's hash, it is no pqdc for this one.
     final otherKeys = await signDeviceAttestationFromHash(
-        accountKey: a.key,
-        deviceEdPub: a.laptop.edPub,
-        deviceXPub: a.laptop.xPub,
-        sk: sealKeyHash(a.rootSeal.ek));
+      accountKey: a.key,
+      deviceEdPub: a.laptop.edPub,
+      deviceXPub: a.laptop.xPub,
+      sk: sealKeyHash(a.rootSeal.ek),
+    );
     expect(
-        valid(
-            mlPub: a.mlPub,
-            acct: a.acct,
-            ded: a.laptop.edPub,
-            dx: a.laptop.xPub,
-            ek: a.laptopSeal.ek,
-            pqdc: otherKeys),
-        isFalse);
+      valid(
+        mlPub: a.mlPub,
+        acct: a.acct,
+        ded: a.laptop.edPub,
+        dx: a.laptop.xPub,
+        ek: a.laptopSeal.ek,
+        pqdc: otherKeys,
+      ),
+      isFalse,
+    );
     // A hash of another length is no hash.
     for (final n in [0, 31, 33, 1184]) {
       expect(
-          () => deviceAttestationInputFromHash(
-              accountEdPub: a.acct,
-              deviceEdPub: a.laptop.edPub,
-              deviceXPub: a.laptop.xPub,
-              sk: Uint8List(n)),
-          throwsArgumentError,
-          reason: '$n bytes');
+        () => deviceAttestationInputFromHash(
+          accountEdPub: a.acct,
+          deviceEdPub: a.laptop.edPub,
+          deviceXPub: a.laptop.xPub,
+          sk: Uint8List(n),
+        ),
+        throwsArgumentError,
+        reason: '$n bytes',
+      );
       await expectLater(
-          signDeviceAttestationFromHash(
-              accountKey: a.key,
-              deviceEdPub: a.laptop.edPub,
-              deviceXPub: a.laptop.xPub,
-              sk: Uint8List(n)),
-          throwsArgumentError,
-          reason: '$n bytes');
+        signDeviceAttestationFromHash(
+          accountKey: a.key,
+          deviceEdPub: a.laptop.edPub,
+          deviceXPub: a.laptop.xPub,
+          sk: Uint8List(n),
+        ),
+        throwsArgumentError,
+        reason: '$n bytes',
+      );
     }
     // A hash says nothing of the key it is of, so the key is checked where it
     // is held: signed over the hash of a key FIPS 203 §7.2 refuses, the
@@ -539,37 +741,43 @@ void main() {
       ..[1] = (ek[1] & 0xf0) | 0x0d; // the first coefficient of t̂ at q
     expect(mlKemEncapsulationKeyValid(atQ), isFalse);
     final overBad = await signDeviceAttestationFromHash(
-        accountKey: a.key,
-        deviceEdPub: a.laptop.edPub,
-        deviceXPub: a.laptop.xPub,
-        sk: sealKeyHash(atQ));
+      accountKey: a.key,
+      deviceEdPub: a.laptop.edPub,
+      deviceXPub: a.laptop.xPub,
+      sk: sealKeyHash(atQ),
+    );
     expect(
-        pqDsaVerify(
-            a.mlPub,
-            deviceAttestationInputFromHash(
-                accountEdPub: a.acct,
-                deviceEdPub: a.laptop.edPub,
-                deviceXPub: a.laptop.xPub,
-                sk: sealKeyHash(atQ)),
-            overBad),
-        isTrue,
-        reason: 'the premise: the signature itself is good');
+      pqDsaVerify(
+        a.mlPub,
+        deviceAttestationInputFromHash(
+          accountEdPub: a.acct,
+          deviceEdPub: a.laptop.edPub,
+          deviceXPub: a.laptop.xPub,
+          sk: sealKeyHash(atQ),
+        ),
+        overBad,
+      ),
+      isTrue,
+      reason: 'the premise: the signature itself is good',
+    );
     expect(
-        valid(
-            mlPub: a.mlPub,
-            acct: a.acct,
-            ded: a.laptop.edPub,
-            dx: a.laptop.xPub,
-            ek: atQ,
-            pqdc: overBad),
-        isFalse,
-        reason: 'the key fails FIPS 203 §7.2, so no pqdc stands for it');
+      valid(
+        mlPub: a.mlPub,
+        acct: a.acct,
+        ded: a.laptop.edPub,
+        dx: a.laptop.xPub,
+        ek: atQ,
+        pqdc: overBad,
+      ),
+      isFalse,
+      reason: 'the key fails FIPS 203 §7.2, so no pqdc stands for it',
+    );
     expect(
-        InnerMessage.fromBytes(
-                InnerMessage.pqSeal(newMessageId(), 1760000000000, atQ)
-                    .toBytes())
-            .pqSealKey,
-        isNull,
-        reason: 'and a pqseal carrying it brings no key');
+      InnerMessage.fromBytes(
+        InnerMessage.pqSeal(newMessageId(), 1760000000000, atQ).toBytes(),
+      ).pqSealKey,
+      isNull,
+      reason: 'and a pqseal carrying it brings no key',
+    );
   });
 }

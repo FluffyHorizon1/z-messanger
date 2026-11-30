@@ -12,8 +12,12 @@ import 'app_localizations.dart';
 /// contact into a name, for the two kinds that name two people
 /// ([DevlistAlertKind.sharedDevice], [DevlistAlertKind.claimedDevice]); the
 /// vault holds that contact's routing id, never their name.
-String devlistAlertText(AppLocalizations l, String stored, String name,
-    {String? Function(String rid)? nameOf}) {
+String devlistAlertText(
+  AppLocalizations l,
+  String stored,
+  String name, {
+  String? Function(String rid)? nameOf,
+}) {
   if (!stored.startsWith('{')) return stored;
   Map<String, Object?> m;
   try {
@@ -29,9 +33,8 @@ String devlistAlertText(AppLocalizations l, String stored, String name,
     DevlistAlertKind.unconfirmed => l.alertDlUnconfirmed(name),
     DevlistAlertKind.missingUpdate => l.alertDlMissingUpdate(name),
     DevlistAlertKind.pqSignatureMissing => l.alertDlPqMissing(name),
-    DevlistAlertKind.sharedDevice => switch (m['with'] is String
-        ? nameOf?.call(m['with'] as String)
-        : null) {
+    DevlistAlertKind.sharedDevice => switch (
+          m['with'] is String ? nameOf?.call(m['with'] as String) : null) {
         final String other => l.alertDlShared(name, other),
         // The other contact has been deleted (the alert no longer names
         // them), or the caller cannot say who they are.
@@ -40,9 +43,8 @@ String devlistAlertText(AppLocalizations l, String stored, String name,
     DevlistAlertKind.sharedWithMe => l.alertDlSharedMine(name),
     // ADR 0022: the device proved whose it is, so this one names the list
     // that is wrong rather than accusing neither.
-    DevlistAlertKind.claimedDevice => switch (m['with'] is String
-        ? nameOf?.call(m['with'] as String)
-        : null) {
+    DevlistAlertKind.claimedDevice => switch (
+          m['with'] is String ? nameOf?.call(m['with'] as String) : null) {
         final String other => l.alertDlClaimed(name, other),
         null => l.alertDlClaimedAnother(name),
       },

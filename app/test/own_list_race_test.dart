@@ -74,8 +74,9 @@ Future<int> _freePort() async {
 Future<void> _healthy(int port) async {
   for (var i = 0; i < 100; i++) {
     try {
-      final res = await (await HttpClient()
-              .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+      final res = await (await HttpClient().getUrl(
+        Uri.parse('http://127.0.0.1:$port/health'),
+      ))
           .close();
       await res.drain<void>();
       if (res.statusCode == 200) return;
@@ -95,8 +96,9 @@ void main() {
   late int relayPort;
   late int logPort;
   late Uint8List logPub;
-  final logSeed =
-      Uint8List.fromList(List<int>.generate(32, (i) => (i * 7 + 11) & 0xff));
+  final logSeed = Uint8List.fromList(
+    List<int>.generate(32, (i) => (i * 7 + 11) & 0xff),
+  );
   final dirs = <String, Directory>{};
   final live = <ChatService>[];
 
@@ -117,26 +119,32 @@ void main() {
   setUpAll(() async {
     HttpOverrides.global = null;
     relayPort = await _freePort();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}server',
-        environment: {'PORT': '$relayPort', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}server',
+      environment: {'PORT': '$relayPort', 'LOG_LEVEL': 'silent'},
+    );
     await _healthy(relayPort);
     logPort = await _freePort();
-    log = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}kt',
-        environment: {
-          'KT_SEED': [
-            for (final b in logSeed) b.toRadixString(16).padLeft(2, '0')
-          ].join(),
-          'KT_EPHEMERAL': '1',
-          'KT_PORT': '$logPort',
-          // One log serves the whole file, and the probe makes many
-          // accounts; its publish gates are raised out of the way.
-          'PUBLISH_PER_MIN': '1000000',
-          'PUBLISH_PER_MIN_TOTAL': '1000000',
-          'PUBLISH_PER_ACCT_PER_DAY': '1000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
-        });
+    log = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}kt',
+      environment: {
+        'KT_SEED': [
+          for (final b in logSeed) b.toRadixString(16).padLeft(2, '0'),
+        ].join(),
+        'KT_EPHEMERAL': '1',
+        'KT_PORT': '$logPort',
+        // One log serves the whole file, and the probe makes many
+        // accounts; its publish gates are raised out of the way.
+        'PUBLISH_PER_MIN': '1000000',
+        'PUBLISH_PER_MIN_TOTAL': '1000000',
+        'PUBLISH_PER_ACCT_PER_DAY': '1000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
+      },
+    );
     log.stdout.drain<void>();
     log.stderr.drain<void>();
     await _healthy(logPort);
@@ -159,8 +167,9 @@ void main() {
   /// [name]'s client: a new account the first time, the same vault after
   /// [stop].
   Future<ChatService> start(String name) async {
-    final dir =
-        dirs[name] ??= await Directory.systemTemp.createTemp('z_ownlist_$name');
+    final dir = dirs[name] ??= await Directory.systemTemp.createTemp(
+      'z_ownlist_$name',
+    );
     final vault = await Vault.open(rootOverride: dir);
     final stored = await vault.kvGet('identity');
     final ZIdentity id;
@@ -169,39 +178,47 @@ void main() {
       await vault.kvPut('identity', jsonEncode(id.toJson()));
     } else {
       id = await ZIdentity.fromJson(
-          (jsonDecode(stored) as Map).cast<String, Object?>());
+        (jsonDecode(stored) as Map).cast<String, Object?>(),
+      );
     }
     final ready = Completer<ChatService>();
     ChatService? made;
-    runZonedGuarded(() async {
-      try {
-        final svc = await ChatService.init(
-          vault: vault,
-          identity: id,
-          displayName: name,
-          transport:
-              Transport(identity: id, serverUrl: 'ws://127.0.0.1:$relayPort'),
-          ktConfig: KtConfig(
-              logUrl: 'http://127.0.0.1:$logPort', logPubB64: b64(logPub)),
-        );
-        made = svc;
-        // The log is checked when this file says so.
-        svc.kt.scheduled = false;
-        live.add(svc);
-        ready.complete(svc);
-      } catch (e, st) {
-        ready.completeError(e, st);
-      }
-    }, (e, st) {
-      final svc = made;
-      if (svc != null &&
-          stopped.contains(svc) &&
-          e is DatabaseException &&
-          e.isDatabaseClosedError()) {
-        return;
-      }
-      strays.add('$name: $e\n$st');
-    });
+    runZonedGuarded(
+      () async {
+        try {
+          final svc = await ChatService.init(
+            vault: vault,
+            identity: id,
+            displayName: name,
+            transport: Transport(
+              identity: id,
+              serverUrl: 'ws://127.0.0.1:$relayPort',
+            ),
+            ktConfig: KtConfig(
+              logUrl: 'http://127.0.0.1:$logPort',
+              logPubB64: b64(logPub),
+            ),
+          );
+          made = svc;
+          // The log is checked when this file says so.
+          svc.kt.scheduled = false;
+          live.add(svc);
+          ready.complete(svc);
+        } catch (e, st) {
+          ready.completeError(e, st);
+        }
+      },
+      (e, st) {
+        final svc = made;
+        if (svc != null &&
+            stopped.contains(svc) &&
+            e is DatabaseException &&
+            e.isDatabaseClosedError()) {
+          return;
+        }
+        strays.add('$name: $e\n$st');
+      },
+    );
     return ready.future;
   }
 
@@ -213,9 +230,11 @@ void main() {
     await svc.vault.db.close();
   }
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {required String what,
-      Duration timeout = const Duration(seconds: 30)}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    required String what,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -246,8 +265,9 @@ void main() {
 
   Future<SignedDeviceList> own(ChatService svc) async =>
       SignedDeviceList.fromJson(
-          (jsonDecode((await svc.vault.kvGet('own_list_json'))!) as Map)
-              .cast<String, Object?>());
+        (jsonDecode((await svc.vault.kvGet('own_list_json'))!) as Map)
+            .cast<String, Object?>(),
+      );
 
   Future<Map<String, Object?>> known(ChatService svc) async =>
       (jsonDecode(await svc.vault.kvGet('kt_own_known') ?? '{}') as Map)
@@ -256,10 +276,12 @@ void main() {
   /// What the log serves as [svc]'s account's latest entry: (version, fp).
   Future<(int, String)?> logLatest(ChatService svc) async {
     final label = await ktLabel((await svc.accountIdentity()).accountEdPub);
-    final hex =
-        [for (final b in label) b.toRadixString(16).padLeft(2, '0')].join();
+    final hex = [
+      for (final b in label) b.toRadixString(16).padLeft(2, '0'),
+    ].join();
     final res = await (await HttpClient().getUrl(
-            Uri.parse('http://127.0.0.1:$logPort/kt/v1/lookup/$hex')))
+      Uri.parse('http://127.0.0.1:$logPort/kt/v1/lookup/$hex'),
+    ))
         .close();
     final j = (jsonDecode(await res.transform(utf8.decoder).join()) as Map)
         .cast<String, Object?>();
@@ -271,18 +293,25 @@ void main() {
   /// A device linked to [root]'s account, as `hostDeviceLink` enrolls one,
   /// running as a client of its own; [root] still has to list it.
   Future<({ChatService svc, DeviceCertificate cert})> enroll(
-      ChatService root, String name) async {
+    ChatService root,
+    String name,
+  ) async {
     final account = await root.accountIdentity();
     final devId = await ZIdentity.generate();
     final cert = await account.signDeviceCert(
-        deviceEdPub: devId.edPub, deviceXPub: devId.xPub, deviceId: name);
-    final dir =
-        dirs[name] = await Directory.systemTemp.createTemp('z_ownlist_$name');
+      deviceEdPub: devId.edPub,
+      deviceXPub: devId.xPub,
+      deviceId: name,
+    );
+    final dir = dirs[name] = await Directory.systemTemp.createTemp(
+      'z_ownlist_$name',
+    );
     final vault = await Vault.open(rootOverride: dir);
     await vault.kvPut('identity', jsonEncode(devId.toJson()));
     await vault.kvPut(
-        'account',
-        jsonEncode((await AccountIdentity.fromEnrollment(
+      'account',
+      jsonEncode(
+        (await AccountIdentity.fromEnrollment(
           accountEdPub: account.accountEdPub,
           accountMlPub: await root.pqAccountPublic(),
           deviceEdSeed: devId.edSeed,
@@ -290,30 +319,39 @@ void main() {
           deviceId: name,
           deviceCert: cert,
         ))
-            .toJson()));
-    await vault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
+            .toJson(),
+      ),
+    );
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([account.deviceCert.toJson()]),
+      sensitive: false,
+    );
     await vault.db.close();
     return (svc: await start(name), cert: cert);
   }
 
   Future<DeviceCertificate> newDevice(ChatService root, String id) async {
     final x = await ZIdentity.generate();
-    return (await root.accountIdentity())
-        .signDeviceCert(deviceEdPub: x.edPub, deviceXPub: x.xPub, deviceId: id);
+    return (await root.accountIdentity()).signDeviceCert(
+      deviceEdPub: x.edPub,
+      deviceXPub: x.xPub,
+      deviceId: id,
+    );
   }
 
   test(
       '1. a device linked while a re-send is in flight: over 24 rounds no '
-      'version is recorded twice, and a restart raises no own alert',
-      () async {
+      'version is recorded twice, and a restart raises no own alert', () async {
     const rounds = 24;
     final failures = <String>[];
     for (var i = 0; i < rounds; i++) {
       var alice = await start('alice$i');
       final ben = await start('ben$i');
-      await waitUntil(() => linked(alice) && linked(ben),
-          what: 'round $i: both connected');
+      await waitUntil(
+        () => linked(alice) && linked(ben),
+        what: 'round $i: both connected',
+      );
 
       // Version 2, before Alice has any contact.
       await alice.addMyDevice(await newDevice(alice, 'laptop'));
@@ -328,10 +366,11 @@ void main() {
       await alice.sendText(ben.myRid, 'hello ben');
       await ben.sendText(alice.myRid, 'hello alice');
       await waitUntil(
-          () =>
-              received(alice, ben.myRid, 'hello alice') &&
-              received(ben, alice.myRid, 'hello ben'),
-          what: 'round $i: spoken');
+        () =>
+            received(alice, ben.myRid, 'hello alice') &&
+            received(ben, alice.myRid, 'hello ben'),
+        what: 'round $i: spoken',
+      );
       await alice.addMyDevice(await newDevice(alice, 'tablet'));
       final v3 = await own(alice);
       expect(v3.version, 3);
@@ -339,18 +378,22 @@ void main() {
 
       // Settled: Ben holds version 3, the log has it, nothing is in flight.
       await waitUntil(
-          () async => await ben.heldContactListVersion(alice.myRid) >= 3,
-          what: 'round $i: Ben holds v3');
+        () async => await ben.heldContactListVersion(alice.myRid) >= 3,
+        what: 'round $i: Ben holds v3',
+      );
       await waitUntil(
-          () async => (await logLatest(alice)) == (3, fp3),
-          what: 'round $i: the log holds v3');
+        () async => (await logLatest(alice)) == (3, fp3),
+        what: 'round $i: the log holds v3',
+      );
       await quiet([alice, ben]);
 
       final record = await known(alice);
       if (record['2'] != fp2 || record['3'] != fp3) {
-        failures.add('round $i: recorded v2 '
-            '${record['2'] == fp2 ? 'as signed' : 'OVERWRITTEN'}, v3 '
-            '${record['3'] == fp3 ? 'as signed' : 'OVERWRITTEN'}');
+        failures.add(
+          'round $i: recorded v2 '
+          '${record['2'] == fp2 ? 'as signed' : 'OVERWRITTEN'}, v3 '
+          '${record['3'] == fp3 ? 'as signed' : 'OVERWRITTEN'}',
+        );
       }
 
       // The next start, and its first check of the log.
@@ -358,88 +401,110 @@ void main() {
       alice = await start('alice$i');
       await alice.kt.check();
       if (alice.kt.ownAlert != null || alice.ownAccountAlert != null) {
-        failures.add('round $i: an own alert after the restart '
-            '(log monitor ${alice.kt.ownAlert?.version}, '
-            'gossip ${alice.ownAccountAlert})');
+        failures.add(
+          'round $i: an own alert after the restart '
+          '(log monitor ${alice.kt.ownAlert?.version}, '
+          'gossip ${alice.ownAccountAlert})',
+        );
       }
       await stop(alice);
       await stop(ben);
     }
-    expect(failures, isEmpty,
-        reason: '$rounds rounds, each a device linked while a re-send of '
-            'the version before it was in flight');
+    expect(
+      failures,
+      isEmpty,
+      reason: '$rounds rounds, each a device linked while a re-send of '
+          'the version before it was in flight',
+    );
   });
 
   test(
-      '2. a version keeps the list it was first recorded with: signing it '
-      'again over another device set fails loudly and records nothing',
-      () async {
-    final alice = await start('alice-record');
-    final ben = await start('ben-record');
-    await waitUntil(() => linked(alice) && linked(ben),
-        what: 'both connected');
-    await alice.addContactFromCode(await ben.myContactCode());
-    await ben.addContactFromCode(await alice.myContactCode());
-    await alice.sendText(ben.myRid, 'hello ben');
-    await waitUntil(() => received(ben, alice.myRid, 'hello ben'),
-        what: 'spoken');
-    await alice.addMyDevice(await newDevice(alice, 'laptop'));
-    final fp2 = b64(await (await own(alice)).fingerprint());
-    await waitUntil(
+    '2. a version keeps the list it was first recorded with: signing it '
+    'again over another device set fails loudly and records nothing',
+    () async {
+      final alice = await start('alice-record');
+      final ben = await start('ben-record');
+      await waitUntil(
+        () => linked(alice) && linked(ben),
+        what: 'both connected',
+      );
+      await alice.addContactFromCode(await ben.myContactCode());
+      await ben.addContactFromCode(await alice.myContactCode());
+      await alice.sendText(ben.myRid, 'hello ben');
+      await waitUntil(
+        () => received(ben, alice.myRid, 'hello ben'),
+        what: 'spoken',
+      );
+      await alice.addMyDevice(await newDevice(alice, 'laptop'));
+      final fp2 = b64(await (await own(alice)).fingerprint());
+      await waitUntil(
         () async => await ben.heldContactListVersion(alice.myRid) >= 2,
-        what: 'Ben holds v2');
-    await waitUntil(
+        what: 'Ben holds v2',
+      );
+      await waitUntil(
         () async => await alice.vault.kvGet('kt_pub_done') == '2|$fp2',
-        what: 'the log has acknowledged v2');
-    await quiet([alice, ben]);
+        what: 'the log has acknowledged v2',
+      );
+      await quiet([alice, ben]);
 
-    Future<Map<String, String?>> snapshot() async => {
-          for (final k in [
-            'own_list_json',
-            'own_list_v',
-            'own_list_h',
-            'own_list_mlsig',
-            'kt_own_known',
-            'kt_pub_pending',
-            'kt_pub_done',
-          ])
-            k: await alice.vault.kvGet(k),
-        };
-    final before = await snapshot();
-    final heldAtBen = await ben.vault.kvGet('cdev_${alice.myRid}');
+      Future<Map<String, String?>> snapshot() async => {
+            for (final k in [
+              'own_list_json',
+              'own_list_v',
+              'own_list_h',
+              'own_list_mlsig',
+              'kt_own_known',
+              'kt_pub_pending',
+              'kt_pub_done',
+            ])
+              k: await alice.vault.kvGet(k),
+          };
+      final before = await snapshot();
+      final heldAtBen = await ben.vault.kvGet('cdev_${alice.myRid}');
 
-    // The device set edited behind the service's back, the version not
-    // moved: the next signing of version 2 would be a second list at it.
-    final asItWas = (await alice.vault.kvGet('my_devices'))!;
-    final devices = [
-      for (final d in (jsonDecode((await alice.vault.kvGet('my_devices'))!)
-          as List))
-        (d as Map).cast<String, Object?>(),
-      (await newDevice(alice, 'stray')).toJson(),
-    ];
-    await alice.vault.kvPut('my_devices', jsonEncode(devices),
-        sensitive: false);
-    alice.forgetOwnListClaim();
+      // The device set edited behind the service's back, the version not
+      // moved: the next signing of version 2 would be a second list at it.
+      final asItWas = (await alice.vault.kvGet('my_devices'))!;
+      final devices = [
+        for (final d
+            in (jsonDecode((await alice.vault.kvGet('my_devices'))!) as List))
+          (d as Map).cast<String, Object?>(),
+        (await newDevice(alice, 'stray')).toJson(),
+      ];
+      await alice.vault.kvPut(
+        'my_devices',
+        jsonEncode(devices),
+        sensitive: false,
+      );
+      alice.forgetOwnListClaim();
 
-    await expectLater(alice.broadcastMyDeviceList(),
+      await expectLater(
+        alice.broadcastMyDeviceList(),
         throwsA(isA<AssertionError>()),
         reason: 'a second fingerprint for a recorded version is a bug, and '
-            'a debug build says so');
-    expect(await snapshot(), before,
-        reason: 'nothing recorded, signed under ML-DSA or queued for the log');
+            'a debug build says so',
+      );
+      expect(
+        await snapshot(),
+        before,
+        reason: 'nothing recorded, signed under ML-DSA or queued for the log',
+      );
 
-    // Nothing was sent either: what Alice says next reaches Ben, and the
-    // list he holds for her is the one he held.
-    await alice.sendText(ben.myRid, 'after the refusal');
-    await waitUntil(() => received(ben, alice.myRid, 'after the refusal'),
-        what: 'a message after the refusal arrives');
-    await quiet([alice, ben]);
-    expect(await ben.vault.kvGet('cdev_${alice.myRid}'), heldAtBen);
+      // Nothing was sent either: what Alice says next reaches Ben, and the
+      // list he holds for her is the one he held.
+      await alice.sendText(ben.myRid, 'after the refusal');
+      await waitUntil(
+        () => received(ben, alice.myRid, 'after the refusal'),
+        what: 'a message after the refusal arrives',
+      );
+      await quiet([alice, ben]);
+      expect(await ben.vault.kvGet('cdev_${alice.myRid}'), heldAtBen);
 
-    // Put the device set back, so nothing after this test signs over it.
-    await alice.vault.kvPut('my_devices', asItWas, sensitive: false);
-    alice.forgetOwnListClaim();
-  });
+      // Put the device set back, so nothing after this test signs over it.
+      await alice.vault.kvPut('my_devices', asItWas, sensitive: false);
+      alice.forgetOwnListClaim();
+    },
+  );
 
   test(
       '3. a linked device keeps the list it was first recorded with: a second '
@@ -460,15 +525,21 @@ void main() {
     // this one's: here the laptop must hold one version, still, while a
     // second list for it arrives.
     laptop.svc.debugNoDevicePop = true;
-    await waitUntil(() => linked(phone) && linked(laptop.svc),
-        what: 'phone and laptop connected');
+    await waitUntil(
+      () => linked(phone) && linked(laptop.svc),
+      what: 'phone and laptop connected',
+    );
     await phone.addMyDevice(laptop.cert); // version 2, self-synced
     // `own_list_json` is the last of the record's writes.
     await waitUntil(
-        () async => (await laptop.svc.vault.kvGet('own_list_json'))
-            ?.contains('"ver":2') ==
-            true,
-        what: 'the laptop has learned version 2 from its root');
+      () async =>
+          (await laptop.svc.vault.kvGet(
+            'own_list_json',
+          ))
+              ?.contains('"ver":2') ==
+          true,
+      what: 'the laptop has learned version 2 from its root',
+    );
     await quiet([phone, laptop.svc]);
 
     Future<Map<String, String?>> snapshot() async => {
@@ -487,13 +558,17 @@ void main() {
     // Another list for the account at version 2 — genuinely signed by its
     // key, over one more device — as a second signer would send it.
     final account = await phone.accountIdentity();
-    final second = await account.signDeviceList(
-        [...await phone.myFullDeviceList(), await newDevice(phone, 'other')],
-        2);
+    final second = await account.signDeviceList([
+      ...await phone.myFullDeviceList(),
+      await newDevice(phone, 'other'),
+    ], 2);
     expect(await second.verify(), isTrue);
     await laptop.svc.debugApplyOwnDeviceList(second);
-    expect(await snapshot(), before,
-        reason: 'neither its devices nor its record are adopted');
+    expect(
+      await snapshot(),
+      before,
+      reason: 'neither its devices nor its record are adopted',
+    );
   });
 
   test(
@@ -519,65 +594,85 @@ void main() {
     // A device linked now.
     final tablet = await newDevice(alice, 'tablet');
     final linking = alice.addMyDevice(tablet);
-    await waitUntil(() => alice.debugOwnListWaiting,
-        what: 'the link waiting on the lock the signing holds');
-    expect(await alice.vault.kvGet('my_devlist_version'), '2',
-        reason: 'the link writes nothing while the signing holds the lock');
+    await waitUntil(
+      () => alice.debugOwnListWaiting,
+      what: 'the link waiting on the lock the signing holds',
+    );
+    expect(
+      await alice.vault.kvGet('my_devlist_version'),
+      '2',
+      reason: 'the link writes nothing while the signing holds the lock',
+    );
     release.complete();
     await signing;
     await linking;
 
     final v3 = await own(alice);
     expect(v3.version, 3);
-    expect(v3.devices.map((d) => b64(d.deviceEdPub)),
-        contains(b64(tablet.deviceEdPub)));
+    expect(
+      v3.devices.map((d) => b64(d.deviceEdPub)),
+      contains(b64(tablet.deviceEdPub)),
+    );
     final record = await known(alice);
-    expect(record['2'], b64(await v2.fingerprint()),
-        reason: 'version 2 is the list with the devices before the link');
-    expect(record['3'], b64(await v3.fingerprint()),
-        reason: 'and version 3 the one with the tablet');
+    expect(
+      record['2'],
+      b64(await v2.fingerprint()),
+      reason: 'version 2 is the list with the devices before the link',
+    );
+    expect(
+      record['3'],
+      b64(await v3.fingerprint()),
+      reason: 'and version 3 the one with the tablet',
+    );
   });
 
   test(
-      '5. the claim names one list: read again and again while the root links '
-      'device after device, its version and fingerprint are one list\'s',
-      () async {
-    final alice = await start('alice-claim');
-    await waitUntil(() => linked(alice), what: 'connected');
-    await alice.addMyDevice(await newDevice(alice, 'laptop')); // version 2
+    '5. the claim names one list: read again and again while the root links '
+    'device after device, its version and fingerprint are one list\'s',
+    () async {
+      final alice = await start('alice-claim');
+      await waitUntil(() => linked(alice), what: 'connected');
+      await alice.addMyDevice(await newDevice(alice, 'laptop')); // version 2
 
-    // Each read is the first since the claim was last forgotten — as the
-    // first message stamped, echo judged or poll for the version is after
-    // the list changes — and each starts as the last one ends, so the reads
-    // fall between whichever two of the root's writes they can.
-    const links = 12;
-    final seen = <(int, String)>{};
-    var linking = true;
-    final reading = () async {
-      while (linking) {
-        alice.forgetOwnListClaim();
-        seen.add(await alice.debugOwnListClaim());
+      // Each read is the first since the claim was last forgotten — as the
+      // first message stamped, echo judged or poll for the version is after
+      // the list changes — and each starts as the last one ends, so the reads
+      // fall between whichever two of the root's writes they can.
+      const links = 12;
+      final seen = <(int, String)>{};
+      var linking = true;
+      final reading = () async {
+        while (linking) {
+          alice.forgetOwnListClaim();
+          seen.add(await alice.debugOwnListClaim());
+        }
+      }();
+      for (var i = 0; i < links; i++) {
+        await alice.addMyDevice(await newDevice(alice, 'device$i'));
       }
-    }();
-    for (var i = 0; i < links; i++) {
-      await alice.addMyDevice(await newDevice(alice, 'device$i'));
-    }
-    linking = false;
-    await reading;
+      linking = false;
+      await reading;
 
-    final record = await known(alice);
-    String? versionOf(String fp) =>
-        [for (final e in record.entries) if (e.value == fp) e.key].firstOrNull;
-    expect(
+      final record = await known(alice);
+      String? versionOf(String fp) => [
+            for (final e in record.entries)
+              if (e.value == fp) e.key,
+          ].firstOrNull;
+      expect(
         [
           for (final (v, fp) in seen)
             if (record['$v'] != fp)
-              'version $v with the fingerprint of version ${versionOf(fp)}'
+              'version $v with the fingerprint of version ${versionOf(fp)}',
         ],
         isEmpty,
         reason: 'a claim is the version and the fingerprint of one list the '
-            'root recorded');
-    expect({for (final (v, _) in seen) v}, hasLength(greaterThan(links ~/ 2)),
-        reason: 'the reads ran while the versions moved');
-  });
+            'root recorded',
+      );
+      expect(
+        {for (final (v, _) in seen) v},
+        hasLength(greaterThan(links ~/ 2)),
+        reason: 'the reads ran while the versions moved',
+      );
+    },
+  );
 }

@@ -9,12 +9,16 @@ Uint8List utf8b(String s) => Uint8List.fromList(utf8.encode(s));
 Future<(ZIdentity, ZIdentity, Conversation, Conversation)> pair() async {
   final alice = await ZIdentity.generate();
   final bob = await ZIdentity.generate();
-  final aliceConv =
-      await Conversation.create(alice, await bob.bundle(displayName: 'Bob'),
-          intervals: PqIntervals.disabled);
-  final bobConv =
-      await Conversation.create(bob, await alice.bundle(displayName: 'Alice'),
-          intervals: PqIntervals.disabled);
+  final aliceConv = await Conversation.create(
+    alice,
+    await bob.bundle(displayName: 'Bob'),
+    intervals: PqIntervals.disabled,
+  );
+  final bobConv = await Conversation.create(
+    bob,
+    await alice.bundle(displayName: 'Alice'),
+    intervals: PqIntervals.disabled,
+  );
   return (alice, bob, aliceConv, bobConv);
 }
 
@@ -54,8 +58,10 @@ void main() {
         bindingSig: bundle.bindingSig,
       );
       expect(await forged.verify(), isFalse);
-      expect(() => ContactBundle.decode(forged.encode()),
-          throwsFormatException);
+      expect(
+        () => ContactBundle.decode(forged.encode()),
+        throwsFormatException,
+      );
     });
 
     test('garbage codes are rejected', () async {
@@ -135,10 +141,14 @@ void main() {
       final newChain = await aliceConv.encrypt(utf8b('after-turn'));
 
       // New chain arrives before the old chain's straggler.
-      expect(utf8.decode((await bobConv.decrypt(newChain)).plaintext),
-          'after-turn');
-      expect(utf8.decode((await bobConv.decrypt(oldChain)).plaintext),
-          'before-turn');
+      expect(
+        utf8.decode((await bobConv.decrypt(newChain)).plaintext),
+        'after-turn',
+      );
+      expect(
+        utf8.decode((await bobConv.decrypt(oldChain)).plaintext),
+        'before-turn',
+      );
     });
 
     test(
@@ -164,66 +174,79 @@ void main() {
       // back, and the turn skips the key for it (§5.4, step 2) when her next
       // chain is read; then it arrives.
       await aliceConv.decrypt(await bobConv.encrypt(utf8b('reply')));
-      final first =
-          await bobConv.decrypt(await aliceConv.encrypt(utf8b('first')));
+      final first = await bobConv.decrypt(
+        await aliceConv.encrypt(utf8b('first')),
+      );
       expect(first.outOfOrder, isFalse, reason: 'a new chain, in its place');
       final straggler = await aliceConv.encrypt(utf8b('before-turn'));
       await aliceConv.decrypt(await bobConv.encrypt(utf8b('turn')));
-      final after =
-          await bobConv.decrypt(await aliceConv.encrypt(utf8b('after-turn')));
+      final after = await bobConv.decrypt(
+        await aliceConv.encrypt(utf8b('after-turn')),
+      );
       expect(after.outOfOrder, isFalse, reason: 'the next chain, in its place');
       final late = await bobConv.decrypt(straggler);
       expect(utf8.decode(late.plaintext), 'before-turn');
-      expect(late.outOfOrder, isTrue,
-          reason: "the old chain's last message, with the key the turn "
-              'skipped for it');
-    });
-
-    test('tampered ciphertext and headers are rejected without state damage',
-        () async {
-      final (_, __, aliceConv, bobConv) = await pair();
-      await bobConv.decrypt(await aliceConv.encrypt(utf8b('start')));
-
-      final good = await aliceConv.encrypt(utf8b('secret'));
-      final j = jsonDecode(utf8.decode(base64Decode(good)))
-          as Map<String, Object?>;
-
-      // Flip a ciphertext byte.
-      final ct = base64Decode(j['ct'] as String);
-      ct[0] ^= 0xff;
-      final tampered1 = Map<String, Object?>.from(j)..['ct'] = base64Encode(ct);
       expect(
-        () => bobConv
-            .decrypt(base64Encode(utf8.encode(jsonEncode(tampered1)))),
-        throwsA(isA<RatchetDecryptException>()),
+        late.outOfOrder,
+        isTrue,
+        reason: "the old chain's last message, with the key the turn "
+            'skipped for it',
       );
-
-      // Tamper the header (AEAD-bound).
-      final h = Map<String, Object?>.from((j['h'] as Map).cast());
-      h['n'] = 7;
-      final tampered2 = Map<String, Object?>.from(j)..['h'] = h;
-      expect(
-        () => bobConv
-            .decrypt(base64Encode(utf8.encode(jsonEncode(tampered2)))),
-        throwsA(isA<RatchetDecryptException>()),
-      );
-
-      // The genuine message still decrypts -> failed attempts left no trace.
-      expect(utf8.decode((await bobConv.decrypt(good)).plaintext), 'secret');
     });
 
-    test('replayed envelopes are rejected, and say that is what they are',
-        () async {
-      final (_, __, aliceConv, bobConv) = await pair();
-      final p = await aliceConv.encrypt(utf8b('once'));
-      await bobConv.decrypt(p);
-      // The subtype matters to the caller. The relay redelivering an envelope
-      // whose acknowledgement was lost lands here, and it is not evidence of
-      // anything: a client that treats it like a chain which has diverged
-      // tells its user "a message could not be decrypted" every time a phone
-      // is killed between processing an envelope and acknowledging it.
-      expect(() => bobConv.decrypt(p), throwsA(isA<RatchetReplayException>()));
-    });
+    test(
+      'tampered ciphertext and headers are rejected without state damage',
+      () async {
+        final (_, __, aliceConv, bobConv) = await pair();
+        await bobConv.decrypt(await aliceConv.encrypt(utf8b('start')));
+
+        final good = await aliceConv.encrypt(utf8b('secret'));
+        final j =
+            jsonDecode(utf8.decode(base64Decode(good))) as Map<String, Object?>;
+
+        // Flip a ciphertext byte.
+        final ct = base64Decode(j['ct'] as String);
+        ct[0] ^= 0xff;
+        final tampered1 = Map<String, Object?>.from(j)
+          ..['ct'] = base64Encode(ct);
+        expect(
+          () =>
+              bobConv.decrypt(base64Encode(utf8.encode(jsonEncode(tampered1)))),
+          throwsA(isA<RatchetDecryptException>()),
+        );
+
+        // Tamper the header (AEAD-bound).
+        final h = Map<String, Object?>.from((j['h'] as Map).cast());
+        h['n'] = 7;
+        final tampered2 = Map<String, Object?>.from(j)..['h'] = h;
+        expect(
+          () =>
+              bobConv.decrypt(base64Encode(utf8.encode(jsonEncode(tampered2)))),
+          throwsA(isA<RatchetDecryptException>()),
+        );
+
+        // The genuine message still decrypts -> failed attempts left no trace.
+        expect(utf8.decode((await bobConv.decrypt(good)).plaintext), 'secret');
+      },
+    );
+
+    test(
+      'replayed envelopes are rejected, and say that is what they are',
+      () async {
+        final (_, __, aliceConv, bobConv) = await pair();
+        final p = await aliceConv.encrypt(utf8b('once'));
+        await bobConv.decrypt(p);
+        // The subtype matters to the caller. The relay redelivering an envelope
+        // whose acknowledgement was lost lands here, and it is not evidence of
+        // anything: a client that treats it like a chain which has diverged
+        // tells its user "a message could not be decrypted" every time a phone
+        // is killed between processing an envelope and acknowledging it.
+        expect(
+          () => bobConv.decrypt(p),
+          throwsA(isA<RatchetReplayException>()),
+        );
+      },
+    );
 
     test('a chain that has diverged is NOT reported as a replay', () async {
       final (_, bob, aliceConv, bobConv) = await pair();
@@ -241,13 +264,21 @@ void main() {
       // Bob's own identity: rebuilding his session under Alice's would fail
       // the AEAD for a different reason entirely and the test would pass
       // without ever exercising the chain.
-      final desynced = await Conversation.fromJson(bob, j,
-          intervals: PqIntervals.disabled);
+      final desynced = await Conversation.fromJson(
+        bob,
+        j,
+        intervals: PqIntervals.disabled,
+      );
       final next = await aliceConv.encrypt(utf8b('are you there'));
       expect(
-          () => desynced.decrypt(next),
-          throwsA(allOf(isA<RatchetDecryptException>(),
-              isNot(isA<RatchetReplayException>()))));
+        () => desynced.decrypt(next),
+        throwsA(
+          allOf(
+            isA<RatchetDecryptException>(),
+            isNot(isA<RatchetReplayException>()),
+          ),
+        ),
+      );
     });
 
     test('state serialization round-trip mid-conversation', () async {
@@ -256,17 +287,24 @@ void main() {
       await aliceConv.decrypt(await bobConv.encrypt(utf8b('two')));
 
       // Persist and restore BOTH sides (simulates app restart).
-      final aliceRestored =
-          await Conversation.fromJson(alice, aliceConv.toJson(),
-              intervals: PqIntervals.disabled);
-      final bobRestored = await Conversation.fromJson(bob, bobConv.toJson(),
-          intervals: PqIntervals.disabled);
+      final aliceRestored = await Conversation.fromJson(
+        alice,
+        aliceConv.toJson(),
+        intervals: PqIntervals.disabled,
+      );
+      final bobRestored = await Conversation.fromJson(
+        bob,
+        bobConv.toJson(),
+        intervals: PqIntervals.disabled,
+      );
 
-      final res = await bobRestored
-          .decrypt(await aliceRestored.encrypt(utf8b('three')));
+      final res = await bobRestored.decrypt(
+        await aliceRestored.encrypt(utf8b('three')),
+      );
       expect(utf8.decode(res.plaintext), 'three');
-      final res2 = await aliceRestored
-          .decrypt(await bobRestored.encrypt(utf8b('four')));
+      final res2 = await aliceRestored.decrypt(
+        await bobRestored.encrypt(utf8b('four')),
+      );
       expect(utf8.decode(res2.plaintext), 'four');
     });
 
@@ -277,10 +315,14 @@ void main() {
       final fromAlice = await aliceConv.encrypt(utf8b('alice-first'));
       final fromBob = await bobConv.encrypt(utf8b('bob-first'));
 
-      expect(utf8.decode((await bobConv.decrypt(fromAlice)).plaintext),
-          'alice-first');
-      expect(utf8.decode((await aliceConv.decrypt(fromBob)).plaintext),
-          'bob-first');
+      expect(
+        utf8.decode((await bobConv.decrypt(fromAlice)).plaintext),
+        'alice-first',
+      );
+      expect(
+        utf8.decode((await aliceConv.decrypt(fromBob)).plaintext),
+        'bob-first',
+      );
 
       // Now both continue; they must converge on the designated session and
       // still understand each other.
@@ -292,114 +334,139 @@ void main() {
       expect(aliceConv.outboundSid, equals(bobConv.outboundSid));
     });
 
-    test('unknown session without ek raises UnknownSessionException',
-        () async {
+    test('unknown session without ek raises UnknownSessionException', () async {
       final (_, bob, aliceConv, bobConv) = await pair();
       await bobConv.decrypt(await aliceConv.encrypt(utf8b('est')));
       await aliceConv.decrypt(await bobConv.encrypt(utf8b('ok')));
 
       // Bob reinstalls: fresh conversation state, same identity.
-      final bobFresh = await Conversation.create(bob, bobConv.them,
-          intervals: PqIntervals.disabled);
+      final bobFresh = await Conversation.create(
+        bob,
+        bobConv.them,
+        intervals: PqIntervals.disabled,
+      );
       final late = await aliceConv.encrypt(utf8b('you there?'));
-      expect(() => bobFresh.decrypt(late),
-          throwsA(isA<UnknownSessionException>()));
+      expect(
+        () => bobFresh.decrypt(late),
+        throwsA(isA<UnknownSessionException>()),
+      );
     });
 
-    test('a peer that lost its state is talked to again, both rid orders',
-        () async {
-      // A device that reinstalls — or restores from a backup, which
-      // deliberately carries no session state (§9) — opens a fresh session.
-      // The peer must adopt it, AND must restart the v2 post-quantum
-      // handshake: the ML-KEM secret belonged to the session that was lost,
-      // so a peer that keeps mixing it makes every reply undecryptable.
-      //
-      // Two ordering-dependent hazards live here. Convergence prefers the
-      // session opened by the DESIGNATED INITIATOR, and the PQ roles
-      // (offerer vs encapsulator) are fixed by the same rid comparison, so
-      // each bug shows up in only one of the two orderings. Loop until both
-      // have actually been exercised rather than trusting random ids.
-      final ordersSeen = <bool>{};
-      for (var i = 0; i < 40 && ordersSeen.length < 2; i++) {
-        final (_, bob, aliceConv, bobConv) = await pair();
-        ordersSeen.add(aliceConv.isDesignatedInitiator);
+    test(
+      'a peer that lost its state is talked to again, both rid orders',
+      () async {
+        // A device that reinstalls — or restores from a backup, which
+        // deliberately carries no session state (§9) — opens a fresh session.
+        // The peer must adopt it, AND must restart the v2 post-quantum
+        // handshake: the ML-KEM secret belonged to the session that was lost,
+        // so a peer that keeps mixing it makes every reply undecryptable.
+        //
+        // Two ordering-dependent hazards live here. Convergence prefers the
+        // session opened by the DESIGNATED INITIATOR, and the PQ roles
+        // (offerer vs encapsulator) are fixed by the same rid comparison, so
+        // each bug shows up in only one of the two orderings. Loop until both
+        // have actually been exercised rather than trusting random ids.
+        final ordersSeen = <bool>{};
+        for (var i = 0; i < 40 && ordersSeen.length < 2; i++) {
+          final (_, bob, aliceConv, bobConv) = await pair();
+          ordersSeen.add(aliceConv.isDesignatedInitiator);
 
-        // An established, two-way conversation — and a fully established
-        // post-quantum layer, which is the state the bug hid in.
-        expect(await carry(aliceConv, bobConv, 'hello'), 'hello');
-        expect(await carry(bobConv, aliceConv, 'hi back'), 'hi back');
-        expect(await carry(aliceConv, bobConv, 'settled'), 'settled');
-        expect(await carry(bobConv, aliceConv, 'settled too'), 'settled too');
-        expect(aliceConv.isPostQuantum, isTrue, reason: 'PQ up before loss');
-        expect(bobConv.isPostQuantum, isTrue, reason: 'PQ up before loss');
+          // An established, two-way conversation — and a fully established
+          // post-quantum layer, which is the state the bug hid in.
+          expect(await carry(aliceConv, bobConv, 'hello'), 'hello');
+          expect(await carry(bobConv, aliceConv, 'hi back'), 'hi back');
+          expect(await carry(aliceConv, bobConv, 'settled'), 'settled');
+          expect(await carry(bobConv, aliceConv, 'settled too'), 'settled too');
+          expect(aliceConv.isPostQuantum, isTrue, reason: 'PQ up before loss');
+          expect(bobConv.isPostQuantum, isTrue, reason: 'PQ up before loss');
 
-        // Bob loses everything and starts from a fresh conversation.
-        final bobFresh = await Conversation.create(bob, bobConv.them,
-            intervals: PqIntervals.disabled);
+          // Bob loses everything and starts from a fresh conversation.
+          final bobFresh = await Conversation.create(
+            bob,
+            bobConv.them,
+            intervals: PqIntervals.disabled,
+          );
 
-        // He speaks first, as a restored device does…
-        expect(await carry(bobFresh, aliceConv, 'back on a new phone'),
-            'back on a new phone');
-        // …and Alice's reply must reach him, rather than going out on the
-        // session — or under the ML-KEM secret — he no longer holds.
-        expect(
-            await carry(aliceConv, bobFresh, 'welcome back'), 'welcome back');
+          // He speaks first, as a restored device does…
+          expect(
+            await carry(bobFresh, aliceConv, 'back on a new phone'),
+            'back on a new phone',
+          );
+          // …and Alice's reply must reach him, rather than going out on the
+          // session — or under the ML-KEM secret — he no longer holds.
+          expect(
+            await carry(aliceConv, bobFresh, 'welcome back'),
+            'welcome back',
+          );
 
-        // Alice answers on the session Bob just opened. She KEEPS the old
-        // one — see the next test for why — but never sends on it again.
-        expect(aliceConv.outboundSid, bobFresh.outboundSid);
-        expect(aliceConv.sessions.length, 2);
-        expect(await carry(aliceConv, bobFresh, 'again'), 'again');
-        expect(await carry(bobFresh, aliceConv, 'and again'), 'and again');
+          // Alice answers on the session Bob just opened. She KEEPS the old
+          // one — see the next test for why — but never sends on it again.
+          expect(aliceConv.outboundSid, bobFresh.outboundSid);
+          expect(aliceConv.sessions.length, 2);
+          expect(await carry(aliceConv, bobFresh, 'again'), 'again');
+          expect(await carry(bobFresh, aliceConv, 'and again'), 'and again');
 
-        // And the post-quantum layer came back up on the new session, so the
-        // restore is not a silent permanent downgrade to classical crypto.
-        expect(aliceConv.isPostQuantum, isTrue, reason: 'PQ back up');
-        expect(bobFresh.isPostQuantum, isTrue, reason: 'PQ back up');
-      }
-      expect(ordersSeen.length, 2, reason: 'both rid orderings exercised');
-    });
+          // And the post-quantum layer came back up on the new session, so the
+          // restore is not a silent permanent downgrade to classical crypto.
+          expect(aliceConv.isPostQuantum, isTrue, reason: 'PQ back up');
+          expect(bobFresh.isPostQuantum, isTrue, reason: 'PQ back up');
+        }
+        expect(ordersSeen.length, 2, reason: 'both rid orderings exercised');
+      },
+    );
 
-    test('a session the peer replaced is still readable when it comes back',
-        () async {
-      // Adopting a newcomer must not make the session it replaced unreadable.
-      // We cannot tell a peer that restored from a second device holding the
-      // same identity key (7.7a's rogue, or simply a phone that was offline),
-      // so if dropping the old session were the rule, anyone able to open one
-      // session could permanently cut the other off — and a device-list
-      // contradiction that only the returning device can reveal would never
-      // be heard. Each session keeps its own post-quantum era, so the old one
-      // still decrypts after the new one has re-handshaked from classical.
-      for (var i = 0; i < 4; i++) {
-        final (_, bob, aliceConv, bobConv) = await pair();
-        expect(await carry(aliceConv, bobConv, 'hello'), 'hello');
-        expect(await carry(bobConv, aliceConv, 'hi back'), 'hi back');
-        expect(await carry(aliceConv, bobConv, 'settled'), 'settled');
-        expect(await carry(bobConv, aliceConv, 'settled too'), 'settled too');
-        expect(bobConv.isPostQuantum, isTrue);
+    test(
+      'a session the peer replaced is still readable when it comes back',
+      () async {
+        // Adopting a newcomer must not make the session it replaced unreadable.
+        // We cannot tell a peer that restored from a second device holding the
+        // same identity key (7.7a's rogue, or simply a phone that was offline),
+        // so if dropping the old session were the rule, anyone able to open one
+        // session could permanently cut the other off — and a device-list
+        // contradiction that only the returning device can reveal would never
+        // be heard. Each session keeps its own post-quantum era, so the old one
+        // still decrypts after the new one has re-handshaked from classical.
+        for (var i = 0; i < 4; i++) {
+          final (_, bob, aliceConv, bobConv) = await pair();
+          expect(await carry(aliceConv, bobConv, 'hello'), 'hello');
+          expect(await carry(bobConv, aliceConv, 'hi back'), 'hi back');
+          expect(await carry(aliceConv, bobConv, 'settled'), 'settled');
+          expect(await carry(bobConv, aliceConv, 'settled too'), 'settled too');
+          expect(bobConv.isPostQuantum, isTrue);
 
-        // A second device with the same identity opens its own session.
-        final bobOther = await Conversation.create(bob, bobConv.them,
-            intervals: PqIntervals.disabled);
-        expect(await carry(bobOther, aliceConv, 'from the other one'),
-            'from the other one');
-        expect(await carry(aliceConv, bobOther, 'noted'), 'noted');
+          // A second device with the same identity opens its own session.
+          final bobOther = await Conversation.create(
+            bob,
+            bobConv.them,
+            intervals: PqIntervals.disabled,
+          );
+          expect(
+            await carry(bobOther, aliceConv, 'from the other one'),
+            'from the other one',
+          );
+          expect(await carry(aliceConv, bobOther, 'noted'), 'noted');
 
-        // The original speaks again — on the session Alice stopped using.
-        expect(await carry(bobConv, aliceConv, 'still me'), 'still me');
-        // …and her answer goes back where it can be read.
-        expect(await carry(aliceConv, bobConv, 'heard you'), 'heard you');
-        expect(aliceConv.sessions.length, 2);
+          // The original speaks again — on the session Alice stopped using.
+          expect(await carry(bobConv, aliceConv, 'still me'), 'still me');
+          // …and her answer goes back where it can be read.
+          expect(await carry(aliceConv, bobConv, 'heard you'), 'heard you');
+          expect(aliceConv.sessions.length, 2);
 
-        // Neither era leaked into the other: both are still post-quantum on
-        // their own secret, and both keep working.
-        expect(bobConv.isPostQuantum, isTrue);
-        expect(bobOther.isPostQuantum, isTrue);
-        expect(
-            await carry(bobOther, aliceConv, 'and me again'), 'and me again');
-        expect(await carry(aliceConv, bobOther, 'both of you'), 'both of you');
-      }
-    });
+          // Neither era leaked into the other: both are still post-quantum on
+          // their own secret, and both keep working.
+          expect(bobConv.isPostQuantum, isTrue);
+          expect(bobOther.isPostQuantum, isTrue);
+          expect(
+            await carry(bobOther, aliceConv, 'and me again'),
+            'and me again',
+          );
+          expect(
+            await carry(aliceConv, bobOther, 'both of you'),
+            'both of you',
+          );
+        }
+      },
+    );
 
     test('simultaneous first messages still converge, not reset', () async {
       // The narrow condition above must not fire for the initiation race:
@@ -446,41 +513,49 @@ void main() {
       expect(parsed.data['body'], 'hello');
 
       final timer = InnerMessage.fromBytes(
-          InnerMessage.timer('m2', 5, 3600).toBytes());
+        InnerMessage.timer('m2', 5, 3600).toBytes(),
+      );
       expect(timer.data['sec'], 3600);
 
       final read = InnerMessage.fromBytes(
-          InnerMessage.read('m3', 6, ['a', 'b']).toBytes());
+        InnerMessage.read('m3', 6, ['a', 'b']).toBytes(),
+      );
       expect((read.data['mids'] as List).length, 2);
     });
   });
 
   group('attachments', () {
-    test('chunk encrypt/decrypt round-trip with reassembly + hash check',
-        () async {
-      final km = FileKeyMaterial.generate();
-      final file = randomBytes(500 * 1000); // ~0.5 MB, 4 chunks at 140 KiB
-      final chunks = splitChunks(file);
-      expect(chunks.length, 4);
+    test(
+      'chunk encrypt/decrypt round-trip with reassembly + hash check',
+      () async {
+        final km = FileKeyMaterial.generate();
+        final file = randomBytes(500 * 1000); // ~0.5 MB, 4 chunks at 140 KiB
+        final chunks = splitChunks(file);
+        expect(chunks.length, 4);
 
-      final payloads = <String>[];
-      for (var i = 0; i < chunks.length; i++) {
-        payloads.add(await encryptChunk(km, i, chunks[i]));
-      }
+        final payloads = <String>[];
+        for (var i = 0; i < chunks.length; i++) {
+          payloads.add(await encryptChunk(km, i, chunks[i]));
+        }
 
-      // Receive out of order.
-      final received = List<Uint8List?>.filled(chunks.length, null);
-      for (final i in [2, 0, 3, 1]) {
-        final parsed = tryParseChunk(payloads[i])!;
-        expect(parsed.fid, km.fid);
-        received[parsed.index] = await decryptChunk(
-            fk: km.fk, fn: km.fn, fid: km.fid, chunk: parsed);
-      }
-      final reassembled = Uint8List.fromList(
-          received.expand((c) => c!).toList());
-      expect(await sha256Bytes(reassembled),
-          equals(await sha256Bytes(file)));
-    });
+        // Receive out of order.
+        final received = List<Uint8List?>.filled(chunks.length, null);
+        for (final i in [2, 0, 3, 1]) {
+          final parsed = tryParseChunk(payloads[i])!;
+          expect(parsed.fid, km.fid);
+          received[parsed.index] = await decryptChunk(
+            fk: km.fk,
+            fn: km.fn,
+            fid: km.fid,
+            chunk: parsed,
+          );
+        }
+        final reassembled = Uint8List.fromList(
+          received.expand((c) => c!).toList(),
+        );
+        expect(await sha256Bytes(reassembled), equals(await sha256Bytes(file)));
+      },
+    );
 
     test('tampered chunk fails authentication', () async {
       final km = FileKeyMaterial.generate();
@@ -498,8 +573,8 @@ void main() {
       final payload = await encryptChunk(km, 0, randomBytes(64));
       final parsed = tryParseChunk(payload)!;
       expect(
-        () => decryptChunk(
-            fk: km.fk, fn: km.fn, fid: 'different', chunk: parsed),
+        () =>
+            decryptChunk(fk: km.fk, fn: km.fn, fid: 'different', chunk: parsed),
         throwsA(anything),
       );
     });
@@ -510,8 +585,7 @@ void main() {
       expect(tryParseChunk(p), isNull);
     });
 
-    test('the chunk count and each chunk\'s length follow from the size',
-        () {
+    test('the chunk count and each chunk\'s length follow from the size', () {
       // What a receiver holds an offer and its chunks to (§7) must be what a
       // sender produces, at every boundary — or an honest file is refused.
       const cs = defaultChunkSize;
@@ -522,11 +596,17 @@ void main() {
         final chunks = splitChunks(Uint8List(size));
         expect(fileChunkCount(size), chunks.length, reason: 'size $size');
         for (var i = 0; i < chunks.length; i++) {
-          expect(fileChunkLength(size, i), chunks[i].length,
-              reason: 'size $size, chunk $i');
+          expect(
+            fileChunkLength(size, i),
+            chunks[i].length,
+            reason: 'size $size, chunk $i',
+          );
         }
-        expect(fileChunkLength(size, chunks.length), -1,
-            reason: 'no chunk past the last');
+        expect(
+          fileChunkLength(size, chunks.length),
+          -1,
+          reason: 'no chunk past the last',
+        );
         expect(fileChunkLength(size, -1), -1);
       }
       expect(fileChunkCount(24 * 1024 * 1024), 176);

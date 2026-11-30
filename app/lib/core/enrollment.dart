@@ -66,7 +66,10 @@ class NewDeviceLink {
   static Future<NewDeviceLink> create() async {
     final key = SealingKey.generate();
     return NewDeviceLink._(
-        key, await PairingInitiatorV3.create(sealKey: key.ek), null);
+      key,
+      await PairingInitiatorV3.create(sealKey: key.ek),
+      null,
+    );
   }
 
   /// Test seam: the new device as a build from before 44.4 is one — it runs
@@ -74,7 +77,10 @@ class NewDeviceLink {
   /// `pqdc`. What a host of this build makes of it is the case it models.
   @visibleForTesting
   static Future<NewDeviceLink> createAsVersion2() async => NewDeviceLink._(
-      SealingKey.generate(), null, await PairingInitiatorV2.create());
+        SealingKey.generate(),
+        null,
+        await PairingInitiatorV2.create(),
+      );
 
   /// The pairing code to show, for the person to enter on the other device.
   String get code => (_v3?.code ?? _v2!.code).text;
@@ -108,7 +114,11 @@ class NewDeviceLink {
     final v2 = _v2;
     if (v2 != null) {
       final result = await RelayPairing.runNewDeviceV2(
-          relayUrl: relayUrl, n: v2, confirm: confirm, timeout: timeout);
+        relayUrl: relayUrl,
+        n: v2,
+        confirm: confirm,
+        timeout: timeout,
+      );
       if (result != null && install != null) await install(result);
       return result;
     }
@@ -116,13 +126,14 @@ class NewDeviceLink {
     var known = false;
     try {
       return await RelayPairing.runNewDeviceV3(
-          relayUrl: relayUrl,
-          n: n,
-          confirm: confirm,
-          timeout: timeout,
-          margin: margin,
-          install: install,
-          cancel: cancel);
+        relayUrl: relayUrl,
+        n: n,
+        confirm: confirm,
+        timeout: timeout,
+        margin: margin,
+        install: install,
+        cancel: cancel,
+      );
     } on PairingTakenOver {
       // Someone else holds this code: another connection logged in as its
       // mailbox. The next attempt is a new ceremony whatever was spent.
@@ -194,8 +205,14 @@ class PairingCodeAnswered implements Exception {
 /// whole account from. Neither travels in a `cadd`, which any linked device
 /// can send: a contact mirrored here is added by this device itself.
 const List<String> enrollmentKvFamilies = [
-  'pqcs_', 'vpqc_', 'pqcc_', 'cdev_', 'cdev_sigfloor_', 'cdev_pq_',
-  'dlreq_', 'dlink_',
+  'pqcs_',
+  'vpqc_',
+  'pqcc_',
+  'cdev_',
+  'cdev_sigfloor_',
+  'cdev_pq_',
+  'dlreq_',
+  'dlink_',
 ];
 
 /// The vault key under which a linked device keeps its account's root
@@ -226,8 +243,11 @@ const String rootBundleKey = 'root_bundle';
 /// contacts, on an account that never listed it. It now leaves nothing of
 /// the account: the link screen says it could not install, and the next
 /// attempt starts again on a vault with no identity.
-Future<void> installEnrollment(Vault vault, PairingResult result,
-    {SealingKey? sealingKey}) async {
+Future<void> installEnrollment(
+  Vault vault,
+  PairingResult result, {
+  SealingKey? sealingKey,
+}) async {
   final acct = result.account;
   final data = result.data;
   // Nothing inside reaches for `vault.db`, which waits for this transaction:
@@ -244,8 +264,11 @@ Future<void> installEnrollment(Vault vault, PairingResult result,
     await vault.kvPut('display_name', data.displayName ?? 'Me', txn: txn);
     // Remember the device that linked us, so our messages mirror back to it.
     await vault.kvPut(
-        'my_devices', jsonEncode([data.hostDeviceCert.toJson()]),
-        sensitive: false, txn: txn);
+      'my_devices',
+      jsonEncode([data.hostDeviceCert.toJson()]),
+      sensitive: false,
+      txn: txn,
+    );
     final root = data.hostBundle;
     if (root != null &&
         await isRootBundle(root, data.accountEdPub, data.hostDeviceCert)) {
@@ -253,12 +276,13 @@ Future<void> installEnrollment(Vault vault, PairingResult result,
     }
     await _installContacts(vault, txn, data);
     await vault.kvPut(
-        'identity',
-        jsonEncode({
-          'edSeed': b64(acct.deviceEdSeed),
-          'xSeed': b64(acct.deviceXSeed)
-        }),
-        txn: txn);
+      'identity',
+      jsonEncode({
+        'edSeed': b64(acct.deviceEdSeed),
+        'xSeed': b64(acct.deviceXSeed),
+      }),
+      txn: txn,
+    );
   });
 }
 
@@ -266,10 +290,13 @@ Future<void> installEnrollment(Vault vault, PairingResult result,
 /// record checks out and from its account bundle alone when not, written
 /// through [txn].
 Future<void> _installContacts(
-    Vault vault, DatabaseExecutor txn, EnrollmentData data) async {
+  Vault vault,
+  DatabaseExecutor txn,
+  EnrollmentData data,
+) async {
   final state = <String, Map<String, Object?>>{
     for (final r in data.contactState ?? const <Map<String, Object?>>[])
-      r['rid'] as String: r
+      r['rid'] as String: r,
   };
   final now = DateTime.now().millisecondsSinceEpoch;
   for (final b in data.contacts) {
@@ -286,11 +313,11 @@ Future<void> _installContacts(
         'contacts',
         {
           'rid': rid,
-          'enc_bundle':
-              await vault.seal(jsonEncode((full?.bundle ?? fromBundle.bundle)
-                  .toJson())),
-          'enc_name': await vault.seal(
-              full?.name ?? b.displayName ?? 'Unknown'),
+          'enc_bundle': await vault.seal(
+            jsonEncode((full?.bundle ?? fromBundle.bundle).toJson()),
+          ),
+          'enc_name':
+              await vault.seal(full?.name ?? b.displayName ?? 'Unknown'),
           'ttl_seconds': full?.ttl ?? 0,
           // The tick and the number it was given on (13.3), as a restore
           // writes them: a tick with no number is backfilled at start, as
@@ -315,8 +342,12 @@ Future<void> _installContacts(
         conflictAlgorithm: ConflictAlgorithm.replace);
     for (final e in (full?.kv ?? const <String, String>{}).entries) {
       final key = '${e.key}$rid';
-      await vault.kvPut(key, e.value,
-          sensitive: !Vault.mayBePlain(key), txn: txn);
+      await vault.kvPut(
+        key,
+        e.value,
+        sensitive: !Vault.mayBePlain(key),
+        txn: txn,
+      );
     }
   }
 }
@@ -330,24 +361,31 @@ Future<void> _installContacts(
 /// check of the key too. False when either is absent: an enrolment from a
 /// host with no ML-DSA key carries neither.
 bool enrolmentAttestsMe(
-    EnrollmentData data, AccountIdentity me, SealingKey key) {
+  EnrollmentData data,
+  AccountIdentity me,
+  SealingKey key,
+) {
   final pqdc = data.pqdc;
   final ml = data.accountMlPub;
   if (pqdc == null || ml == null) return false;
   return deviceAttestationValid(
-      accountMlPub: ml,
-      accountEdPub: data.accountEdPub,
-      deviceEdPub: me.deviceEdPub,
-      deviceXPub: me.deviceXPub,
-      sealEk: key.ek,
-      pqdc: pqdc);
+    accountMlPub: ml,
+    accountEdPub: data.accountEdPub,
+    deviceEdPub: me.deviceEdPub,
+    deviceXPub: me.deviceXPub,
+    sealEk: key.ek,
+    pqdc: pqdc,
+  );
 }
 
 /// Whether [root] is the bundle of the device [hostCert] certifies as the
 /// root of the account [accountEdPub]: its key IS the account key, its
 /// ratchet key is the certificate's, and it binds that key itself.
-Future<bool> isRootBundle(ContactBundle root, Uint8List accountEdPub,
-    DeviceCertificate hostCert) async {
+Future<bool> isRootBundle(
+  ContactBundle root,
+  Uint8List accountEdPub,
+  DeviceCertificate hostCert,
+) async {
   if (!constantTimeEquals(root.edPub, accountEdPub)) return false;
   if (!constantTimeEquals(hostCert.deviceEdPub, accountEdPub) ||
       !constantTimeEquals(hostCert.deviceXPub, root.xPub)) {
@@ -373,7 +411,10 @@ Future<({ContactBundle bundle, Uint8List? acct, DeviceCertificate? cert})?>
     return null;
   }
   final bundle = ContactBundle(
-      edPub: dev.deviceEdPub, xPub: dev.deviceXPub, bindingSig: dev.sig);
+    edPub: dev.deviceEdPub,
+    xPub: dev.deviceXPub,
+    bindingSig: dev.sig,
+  );
   if (dev.legacy ||
       constantTimeEquals(dev.deviceEdPub, b.accountEdPub) ||
       b.accountEdPub.length != 32 ||
@@ -411,7 +452,10 @@ typedef _Record = ({
 /// floor with no list behind it would refuse, as a replay, every list the
 /// contact's account signs below it — the very lists this device must take.
 Future<Map<String, String>> _kvOf(
-    Object? raw, Uint8List account, int now) async {
+  Object? raw,
+  Uint8List account,
+  int now,
+) async {
   final kv = <String, String>{};
   if (raw is! Map) return kv;
   Future<String?> ok(String f) async {
@@ -430,8 +474,9 @@ Future<Map<String, String>> _kvOf(
   // way — is left out as [ok] leaves it out, rather than thrown out of the
   // enrolment (the 2026-10-28 review's F3).
   final listJson = await ok('cdev_');
-  final list = listJson == null ? null : _parsedOrNull(listJson,
-      (j) => SignedDeviceList.fromJson(j));
+  final list = listJson == null
+      ? null
+      : _parsedOrNull(listJson, (j) => SignedDeviceList.fromJson(j));
   if (listJson != null && list != null) {
     kv['cdev_'] = listJson;
     kv['cdev_ver_'] = '${list.version}';
@@ -446,8 +491,9 @@ Future<Map<String, String>> _kvOf(
     if (floor > 0) kv['cdev_sigfloor_'] = '$floor';
   }
   final sigJson = await ok('cdev_pq_');
-  final sig = sigJson == null ? null : _parsedOrNull(sigJson,
-      (j) => HybridDeviceListSignature.fromJson(j));
+  final sig = sigJson == null
+      ? null
+      : _parsedOrNull(sigJson, (j) => HybridDeviceListSignature.fromJson(j));
   if (sigJson != null && sig != null) {
     if (constantTimeEquals(sig.accountEdPub, account)) {
       kv['cdev_pq_'] = sigJson;
@@ -472,15 +518,18 @@ T? _parsedOrNull<T>(String json, T Function(Map<String, Object?> j) read) {
 /// it describes. Null when it does not describe that contact; a member that
 /// is malformed is left out, as a restore leaves one out.
 Future<_Record?> _fromRecord(
-    Map<String, Object?> r,
-    String rid,
-    AccountBundle b,
-    DeviceCertificate dev,
-    ({ContactBundle bundle, Uint8List? acct, DeviceCertificate? cert}) base,
-    int now) async {
+  Map<String, Object?> r,
+  String rid,
+  AccountBundle b,
+  DeviceCertificate dev,
+  ({ContactBundle bundle, Uint8List? acct, DeviceCertificate? cert}) base,
+  int now,
+) async {
   final ContactBundle bundle;
   try {
-    bundle = ContactBundle.fromJson((r['bundle'] as Map).cast<String, Object?>());
+    bundle = ContactBundle.fromJson(
+      (r['bundle'] as Map).cast<String, Object?>(),
+    );
   } catch (_) {
     return null;
   }
@@ -522,11 +571,15 @@ Future<_Record?> _fromRecord(
   final addedBy = r['addedby'];
   return (
     bundle: ContactBundle(
-        edPub: bundle.edPub, xPub: bundle.xPub, bindingSig: bundle.bindingSig),
+      edPub: bundle.edPub,
+      xPub: bundle.xPub,
+      bindingSig: bundle.bindingSig,
+    ),
     name: name is String && name.isNotEmpty && name.length <= 256 ? name : null,
     ttl: count(r['ttl']) ?? 0,
     verified: r['verified'] == 1,
-    verifiedSn: vsn is String && vsn.isNotEmpty && vsn.length <= 256 ? vsn : null,
+    verifiedSn:
+        vsn is String && vsn.isNotEmpty && vsn.length <= 256 ? vsn : null,
     createdMs: count(r['created']),
     pqCommit: pqCommit,
     pqPub: pqPub,

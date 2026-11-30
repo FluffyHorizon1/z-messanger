@@ -259,7 +259,10 @@ class BackupArchive {
   /// elsewhere and read at start-up by code that trusts what it finds. False
   /// for a family this build does not carry.
   static Future<bool> contactValueOk(
-      String family, String value, Uint8List contactAccount) async {
+    String family,
+    String value,
+    Uint8List contactAccount,
+  ) async {
     final check = _contactFamilies[family];
     if (check == null) return false;
     return check(value, const _Ctx(null), contactAccount);
@@ -385,9 +388,9 @@ class BackupArchive {
     final convIds = <String, List<String>>{};
     for (final row in await vault.db.query('conversations')) {
       try {
-        final j = (jsonDecode(await vault.unseal(row['enc_state'] as String))
-                as Map)
-            .cast<String, Object?>();
+        final j =
+            (jsonDecode(await vault.unseal(row['enc_state'] as String)) as Map)
+                .cast<String, Object?>();
         convIds[row['rid'] as String] = _conversationIds(j);
       } catch (_) {
         // An unreadable cell: that conversation's ids are lost, which costs
@@ -486,8 +489,11 @@ class BackupArchive {
     // one that dropped the second lost a request the user had not yet seen
     // to (the 2026-10-03 analysis's backup P2).
     for (final b in await vault.db.query('blocked')) {
-      await record(
-          {'t': 'blocked', 'rid': b['rid'], 'created': b['created_ms']});
+      await record({
+        't': 'blocked',
+        'rid': b['rid'],
+        'created': b['created_ms'],
+      });
     }
     for (final q in await vault.db.query('requests')) {
       try {
@@ -552,8 +558,9 @@ class BackupArchive {
         onProgress?.call(ArchiveProgress('messages', done, messages.length));
       }
     }
-    onProgress
-        ?.call(ArchiveProgress('messages', messages.length, messages.length));
+    onProgress?.call(
+      ArchiveProgress('messages', messages.length, messages.length),
+    );
 
     // Reactions.
     for (final r in await vault.db.query('reactions')) {
@@ -575,8 +582,11 @@ class BackupArchive {
 
     // Attachments: the metadata record, then the bytes in chunks. Only
     // complete files are worth carrying.
-    final files = await vault.db
-        .query('files', where: 'complete = 1', orderBy: 'fid ASC');
+    final files = await vault.db.query(
+      'files',
+      where: 'complete = 1',
+      orderBy: 'fid ASC',
+    );
     var fileNo = 0;
     for (final f in files) {
       final fid = f['fid'] as String;
@@ -609,15 +619,19 @@ class BackupArchive {
         final end = o + blobChunkBytes < bytes.length
             ? o + blobChunkBytes
             : bytes.length;
-        await frame(ZArchive.kindBlob,
-            ZArchive.blobPayload(fid, bytes.sublist(o, end)));
+        await frame(
+          ZArchive.kindBlob,
+          ZArchive.blobPayload(fid, bytes.sublist(o, end)),
+        );
       }
       onProgress?.call(ArchiveProgress('attachments', ++fileNo, files.length));
     }
 
     // Terminator: an importer that does not see this refuses the archive.
-    await frame(ZArchive.kindEnd,
-        utf8.encode(jsonEncode({'t': 'end', 'records': records})));
+    await frame(
+      ZArchive.kindEnd,
+      utf8.encode(jsonEncode({'t': 'end', 'records': records})),
+    );
     await out.flush();
     return records;
   }
@@ -678,7 +692,10 @@ class BackupArchive {
   /// conversation it loads its own (26.2) — and nothing is sent on it here,
   /// so it is built with none.
   static Future<Map<String, Object?>> _retiredOnly(
-      ZIdentity me, Object? them, Object? sids) async {
+    ZIdentity me,
+    Object? them,
+    Object? sids,
+  ) async {
     final conv = await Conversation.fromJson(
         me,
         {
@@ -687,7 +704,7 @@ class BackupArchive {
           'sessions': <String, Object?>{},
           'retired': [
             for (final s in (sids as List?) ?? const [])
-              if (s is String) s
+              if (s is String) s,
           ],
         },
         intervals: PqIntervals.disabled);
@@ -698,7 +715,9 @@ class BackupArchive {
   /// [ids] names (as [_accountSessionIds] wrote it). Null when none is
   /// usable.
   static Future<Map<String, Object?>?> _retiredAccountSession(
-      ZIdentity me, Object? ids) async {
+    ZIdentity me,
+    Object? ids,
+  ) async {
     if (ids is! Map) return null;
     final convs = <String, Object?>{};
     for (final e in ids.entries) {
@@ -744,7 +763,8 @@ class BackupArchive {
     final m = _json(v);
     return m is Map &&
         m.entries.every(
-            (e) => int.tryParse('${e.key}') != null && e.value is String);
+          (e) => int.tryParse('${e.key}') != null && e.value is String,
+        );
   }
 
   /// A JSON list of at most [max] short strings: an alarm's evidence keys.
@@ -791,8 +811,10 @@ class BackupArchive {
   static bool _isClaims(String v) {
     final m = _json(v);
     return m is Map &&
-        m.values.every((c) =>
-            c is Map && c['v'] is num && c['h'] is String && c['mx'] is num);
+        m.values.every(
+          (c) =>
+              c is Map && c['v'] is num && c['h'] is String && c['mx'] is num,
+        );
   }
 
   /// A signed list for the account [acct]: it parses, names that account and
@@ -802,8 +824,7 @@ class BackupArchive {
     if (m is! Map || acct == null) return false;
     try {
       final list = SignedDeviceList.fromJson(m.cast<String, Object?>());
-      return constantTimeEquals(list.accountEdPub, acct) &&
-          await list.verify();
+      return constantTimeEquals(list.accountEdPub, acct) && await list.verify();
     } catch (_) {
       return false;
     }
@@ -829,8 +850,9 @@ class BackupArchive {
     if (l is! List || acct == null) return false;
     try {
       for (final d in l) {
-        final cert =
-            DeviceCertificate.fromJson((d as Map).cast<String, Object?>());
+        final cert = DeviceCertificate.fromJson(
+          (d as Map).cast<String, Object?>(),
+        );
         if (!await cert.verify(acct)) return false;
       }
       return true;
@@ -937,17 +959,28 @@ class BackupArchive {
         // finding 35). Honour the class here, so the restore path and the
         // live path store the same key the same way.
         Future<void> kv(String k, String v) async => Vault.mayBePlain(k)
-            ? txn.insert('kv', {'k': 'p:$k', 'v': v},
+            ? txn.insert(
+                'kv',
+                {
+                  'k': 'p:$k',
+                  'v': v,
+                },
                 conflictAlgorithm: ConflictAlgorithm.replace)
-            : txn.insert('kv', {'k': 's:$k', 'v': await vault.seal(v)},
+            : txn.insert(
+                'kv',
+                {
+                  'k': 's:$k',
+                  'v': await vault.seal(v),
+                },
                 conflictAlgorithm: ConflictAlgorithm.replace);
 
         while (true) {
           final lenBytes = await raf.read(4);
           if (lenBytes.isEmpty) break;
           if (lenBytes.length < 4) throw ArchiveIncompleteException();
-          final len =
-              ByteData.view(Uint8List.fromList(lenBytes).buffer).getUint32(0);
+          final len = ByteData.view(
+            Uint8List.fromList(lenBytes).buffer,
+          ).getUint32(0);
           final sealed = await raf.read(len);
           if (sealed.length < len) throw ArchiveIncompleteException();
           final (kind, payload) = await ZArchive.openFrame(
@@ -965,8 +998,9 @@ class BackupArchive {
             // record that carries a path instead is dropped rather than
             // restored -- the rest of the archive still comes back.
             if (!isWellFormedFid(fid)) continue;
-            final out = spills[fid] ??=
-                await spillFile(fid).open(mode: FileMode.writeOnly);
+            final out = spills[fid] ??= await spillFile(
+              fid,
+            ).open(mode: FileMode.writeOnly);
             await spill.append(out, bytes);
             continue;
           }
@@ -1016,25 +1050,34 @@ class BackupArchive {
                 // THAT account refuses the archive rather than being dropped
                 // into exactly that.
                 final acct = await AccountIdentity.fromJson(
-                    (account as Map).cast<String, Object?>());
+                  (account as Map).cast<String, Object?>(),
+                );
                 final seed = acct.accountEdSeed;
                 final consistent = idMap['edSeed'] == b64(acct.deviceEdSeed) &&
                     idMap['xSeed'] == b64(acct.deviceXSeed) &&
                     constantTimeEquals(
-                        acct.deviceCert.deviceEdPub, acct.deviceEdPub) &&
+                      acct.deviceCert.deviceEdPub,
+                      acct.deviceEdPub,
+                    ) &&
                     constantTimeEquals(
-                        acct.deviceCert.deviceXPub, acct.deviceXPub) &&
+                      acct.deviceCert.deviceXPub,
+                      acct.deviceXPub,
+                    ) &&
                     await acct.deviceCert.verify(acct.accountEdPub) &&
                     (seed == null ||
                         constantTimeEquals(
-                            (await ZIdentity.fromSeeds(
-                                    edSeed: seed, xSeed: acct.deviceXSeed))
-                                .edPub,
-                            acct.accountEdPub));
+                          (await ZIdentity.fromSeeds(
+                            edSeed: seed,
+                            xSeed: acct.deviceXSeed,
+                          ))
+                              .edPub,
+                          acct.accountEdPub,
+                        ));
                 if (!consistent) {
                   throw const FormatException(
-                      'the archive names an account its identity is not a '
-                      'device of');
+                    'the archive names an account its identity is not a '
+                    'device of',
+                  );
                 }
                 accountPub = acct.accountEdPub;
                 await kv('account', jsonEncode(account));
@@ -1192,8 +1235,11 @@ class BackupArchive {
           final now = DateTime.now().millisecondsSinceEpoch;
           for (final e in contactSids.entries) {
             try {
-              final conv =
-                  await _retiredOnly(ident, contactBundle[e.key], e.value);
+              final conv = await _retiredOnly(
+                ident,
+                contactBundle[e.key],
+                e.value,
+              );
               await txn.insert(
                   'conversations',
                   {
@@ -1236,8 +1282,7 @@ class BackupArchive {
           final rid = q['rid'];
           if (rid is! String || contactBundle.containsKey(rid)) continue;
           try {
-            final bundle =
-                ContactBundle.fromJson((q['bundle'] as Map).cast());
+            final bundle = ContactBundle.fromJson((q['bundle'] as Map).cast());
             // As the request was when it arrived: signed by the identity it
             // names. A `.zid` contact is held to the same rule.
             if (!await bundle.verify() || await bundle.routingId() != rid) {
@@ -1301,15 +1346,17 @@ class BackupArchive {
                 'fid': fid,
                 'rid': meta['rid'],
                 'mid': meta['mid'],
-                'enc_meta': await vault.seal(jsonEncode({
-                  'name': meta['name'],
-                  'size': bytes.length,
-                  'mime': meta['mime'],
-                  'sha256': meta['sha256'],
-                  'local': keyInfo,
-                  if (meta['voice'] == true) 'voice': true,
-                  if (meta['dur'] != null) 'dur': meta['dur'],
-                })),
+                'enc_meta': await vault.seal(
+                  jsonEncode({
+                    'name': meta['name'],
+                    'size': bytes.length,
+                    'mime': meta['mime'],
+                    'sha256': meta['sha256'],
+                    'local': keyInfo,
+                    if (meta['voice'] == true) 'voice': true,
+                    if (meta['dur'] != null) 'dur': meta['dur'],
+                  }),
+                ),
                 'complete': 1,
                 'got_chunks': 1,
                 'total_chunks': 1,
@@ -1353,7 +1400,6 @@ class BackupArchive {
   }
 }
 
-
 /// The importer's spill: each attachment's archive frames, re-sealed as they
 /// arrive under a key that exists only for this restore, in this process.
 ///
@@ -1380,7 +1426,9 @@ class RestoreSpill {
 
   /// The AAD's fixed part: what this is, so a spill frame is not an archive
   /// frame and cannot be mistaken for one under any key.
-  static final Uint8List _header = Uint8List.fromList(utf8.encode('z-restore-spill-v1'));
+  static final Uint8List _header = Uint8List.fromList(
+    utf8.encode('z-restore-spill-v1'),
+  );
 
   final Directory dir;
   final SecretKey _key;
@@ -1418,7 +1466,8 @@ class RestoreSpill {
         final len = bd.getUint32(0);
         final index = bd.getUint32(4);
         final sealed = await raf.read(len);
-        if (sealed.length < len) throw const FormatException('torn spill record');
+        if (sealed.length < len)
+          throw const FormatException('torn spill record');
         final (kind, payload) = await ZArchive.openFrame(
           key: _key,
           header: _header,
@@ -1426,7 +1475,8 @@ class RestoreSpill {
           index: index,
           sealed: Uint8List.fromList(sealed),
         );
-        if (kind != ZArchive.kindBlob) throw const FormatException('not a spill frame');
+        if (kind != ZArchive.kindBlob)
+          throw const FormatException('not a spill frame');
         out.add(payload);
       }
     } finally {

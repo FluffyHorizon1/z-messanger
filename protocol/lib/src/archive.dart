@@ -75,7 +75,9 @@ class ZArchive {
 
   /// Derives the archive key from the recovery code's canonical bytes.
   static Future<SecretKey> deriveKey(
-          Uint8List codeMaterial, Uint8List salt) async =>
+    Uint8List codeMaterial,
+    Uint8List salt,
+  ) async =>
       _kdf().deriveKey(secretKey: SecretKey(codeMaterial), nonce: salt);
 
   /// The plaintext header. `schema` records the vault schema the records were
@@ -90,20 +92,24 @@ class ZArchive {
     String app = 'z',
     int? minor,
   }) =>
-      Uint8List.fromList(utf8.encode(jsonEncode({
-        'z': magic,
-        'v': version,
-        if (minor != null) 'mv': minor,
-        'app': app,
-        'kdf': 'argon2id',
-        'm': kdfMemoryKib,
-        't': kdfIterations,
-        'p': kdfParallelism,
-        'salt': b64(salt),
-        'np': b64(noncePrefix),
-        'schema': schema,
-        'created': createdMs,
-      })));
+      Uint8List.fromList(
+        utf8.encode(
+          jsonEncode({
+            'z': magic,
+            'v': version,
+            if (minor != null) 'mv': minor,
+            'app': app,
+            'kdf': 'argon2id',
+            'm': kdfMemoryKib,
+            't': kdfIterations,
+            'p': kdfParallelism,
+            'salt': b64(salt),
+            'np': b64(noncePrefix),
+            'schema': schema,
+            'created': createdMs,
+          }),
+        ),
+      );
 
   /// Whether [header] — a parsed header line, or anything carrying its `z`
   /// and `v` — is an archive of a major version newer than this build reads.
@@ -145,8 +151,10 @@ class ZArchive {
     for (final k in const ['salt', 'np']) {
       final v = j[k];
       if (v is! String || unb64(v).length != 16) {
-        throw FormatException('archive header member "$k" is not 16 bytes '
-            'of base64');
+        throw FormatException(
+          'archive header member "$k" is not 16 bytes '
+          'of base64',
+        );
       }
     }
     return j;
@@ -178,10 +186,12 @@ class ZArchive {
     final plain = Uint8List(payload.length + 1)
       ..[0] = kind
       ..setRange(1, payload.length + 1, payload);
-    final box = await _aead.encrypt(plain,
-        secretKey: key,
-        nonce: _nonce(noncePrefix, index),
-        aad: _aad(header, index));
+    final box = await _aead.encrypt(
+      plain,
+      secretKey: key,
+      nonce: _nonce(noncePrefix, index),
+      aad: _aad(header, index),
+    );
     // Exact-size typed buffer rather than a spread into a growable
     // `List<int>`, which costs eight bytes an element and doubles as it
     // grows: this runs once per 256 KiB attachment frame.
@@ -214,8 +224,10 @@ class ZArchive {
       );
       return (clear.first, Uint8List.fromList(clear.sublist(1)));
     } on SecretBoxAuthenticationError {
-      throw const FormatException('wrong recovery code, or the archive is '
-          'damaged');
+      throw const FormatException(
+        'wrong recovery code, or the archive is '
+        'damaged',
+      );
     }
   }
 
@@ -251,6 +263,8 @@ class ZArchive {
 class ArchiveTooNewException extends FormatException {
   final int major;
   ArchiveTooNewException(this.major)
-      : super('This backup was made by a newer version of Z (archive format '
-            '$major). Update Z first, then restore it.');
+      : super(
+          'This backup was made by a newer version of Z (archive format '
+          '$major). Update Z first, then restore it.',
+        );
 }

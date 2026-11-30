@@ -41,13 +41,17 @@ void main() {
     final portProbe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = portProbe.port;
     await portProbe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -74,10 +78,16 @@ void main() {
     temps.add(dir);
     final vault = await Vault.open(rootOverride: dir);
     await vault.kvPut('identity', jsonEncode(id.toJson()));
-    final transport =
-        Transport(identity: id, serverUrl: 'ws://127.0.0.1:$port');
+    final transport = Transport(
+      identity: id,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault, identity: id, displayName: name, transport: transport);
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: transport,
+    );
     services.add(svc);
     return svc;
   }
@@ -86,11 +96,12 @@ void main() {
   // self-sync with the primary [hostCert] — the on-disk state the pairing flow
   // would leave behind.
   Future<ChatService> makeLinked(
-      String name,
-      ZIdentity devId,
-      AccountIdentity account,
-      DeviceCertificate devCert,
-      DeviceCertificate hostCert) async {
+    String name,
+    ZIdentity devId,
+    AccountIdentity account,
+    DeviceCertificate devCert,
+    DeviceCertificate hostCert,
+  ) async {
     final dir = await Directory.systemTemp.createTemp('z_$name');
     temps.add(dir);
     final vault = await Vault.open(rootOverride: dir);
@@ -103,19 +114,30 @@ void main() {
       deviceCert: devCert,
     );
     await vault.kvPut('account', jsonEncode(enrolled.toJson()));
-    await vault.kvPut('my_devices', jsonEncode([hostCert.toJson()]),
-        sensitive: false);
-    final transport =
-        Transport(identity: devId, serverUrl: 'ws://127.0.0.1:$port');
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([hostCert.toJson()]),
+      sensitive: false,
+    );
+    final transport = Transport(
+      identity: devId,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault, identity: devId, displayName: name, transport: transport);
+      vault: vault,
+      identity: devId,
+      displayName: name,
+      transport: transport,
+    );
     services.add(svc);
     return svc;
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 25),
-      required String what}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 25),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -180,75 +202,103 @@ void main() {
     return null;
   }
 
-  test('a sent attachment reassembles on the sender\'s own linked device',
-      () async {
-    // Phone + its linked laptop (one account), and a separate contact Carol.
-    final phoneId = await ZIdentity.generate();
-    final phone = await makePrimary('phone', phoneId);
-    final account = await phone.accountIdentity();
+  test(
+    'a sent attachment reassembles on the sender\'s own linked device',
+    () async {
+      // Phone + its linked laptop (one account), and a separate contact Carol.
+      final phoneId = await ZIdentity.generate();
+      final phone = await makePrimary('phone', phoneId);
+      final account = await phone.accountIdentity();
 
-    final laptopId = await ZIdentity.generate();
-    final laptopCert = await account.signDeviceCert(
+      final laptopId = await ZIdentity.generate();
+      final laptopCert = await account.signDeviceCert(
         deviceEdPub: laptopId.edPub,
         deviceXPub: laptopId.xPub,
-        deviceId: 'laptop');
-    await phone.addMyDevice(laptopCert); // wires the phone's sync channel
-    final laptop = await makeLinked(
-        'laptop', laptopId, account, laptopCert, account.deviceCert);
+        deviceId: 'laptop',
+      );
+      await phone.addMyDevice(laptopCert); // wires the phone's sync channel
+      final laptop = await makeLinked(
+        'laptop',
+        laptopId,
+        account,
+        laptopCert,
+        account.deviceCert,
+      );
 
-    final carolId = await ZIdentity.generate();
-    final carol = await makePrimary('carol', carolId);
+      final carolId = await ZIdentity.generate();
+      final carol = await makePrimary('carol', carolId);
 
-    await waitUntil(
+      await waitUntil(
         () =>
             phone.transport.isConnected &&
             laptop.transport.isConnected &&
             carol.transport.isConnected,
-        what: 'phone, laptop and carol connected');
+        what: 'phone, laptop and carol connected',
+      );
 
-    // Phone <-> Carol become contacts; the laptop also holds Carol so the
-    // mirrored offer has a home thread.
-    final carolCode = await carol.myContactCode();
-    final phoneCode = await phone.myContactCode();
-    await phone.addContactFromCode(carolCode);
-    await carol.addContactFromCode(phoneCode);
-    // 13.7: the phone's contact now propagates to its own devices, so the
-    // laptop may already hold Carol by the time this runs — in which case
-    // scanning her code here is a duplicate and says so. Either route gets
-    // the laptop to the same place, which is all this setup wants.
-    try {
-      await laptop.addContactFromCode(carolCode);
-    } on FormatException {
-      // already synced from the phone
-    }
-    await waitUntil(() => laptop.contacts.containsKey(carol.myRid),
-        what: 'the laptop holds carol');
-    final carolRid = carol.myRid;
-    final phoneRid = phone.myRid;
+      // Phone <-> Carol become contacts; the laptop also holds Carol so the
+      // mirrored offer has a home thread.
+      final carolCode = await carol.myContactCode();
+      final phoneCode = await phone.myContactCode();
+      await phone.addContactFromCode(carolCode);
+      await carol.addContactFromCode(phoneCode);
+      // 13.7: the phone's contact now propagates to its own devices, so the
+      // laptop may already hold Carol by the time this runs — in which case
+      // scanning her code here is a duplicate and says so. Either route gets
+      // the laptop to the same place, which is all this setup wants.
+      try {
+        await laptop.addContactFromCode(carolCode);
+      } on FormatException {
+        // already synced from the phone
+      }
+      await waitUntil(
+        () => laptop.contacts.containsKey(carol.myRid),
+        what: 'the laptop holds carol',
+      );
+      final carolRid = carol.myRid;
+      final phoneRid = phone.myRid;
 
-    // The phone and Carol have finished introducing themselves before the
-    // file goes. (The laptop is the phone's own device, not a contact of
-    // Carol's, so it is not in the pair: the self-sync channel opens on the
-    // first mirror and needs no handshake to wait for.)
-    await settled([phone, carol]);
+      // The phone and Carol have finished introducing themselves before the
+      // file goes. (The laptop is the phone's own device, not a contact of
+      // Carol's, so it is not in the pair: the self-sync channel opens on the
+      // first mirror and needs no handshake to wait for.)
+      await settled([phone, carol]);
 
-    // A multi-chunk payload with a distinctive pattern. Self-sync now delivers
-    // through the durable outbox, so a single send reaches the linked device
-    // reliably (offer + every chunk), no retry pump needed.
-    final bytes = Uint8List.fromList(
-        List<int>.generate(1000000, (i) => (i * 7) % 256)); // 7 sealed chunks
-    await phone.sendFile(
-        carolRid, 'photo.bin', bytes, 'application/octet-stream');
+      // A multi-chunk payload with a distinctive pattern. Self-sync now delivers
+      // through the durable outbox, so a single send reaches the linked device
+      // reliably (offer + every chunk), no retry pump needed.
+      final bytes = Uint8List.fromList(
+        List<int>.generate(1000000, (i) => (i * 7) % 256),
+      ); // 7 sealed chunks
+      await phone.sendFile(
+        carolRid,
+        'photo.bin',
+        bytes,
+        'application/octet-stream',
+      );
 
-    // Normal path: Carol receives and reassembles it.
-    final carolGot = await awaitAttachment(carol, phoneRid);
-    expect(carolGot, isNotNull, reason: 'Carol never received the attachment');
-    expect(carolGot, equals(bytes), reason: 'Carol got corrupt bytes');
+      // Normal path: Carol receives and reassembles it.
+      final carolGot = await awaitAttachment(carol, phoneRid);
+      expect(
+        carolGot,
+        isNotNull,
+        reason: 'Carol never received the attachment',
+      );
+      expect(carolGot, equals(bytes), reason: 'Carol got corrupt bytes');
 
-    // Self-sync: the phone's own laptop reassembles it too, byte-for-byte.
-    final laptopGot = await awaitAttachment(laptop, carolRid);
-    expect(laptopGot, isNotNull,
-        reason: 'attachment did not sync to the linked device');
-    expect(laptopGot, equals(bytes), reason: 'linked device got corrupt bytes');
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      // Self-sync: the phone's own laptop reassembles it too, byte-for-byte.
+      final laptopGot = await awaitAttachment(laptop, carolRid);
+      expect(
+        laptopGot,
+        isNotNull,
+        reason: 'attachment did not sync to the linked device',
+      );
+      expect(
+        laptopGot,
+        equals(bytes),
+        reason: 'linked device got corrupt bytes',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }

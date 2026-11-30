@@ -94,10 +94,12 @@ void main() {
   /// A client on [dir] (a new one when null) as [id]; [before] runs on its
   /// vault before the service starts, as an earlier build's writes would
   /// have.
-  Future<ChatService> start(String name,
-      {Directory? dir,
-      ZIdentity? id,
-      Future<void> Function(Vault v)? before}) async {
+  Future<ChatService> start(
+    String name, {
+    Directory? dir,
+    ZIdentity? id,
+    Future<void> Function(Vault v)? before,
+  }) async {
     dir ??= await tempDir(name);
     final vault = await Vault.open(rootOverride: dir);
     final me = id ?? await ZIdentity.generate();
@@ -107,30 +109,34 @@ void main() {
     if (before != null) await before(vault);
     final ready = Completer<ChatService>();
     ChatService? made;
-    runZonedGuarded(() async {
-      try {
-        final svc = await ChatService.init(
+    runZonedGuarded(
+      () async {
+        try {
+          final svc = await ChatService.init(
             vault: vault,
             identity: me,
             displayName: name,
-            transport: Transport(identity: me, serverUrl: 'ws://127.0.0.1:1'));
-        made = svc;
-        zones[svc] = Zone.current;
-        services.add(svc);
-        ready.complete(svc);
-      } catch (e, st) {
-        ready.completeError(e, st);
-      }
-    }, (e, st) {
-      final svc = made;
-      if (svc != null &&
-          stopped.contains(svc) &&
-          e is DatabaseException &&
-          e.isDatabaseClosedError()) {
-        return;
-      }
-      strays.add('$name: $e\n$st');
-    });
+            transport: Transport(identity: me, serverUrl: 'ws://127.0.0.1:1'),
+          );
+          made = svc;
+          zones[svc] = Zone.current;
+          services.add(svc);
+          ready.complete(svc);
+        } catch (e, st) {
+          ready.completeError(e, st);
+        }
+      },
+      (e, st) {
+        final svc = made;
+        if (svc != null &&
+            stopped.contains(svc) &&
+            e is DatabaseException &&
+            e.isDatabaseClosedError()) {
+          return;
+        }
+        strays.add('$name: $e\n$st');
+      },
+    );
     return ready.future;
   }
 
@@ -143,10 +149,17 @@ void main() {
   }
 
   Future<int> carry(ChatService from, ChatService to) async {
-    final rows = await from.vault.db.query('outbox',
-        where: 'rid = ?', whereArgs: [to.myRid], orderBy: 'seq');
-    await from.vault.db
-        .delete('outbox', where: 'rid = ?', whereArgs: [to.myRid]);
+    final rows = await from.vault.db.query(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+      orderBy: 'seq',
+    );
+    await from.vault.db.delete(
+      'outbox',
+      where: 'rid = ?',
+      whereArgs: [to.myRid],
+    );
     // Handed over inside [to]'s own zone. An inbound envelope can start work
     // that outlives it — an unawaited log publish among it — and work
     // started from the test's zone raised its errors there, where the filter
@@ -158,14 +171,18 @@ void main() {
     // so an error from it fails the test as before.
     for (final r in rows) {
       final inbound = RelayInbound(
-          id: r['id'] as String,
-          from: '',
-          payload: r['payload'] as String,
-          serverTs: DateTime.now().millisecondsSinceEpoch);
+        id: r['id'] as String,
+        from: '',
+        payload: r['payload'] as String,
+        serverTs: DateTime.now().millisecondsSinceEpoch,
+      );
       final done = Completer<void>();
-      (zones[to] ?? Zone.current).run(() => to.debugInbound(inbound).then(
-          (_) => done.complete(),
-          onError: (Object e, StackTrace st) => done.completeError(e, st)));
+      (zones[to] ?? Zone.current).run(
+        () => to.debugInbound(inbound).then(
+              (_) => done.complete(),
+              onError: (Object e, StackTrace st) => done.completeError(e, st),
+            ),
+      );
       await done.future;
     }
     return rows.length;
@@ -192,8 +209,10 @@ void main() {
   /// Waits on [cond] with a deadline, carrying what [all] have queued for
   /// each other between looks.
   Future<void> deliverUntil(
-      List<ChatService> all, FutureOr<bool> Function() cond,
-      {required String what}) async {
+    List<ChatService> all,
+    FutureOr<bool> Function() cond, {
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(const Duration(seconds: 30));
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -206,7 +225,7 @@ void main() {
 
   List<String> texts(ChatService s, String thread) => [
         for (final m in s.messagesByChat[thread] ?? const [])
-          if (m.kind == 'text') m.body
+          if (m.kind == 'text') m.body,
       ];
 
   Future<void> exchange(ChatService a, ChatService b, String tag) async {
@@ -240,71 +259,91 @@ void main() {
     final laptop = await ZIdentity.generate();
     final laptopRid = await laptop.routingId();
     final account = await carol.accountIdentity();
-    await carol.addMyDevice(await account.signDeviceCert(
+    await carol.addMyDevice(
+      await account.signDeviceCert(
         deviceEdPub: laptop.edPub,
         deviceXPub: laptop.xPub,
-        deviceId: 'laptop'));
-    await deliverUntil([alice0, carol],
-        () => alice0.debugListedDeviceOwner(laptopRid) == carol.myRid,
-        what: "Alice installs Carol's list, naming her laptop");
+        deviceId: 'laptop',
+      ),
+    );
+    await deliverUntil(
+      [alice0, carol],
+      () => alice0.debugListedDeviceOwner(laptopRid) == carol.myRid,
+      what: "Alice installs Carol's list, naming her laptop",
+    );
     expect(await alice0.heldContactListVersion(carol.myRid), 2);
 
     // The list Carol's account signed, its version written 2.5: a build
     // before this one read that as 2, verified it as the list it is, and
     // stored it as the archive gave it. This one does not parse it.
-    final signed = (jsonDecode((await alice0.vault.kvGet('cdev_${carol.myRid}'))!)
-            as Map)
-        .cast<String, Object?>();
+    final signed =
+        (jsonDecode((await alice0.vault.kvGet('cdev_${carol.myRid}'))!) as Map)
+            .cast<String, Object?>();
     expect(signed['ver'], 2);
     expect(await SignedDeviceList.fromJson(signed).verify(), isTrue);
     final held = jsonEncode({...signed, 'ver': 2.5});
     expect(
-        () => SignedDeviceList.fromJson(
-            (jsonDecode(held) as Map).cast<String, Object?>()),
-        throwsFormatException);
+      () => SignedDeviceList.fromJson(
+        (jsonDecode(held) as Map).cast<String, Object?>(),
+      ),
+      throwsFormatException,
+    );
 
     final dir = Directory(alice0.vault.root.path);
     final id = alice0.identity;
     await stop(alice0);
-    final alice = await start('alice$tag',
-        dir: dir,
-        id: id,
-        before: (v) =>
-            v.kvPut('cdev_${carol.myRid}', held, sensitive: false));
+    final alice = await start(
+      'alice$tag',
+      dir: dir,
+      id: id,
+      before: (v) => v.kvPut('cdev_${carol.myRid}', held, sensitive: false),
+    );
     return (
       alice: alice,
       bob: bob,
       carol: carol,
       laptop: laptopRid,
-      held: held
+      held: held,
     );
   }
 
-  test('1. a held list that does not parse, beside an honest contact: the '
-      'app starts, the list is not installed, and both are reached',
-      () async {
+  test(
+      '1. a held list that does not parse, beside an honest contact: the '
+      'app starts, the list is not installed, and both are reached', () async {
     final s = await heldListUnparsed('1');
     final alice = s.alice, bob = s.bob, carol = s.carol;
 
     // It starts, with both contacts; the list is where it was, as it was,
     // and is not installed.
     expect(alice.contacts.keys, containsAll([bob.myRid, carol.myRid]));
-    expect(await alice.vault.kvGet('cdev_${carol.myRid}'), s.held,
-        reason: 'the list stays in the vault as it was');
-    expect(alice.debugListedDeviceOwner(s.laptop), isNull,
-        reason: 'a held list that does not parse is not installed');
+    expect(
+      await alice.vault.kvGet('cdev_${carol.myRid}'),
+      s.held,
+      reason: 'the list stays in the vault as it was',
+    );
+    expect(
+      alice.debugListedDeviceOwner(s.laptop),
+      isNull,
+      reason: 'a held list that does not parse is not installed',
+    );
 
     // A message to Carol goes to the device she was added from and to no
     // other. The fan-out to a contact's other devices decides before its
     // first await whether there are any (`_fanToContactExtras`), so once
     // the send has returned, nothing more is queued for the laptop.
-    Future<int> forLaptop() async => (await alice.vault.db
-            .query('outbox', where: 'rid = ?', whereArgs: [s.laptop]))
-        .length;
+    Future<int> forLaptop() async => (await alice.vault.db.query(
+          'outbox',
+          where: 'rid = ?',
+          whereArgs: [s.laptop],
+        ))
+            .length;
     final queued = await forLaptop();
     await alice.sendText(carol.myRid, 'to the phone');
-    expect(await forLaptop(), queued,
-        reason: 'nothing is queued for a device the list named');
+    expect(
+      await forLaptop(),
+      queued,
+      reason: 'nothing is queued for a device the list named',
+    );
     await settle([alice, carol]);
     expect(texts(carol, alice.myRid), contains('to the phone'));
 
@@ -312,7 +351,8 @@ void main() {
     await exchange(alice, bob, 'after the upgrade');
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('2. it is read as no list: the log pass reads the baseline, and the '
+  test(
+      '2. it is read as no list: the log pass reads the baseline, and the '
       "account's next list takes its place", () async {
     final s = await heldListUnparsed('2');
     final alice = s.alice, bob = s.bob, carol = s.carol;
@@ -330,19 +370,22 @@ void main() {
     // at v2: she sends her list again, and it installs in place of the one
     // that did not parse.
     await alice.sendText(carol.myRid, 'hello again');
-    await deliverUntil([alice, carol],
-        () => alice.debugListedDeviceOwner(s.laptop) == carol.myRid,
-        what: "Carol's list, sent again, installs at Alice");
+    await deliverUntil(
+      [alice, carol],
+      () => alice.debugListedDeviceOwner(s.laptop) == carol.myRid,
+      what: "Carol's list, sent again, installs at Alice",
+    );
     expect(texts(carol, alice.myRid), contains('hello again'));
     expect(await alice.heldContactListVersion(carol.myRid), 2);
-    final now = (jsonDecode((await alice.vault.kvGet('cdev_${carol.myRid}'))!)
-            as Map)
-        .cast<String, Object?>();
+    final now =
+        (jsonDecode((await alice.vault.kvGet('cdev_${carol.myRid}'))!) as Map)
+            .cast<String, Object?>();
     expect(now['ver'], 2, reason: 'the list held is the one that arrived');
     await exchange(alice, bob, 'and Bob');
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('3. an archive whose contact carries a certificate that does not '
+  test(
+      '3. an archive whose contact carries a certificate that does not '
       'parse restores the contact without it, and starts', () async {
     final aliceDir = await tempDir('alice3');
     final alice = await start('alice3', dir: aliceDir);
@@ -358,11 +401,16 @@ void main() {
       'id': 7,
     };
     expect(() => DeviceCertificate.fromJson(cert), throwsFormatException);
-    await alice.vault.db.update('contacts', {'dev_cert': jsonEncode(cert)},
-        where: 'rid = ?', whereArgs: [bob.myRid]);
+    await alice.vault.db.update(
+      'contacts',
+      {'dev_cert': jsonEncode(cert)},
+      where: 'rid = ?',
+      whereArgs: [bob.myRid],
+    );
     final code = await RecoveryCode.generate();
     final file = File(
-        '${(await tempDir('alice3_zbk')).path}${Platform.pathSeparator}b.zbk');
+      '${(await tempDir('alice3_zbk')).path}${Platform.pathSeparator}b.zbk',
+    );
     final sink = file.openWrite();
     await BackupArchive.export(vault: alice.vault, code: code, out: sink);
     await sink.close();
@@ -373,21 +421,31 @@ void main() {
     final dir = await tempDir('alice3_restored');
     final vault = await Vault.open(rootOverride: dir);
     await Restore.run(
-        vault: vault,
-        file: file,
-        secret: await code.format(),
-        kind: (await Restore.identify(file)).kind);
-    final row = (await vault.db
-            .query('contacts', where: 'rid = ?', whereArgs: [bob.myRid]))
+      vault: vault,
+      file: file,
+      secret: await code.format(),
+      kind: (await Restore.identify(file)).kind,
+    );
+    final row = (await vault.db.query(
+      'contacts',
+      where: 'rid = ?',
+      whereArgs: [bob.myRid],
+    ))
         .single;
-    expect(row['dev_cert'], isNull,
-        reason: 'a certificate that does not parse is not restored');
+    expect(
+      row['dev_cert'],
+      isNull,
+      reason: 'a certificate that does not parse is not restored',
+    );
     await vault.db.close();
 
     // The next start, which reads every contact's certificate.
     final revived = await start('alice3', dir: dir, id: id);
-    expect(revived.contacts[bob.myRid], isNotNull,
-        reason: 'the contact is restored');
+    expect(
+      revived.contacts[bob.myRid],
+      isNotNull,
+      reason: 'the contact is restored',
+    );
     expect(revived.contacts[bob.myRid]!.deviceCert, isNull);
     await exchange(revived, bob, 'after the restore');
   }, timeout: const Timeout(Duration(minutes: 3)));

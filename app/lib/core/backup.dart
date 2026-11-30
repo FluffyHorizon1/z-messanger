@@ -38,8 +38,11 @@ class BackupFile {
       nonce: salt,
     );
     final nonce = randomBytes(24);
-    final box = await _aead.encrypt(utf8.encode(inner),
-        secretKey: key, nonce: nonce);
+    final box = await _aead.encrypt(
+      utf8.encode(inner),
+      secretKey: key,
+      nonce: nonce,
+    );
     final envelope = jsonEncode({
       'z': 'backup',
       'v': 1,
@@ -57,7 +60,9 @@ class BackupFile {
 
   /// Throws on wrong passphrase or corrupt file.
   static Future<Map<String, Object?>> import(
-      Uint8List fileBytes, String passphrase) async {
+    Uint8List fileBytes,
+    String passphrase,
+  ) async {
     final j = jsonDecode(utf8.decode(fileBytes)) as Map<String, Object?>;
     if (j['z'] != 'backup' || j['v'] != 1) {
       throw const FormatException('not a Z backup file');
@@ -73,9 +78,11 @@ class BackupFile {
       nonce: unb64(j['salt'] as String),
     );
     final clear = await _aead.decrypt(
-      SecretBox(unb64(j['ct'] as String),
-          nonce: unb64(j['nonce'] as String),
-          mac: Mac(unb64(j['mac'] as String))),
+      SecretBox(
+        unb64(j['ct'] as String),
+        nonce: unb64(j['nonce'] as String),
+        mac: Mac(unb64(j['mac'] as String)),
+      ),
       secretKey: key,
     );
     return (jsonDecode(utf8.decode(clear)) as Map).cast<String, Object?>();

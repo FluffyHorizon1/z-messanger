@@ -79,8 +79,11 @@ class _CountingInvites extends ConnectInvites {
   final asked = <String>[];
 
   @override
-  Future<PendingInvite> open(String linkOrCode,
-      {int? nowMs, bool consented = true}) {
+  Future<PendingInvite> open(
+    String linkOrCode, {
+    int? nowMs,
+    bool consented = true,
+  }) {
     asked.add(linkOrCode);
     return super.open(linkOrCode, nowMs: nowMs, consented: consented);
   }
@@ -115,7 +118,11 @@ void main() {
     // Nothing is listening on port 1: none of this needs a relay.
     final transport = Transport(identity: me, serverUrl: 'ws://127.0.0.1:1');
     svc = await ChatService.init(
-        vault: vault, identity: me, displayName: 'Finn', transport: transport);
+      vault: vault,
+      identity: me,
+      displayName: 'Finn',
+      transport: transport,
+    );
     invites = ConnectInvites(svc);
 
     initial = null;
@@ -173,13 +180,17 @@ void main() {
 
     expect(takes, 1, reason: 'the launch intent is asked for exactly once');
     expect(invites.invites, hasLength(1));
-    expect(b64(invites.invites.single.run.code.secret), b64(code.secret),
-        reason: 'the ceremony runs on the code from the fragment');
+    expect(
+      b64(invites.invites.single.run.code.secret),
+      b64(code.secret),
+      reason: 'the ceremony runs on the code from the fragment',
+    );
     expect(invites.invites.single.mine, isFalse);
     await links.dispose();
   });
 
-  test('1b. opening an invite fetches nothing — the fragment never leaves the '
+  test(
+      '1b. opening an invite fetches nothing — the fragment never leaves the '
       'device', () async {
     // The whole secret is in the fragment of a www.zmessengers.com link. This
     // pins the header's promise: consuming it constructs no HTTP client, so the
@@ -195,8 +206,11 @@ void main() {
     } finally {
       HttpOverrides.global = previous;
     }
-    expect(net.created, 0,
-        reason: 'opening the invite constructed no HTTP client');
+    expect(
+      net.created,
+      0,
+      reason: 'opening the invite constructed no HTTP client',
+    );
     expect(invites.invites, hasLength(1));
     expect(b64(invites.invites.single.run.code.secret), b64(code.secret));
   });
@@ -214,8 +228,11 @@ void main() {
 
     expect(invites.invites, hasLength(1));
     expect(b64(invites.invites.single.run.code.secret), b64(code.secret));
-    expect(opened, hasLength(1),
-        reason: 'the UI is told, so it can show the ceremony');
+    expect(
+      opened,
+      hasLength(1),
+      reason: 'the UI is told, so it can show the ceremony',
+    );
     await sub.cancel();
     await links.dispose();
   });
@@ -239,8 +256,11 @@ void main() {
     ]) {
       expect(await links.handle(rubbish), isNull, reason: rubbish);
     }
-    expect(invites.invites, isEmpty,
-        reason: 'a foreign VIEW intent must not create anything');
+    expect(
+      invites.invites,
+      isEmpty,
+      reason: 'a foreign VIEW intent must not create anything',
+    );
 
     // A link on ANOTHER host is not rubbish where it is pasted: the invite is
     // the secret in the fragment, and the host is only where the landing page
@@ -251,8 +271,10 @@ void main() {
     // there (8); it arrives by paste, from someone running their own, and is
     // accepted there.
     final elsewhere = ConnectCode.generate();
-    expect(await links.handle(elsewhere.link(host: 'relay.example.org')),
-        isNull);
+    expect(
+      await links.handle(elsewhere.link(host: 'relay.example.org')),
+      isNull,
+    );
     expect(invites.invites, isEmpty);
     await invites.open(elsewhere.link(host: 'relay.example.org'));
     expect(invites.invites, hasLength(1));
@@ -263,8 +285,11 @@ void main() {
     const bare = MethodChannel('z/deeplink/absent');
     final none = DeepLinks(invites, channel: bare);
     await none.start();
-    expect(invites.invites, hasLength(1),
-        reason: 'nothing behind the channel means nothing to hand over');
+    expect(
+      invites.invites,
+      hasLength(1),
+      reason: 'nothing behind the channel means nothing to hand over',
+    );
     await none.dispose();
   });
 
@@ -276,14 +301,23 @@ void main() {
     expect(await links.handle(code.link()), isNotNull);
     // The second delivery — a double tap, or a relaunch on the same intent.
     expect(await links.handle(code.link()), isNull);
-    expect(invites.invites, hasLength(1),
-        reason: 'one invite, however many times the link is opened');
+    expect(
+      invites.invites,
+      hasLength(1),
+      reason: 'one invite, however many times the link is opened',
+    );
     // And the printed rendering of the same secret, pasted, is the same
     // invite. (From the platform it is no link at all, and refused: 8.)
     await expectLater(
-        invites.open(code.text),
-        throwsA(isA<FormatException>().having(
-            (e) => e.message, 'message', 'that invite is already open')));
+      invites.open(code.text),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          'that invite is already open',
+        ),
+      ),
+    );
     expect(invites.invites, hasLength(1));
     await links.dispose();
   });
@@ -299,8 +333,11 @@ void main() {
     // No round ran: a tap is not the person's yes (ADR 0024). One that ran
     // would have recorded the refusal from port 1 on the invite.
     expect(invite.held, isTrue);
-    expect(invite.lastFailure, isNull,
-        reason: 'nothing was stepped when the link was opened');
+    expect(
+      invite.lastFailure,
+      isNull,
+      reason: 'nothing was stepped when the link was opened',
+    );
     await invites.pump();
     expect(invite.lastFailure, isNull, reason: 'nor when the poll ran');
     expect(invite.progress, ConnectProgress.waiting);
@@ -332,14 +369,14 @@ void main() {
         // Comments say what the filter used to be; only elements count.
         .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
     final filter = RegExp(
-            r'<intent-filter[^>]*>(?:(?!</intent-filter>).)*android\.intent\.action\.VIEW(?:(?!</intent-filter>).)*</intent-filter>',
-            dotAll: true)
-        .firstMatch(manifest);
+      r'<intent-filter[^>]*>(?:(?!</intent-filter>).)*android\.intent\.action\.VIEW(?:(?!</intent-filter>).)*</intent-filter>',
+      dotAll: true,
+    ).firstMatch(manifest);
     expect(filter, isNotNull, reason: 'the VIEW filter for invite links');
-    final data = RegExp(r'<data\b[^>]*/>', dotAll: true)
-        .allMatches(filter!.group(0)!)
-        .map((m) => m.group(0)!)
-        .toList();
+    final data = RegExp(
+      r'<data\b[^>]*/>',
+      dotAll: true,
+    ).allMatches(filter!.group(0)!).map((m) => m.group(0)!).toList();
     expect(data, hasLength(2), reason: 'one per host');
     for (final d in data) {
       expect(d, contains('android:path="/i"'), reason: d);
@@ -360,13 +397,16 @@ void main() {
     // asked about these — `flutter create`'s <queries> block, which nothing
     // in Z used. (Android 10 and earlier list them regardless: THREAT_MODEL
     // R51.)
-    final manifest = File('android/app/src/main/AndroidManifest.xml')
-        .readAsStringSync()
-        .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
+    final manifest = File(
+      'android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync().replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
     expect(manifest, contains('<application'), reason: 'the manifest was read');
-    expect(manifest, isNot(contains('android.intent.action.PROCESS_TEXT')),
-        reason: 'a query for PROCESS_TEXT puts every installed app that takes '
-            'text beside Copy, on every field that shows a secret');
+    expect(
+      manifest,
+      isNot(contains('android.intent.action.PROCESS_TEXT')),
+      reason: 'a query for PROCESS_TEXT puts every installed app that takes '
+          'text beside Copy, on every field that shows a secret',
+    );
 
     // Nor does anything in the app ask for them itself.
     final callers = <String>[];
@@ -386,35 +426,44 @@ void main() {
       }
     }
     expect(files, greaterThanOrEqualTo(50), reason: 'lib/ was read');
-    expect(callers, isEmpty,
-        reason: 'ProcessTextService and the processText channel hand text to '
-            'another app');
+    expect(
+      callers,
+      isEmpty,
+      reason: 'ProcessTextService and the processText channel hand text to '
+          'another app',
+    );
   });
 
-  test('8. what the filter would not hand over opens nothing and writes '
+  test(
+      '8. what the filter would not hand over opens nothing and writes '
       'nothing, however it came', () async {
     // MainActivity is exported, and an intent that names it is never held
     // to the filter, so any app can hand over any URI at all. What is taken
     // is what the filter claims: its hosts are DeepLinks.filterHosts, on
     // https, at /i.
-    final manifest = File('android/app/src/main/AndroidManifest.xml')
-        .readAsStringSync()
-        .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
+    final manifest = File(
+      'android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync().replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
     final filter = RegExp(
-            r'<intent-filter[^>]*>(?:(?!</intent-filter>).)*android\.intent\.action\.VIEW(?:(?!</intent-filter>).)*</intent-filter>',
-            dotAll: true)
-        .firstMatch(manifest)!
-        .group(0)!;
+      r'<intent-filter[^>]*>(?:(?!</intent-filter>).)*android\.intent\.action\.VIEW(?:(?!</intent-filter>).)*</intent-filter>',
+      dotAll: true,
+    ).firstMatch(manifest)!.group(0)!;
     String? attr(String data, String name) =>
         RegExp('android:$name="([^"]*)"').firstMatch(data)?.group(1);
     final claimed = {
-      for (final m
-          in RegExp(r'<data\b[^>]*/>', dotAll: true).allMatches(filter))
-        (attr(m.group(0)!, 'scheme'), attr(m.group(0)!, 'host'),
-            attr(m.group(0)!, 'path')),
+      for (final m in RegExp(
+        r'<data\b[^>]*/>',
+        dotAll: true,
+      ).allMatches(filter))
+        (
+          attr(m.group(0)!, 'scheme'),
+          attr(m.group(0)!, 'host'),
+          attr(m.group(0)!, 'path'),
+        ),
     };
-    expect(claimed,
-        {for (final h in DeepLinks.filterHosts) ('https', h, '/i')});
+    expect(claimed, {
+      for (final h in DeepLinks.filterHosts) ('https', h, '/i'),
+    });
 
     final counted = _CountingInvites(svc);
     final links = DeepLinks(counted, channel: channel);
@@ -444,8 +493,11 @@ void main() {
       expect(links.lastRejected, uri, reason: 'refused: $uri');
     }
     expect(counted.asked, isEmpty, reason: 'no invite was opened for any');
-    expect(await vault.kvGet('connect_invites'), isNull,
-        reason: 'nothing was written to the vault');
+    expect(
+      await vault.kvGet('connect_invites'),
+      isNull,
+      reason: 'nothing was written to the vault',
+    );
     expect(counted.invites, isEmpty);
     expect(links.takeUnshown(), isNull);
 
@@ -453,8 +505,11 @@ void main() {
     await deliver('https://zmessengers.com/i#$fragment');
     expect(counted.invites, hasLength(1));
     expect(await vault.kvGet('connect_invites'), isNotNull);
-    expect(await links.handle('https://www.zmessengers.com/i?x=1#$fragment'),
-        isNull, reason: 'the same invite, already open');
+    expect(
+      await links.handle('https://www.zmessengers.com/i?x=1#$fragment'),
+      isNull,
+      reason: 'the same invite, already open',
+    );
     expect(counted.asked, [
       'https://zmessengers.com/i#$fragment',
       'https://www.zmessengers.com/i?x=1#$fragment',
@@ -462,14 +517,16 @@ void main() {
     await links.dispose();
   });
 
-  test('9. a link that arrives behind the app lock waits for it, and is '
+  test(
+      '9. a link that arrives behind the app lock waits for it, and is '
       'opened once, after it', () async {
     var now = 1000000;
     final lock = AppLock(
-        root: dir,
-        gate: _PassingGate(),
-        store: MemorySecretStore(),
-        clock: () => now);
+      root: dir,
+      gate: _PassingGate(),
+      store: MemorySecretStore(),
+      clock: () => now,
+    );
     await lock.save(const LockSettings(screenLock: true, lockAfterSec: 60));
     final counted = _CountingInvites(svc);
     final links = DeepLinks(counted, channel: channel, lock: lock);
@@ -482,8 +539,11 @@ void main() {
     await links.start();
     expect(takes, 1);
     expect(counted.asked, isEmpty, reason: 'nothing opened behind the lock');
-    expect(await vault.kvGet('connect_invites'), isNull,
-        reason: 'nothing written behind the lock');
+    expect(
+      await vault.kvGet('connect_invites'),
+      isNull,
+      reason: 'nothing written behind the lock',
+    );
     expect(links.takeUnshown(), isNull);
     expect(links.lastRejected, isNull, reason: 'waiting, not refused');
 
@@ -521,16 +581,27 @@ void main() {
     final third = ConnectCode.generate();
     expect(await links.handle(third.link()), isNotNull);
     final three = await next.timeout(const Duration(seconds: 10));
-    expect(b64(three.run.code.secret), b64(third.secret),
-        reason: 'the next one opened is the link that came next');
-    expect(counted.asked, [first.link(), second.link(), third.link()],
+    expect(
+      b64(three.run.code.secret),
+      b64(third.secret),
+      reason: 'the next one opened is the link that came next',
+    );
+    expect(
+        counted.asked,
+        [
+          first.link(),
+          second.link(),
+          third.link(),
+        ],
         reason: 'each link opened once, in the order it came');
 
     // And the app's own links are given the app's lock.
     final main = File('lib/main.dart').readAsStringSync();
     expect(
-        RegExp(r'DeepLinks\([^;]*\block: _appLock\b').hasMatch(main), isTrue,
-        reason: 'main.dart hands DeepLinks the app lock');
+      RegExp(r'DeepLinks\([^;]*\block: _appLock\b').hasMatch(main),
+      isTrue,
+      reason: 'main.dart hands DeepLinks the app lock',
+    );
     await links.dispose();
   });
 }

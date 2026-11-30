@@ -21,21 +21,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zapp/core/receipts.dart';
 
 void main() {
-  test('a forward wall-clock jump does not release a receipt inside its real '
+  test(
+      'a forward wall-clock jump does not release a receipt inside its real '
       'floor', () {
     var clock = 1000000; // our stand-in wall clock, in ms
     final q = ReceiptQueue(
-        timing: const ReceiptTiming(
-            floor: Duration(seconds: 5), ceiling: Duration(seconds: 60)),
-        now: () => clock);
+      timing: const ReceiptTiming(
+        floor: Duration(seconds: 5),
+        ceiling: Duration(seconds: 60),
+      ),
+      now: () => clock,
+    );
 
     // A message from Alice is delivered "now"; a delivery receipt is owed.
     q.owe('alice', 'mid1', read: false);
 
     // 1 s of REAL time passes: well inside the 5 s floor.
     clock += 1000;
-    expect(q.anyEligible('alice'), isFalse,
-        reason: 'inside the real 5 s floor it must not be eligible');
+    expect(
+      q.anyEligible('alice'),
+      isFalse,
+      reason: 'inside the real 5 s floor it must not be eligible',
+    );
 
     // The wall clock steps forward by an hour (an NTP correction of a slow
     // clock, or the user changing the time). No more real time has passed.
@@ -43,18 +50,27 @@ void main() {
 
     // The floor is monotonic, so the wall jump buys nothing: ~1 s of real time
     // after the delivery, the receipt is still inside its floor.
-    expect(q.anyEligible('alice'), isFalse,
-        reason: 'a forward wall-clock jump must not make a held receipt '
-            'eligible before its real 5 s floor has elapsed');
+    expect(
+      q.anyEligible('alice'),
+      isFalse,
+      reason: 'a forward wall-clock jump must not make a held receipt '
+          'eligible before its real 5 s floor has elapsed',
+    );
     final taken = q.take('alice');
-    expect(taken.delivered, isNot(contains('mid1')),
-        reason: 'a message the user sends Alice now must NOT carry this '
-            'receipt, which would pair it with its delivery for the relay '
-            '(the attack ADR 0028 closes) within the real floor');
+    expect(
+      taken.delivered,
+      isNot(contains('mid1')),
+      reason: 'a message the user sends Alice now must NOT carry this '
+          'receipt, which would pair it with its delivery for the relay '
+          '(the attack ADR 0028 closes) within the real floor',
+    );
 
     // And it was not silently dropped by the floor check: the receipt is still
     // held, to leave once its real floor has truly elapsed.
-    expect(q.count(), 1,
-        reason: 'the receipt is held, not discarded, by the floor');
+    expect(
+      q.count(),
+      1,
+      reason: 'the receipt is held, not discarded, by the floor',
+    );
   });
 }

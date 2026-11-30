@@ -14,8 +14,11 @@ void main() {
     await f.writeAsBytes([1, 2, 3, 4, 5]);
     final bytes = await readAndDeletePicked(f);
     expect(bytes, [1, 2, 3, 4, 5]);
-    expect(await f.exists(), isFalse,
-        reason: 'the picker copy must not outlive the read');
+    expect(
+      await f.exists(),
+      isFalse,
+      reason: 'the picker copy must not outlive the read',
+    );
     dir.deleteSync(recursive: true);
   });
 

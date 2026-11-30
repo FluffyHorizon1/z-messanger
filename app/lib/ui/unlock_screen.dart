@@ -63,13 +63,14 @@ class UnlockScreen extends StatefulWidget {
   final Future<void> Function(bool shown)? onPassphraseShown;
   final bool busy;
   final UnlockError? error;
-  const UnlockScreen(
-      {super.key,
-      required this.onUnlock,
-      this.onBiometric,
-      this.onPassphraseShown,
-      this.busy = false,
-      this.error});
+  const UnlockScreen({
+    super.key,
+    required this.onUnlock,
+    this.onBiometric,
+    this.onPassphraseShown,
+    this.busy = false,
+    this.error,
+  });
 
   @override
   State<UnlockScreen> createState() => _UnlockScreenState();
@@ -133,103 +134,115 @@ class _UnlockScreenState extends State<UnlockScreen> {
     final l = AppLocalizations.of(context);
     return Scaffold(
       body: SafeArea(
-          child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Icon(Icons.lock_outline, size: 56, color: context.z.accent),
-                const SizedBox(height: 16),
-                Text('Z',
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Icon(Icons.lock_outline, size: 56, color: context.z.accent),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Z',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                        fontSize: 56,
-                        fontWeight: FontWeight.w900,
-                        color: context.z.accent,
-                        height: 1)),
-                const SizedBox(height: 8),
-                Text(
-                  l.unlockPrompt,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: context.z.textSecondary),
-                ),
-                const SizedBox(height: 28),
-                TextField(
-                  controller: _ctrl,
-                  autofocus: true,
-                  obscureText: _obscure,
-                  // Shown, the passphrase is ordinary text to the keyboard
-                  // unless the field says otherwise.
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  enableIMEPersonalizedLearning: false,
-                  enabled: !widget.busy,
-                  onSubmitted: (_) => _submit(),
-                  decoration: InputDecoration(
-                    labelText: l.unlockPassphraseLabel,
-                    suffixIcon: IconButton(
-                      // The label states what the control DOES, and changes
-                      // with the state, because a screen reader announces it
-                      // in place of an icon nobody can see. "Visibility" would
-                      // describe the glyph rather than the action.
-                      tooltip: _obscure ? l.unlockShowPassphrase : l.unlockHidePassphrase,
-                      icon: Icon(
-                          _obscure ? Icons.visibility : Icons.visibility_off,
-                          color: context.z.textSecondary),
-                      onPressed: () {
-                        if (_obscure) {
-                          unawaited(_show());
-                        } else {
-                          _hide();
-                        }
-                      },
+                      fontSize: 56,
+                      fontWeight: FontWeight.w900,
+                      color: context.z.accent,
+                      height: 1,
                     ),
                   ),
-                ),
-                if (widget.error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(_errorText(l, widget.error!),
-                        style: TextStyle(color: context.z.danger)),
+                  const SizedBox(height: 8),
+                  Text(
+                    l.unlockPrompt,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: context.z.textSecondary),
                   ),
-                const SizedBox(height: 20),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.z.accent,
-                    foregroundColor: context.z.onAccent,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  const SizedBox(height: 28),
+                  TextField(
+                    controller: _ctrl,
+                    autofocus: true,
+                    obscureText: _obscure,
+                    // Shown, the passphrase is ordinary text to the keyboard
+                    // unless the field says otherwise.
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    enableIMEPersonalizedLearning: false,
+                    enabled: !widget.busy,
+                    onSubmitted: (_) => _submit(),
+                    decoration: InputDecoration(
+                      labelText: l.unlockPassphraseLabel,
+                      suffixIcon: IconButton(
+                        // The label states what the control DOES, and changes
+                        // with the state, because a screen reader announces it
+                        // in place of an icon nobody can see. "Visibility" would
+                        // describe the glyph rather than the action.
+                        tooltip: _obscure
+                            ? l.unlockShowPassphrase
+                            : l.unlockHidePassphrase,
+                        icon: Icon(
+                          _obscure ? Icons.visibility : Icons.visibility_off,
+                          color: context.z.textSecondary,
+                        ),
+                        onPressed: () {
+                          if (_obscure) {
+                            unawaited(_show());
+                          } else {
+                            _hide();
+                          }
+                        },
+                      ),
+                    ),
                   ),
-                  onPressed: widget.busy ? null : _submit,
-                  child: widget.busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(l.unlockTitle),
-                ),
-                if (widget.onBiometric != null) ...[
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: widget.busy ? null : widget.onBiometric,
-                    icon: const Icon(Icons.fingerprint),
-                    label: Text(l.unlockUseBiometrics),
+                  if (widget.error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        _errorText(l, widget.error!),
+                        style: TextStyle(color: context.z.danger),
+                      ),
+                    ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: context.z.accent,
+                      foregroundColor: context.z.onAccent,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                    onPressed: widget.busy ? null : _submit,
+                    child: widget.busy
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(l.unlockTitle),
+                  ),
+                  if (widget.onBiometric != null) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: widget.busy ? null : widget.onBiometric,
+                      icon: const Icon(Icons.fingerprint),
+                      label: Text(l.unlockUseBiometrics),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  Text(
+                    l.unlockFootnote,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: context.z.textSecondary,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
-                const SizedBox(height: 24),
-                Text(
-                  l.unlockFootnote,
-                  textAlign: TextAlign.center,
-                  style:
-                      TextStyle(color: context.z.textSecondary, fontSize: 12),
-                ),
-              ],
+              ),
             ),
           ),
         ),
-      )),
+      ),
     );
   }
 }

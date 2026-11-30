@@ -47,8 +47,9 @@ class _CryptoBenchScreenState extends State<CryptoBenchScreen> {
     final l = AppLocalizations.of(context);
     await Clipboard.setData(ClipboardData(text: benchTable(_rows)));
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(l.cbCopied)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l.cbCopied)));
   }
 
   @override
@@ -80,7 +81,9 @@ class _CryptoBenchScreenState extends State<CryptoBenchScreen> {
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: context.z.accent),
+                      strokeWidth: 2,
+                      color: context.z.accent,
+                    ),
                   )
                 : Icon(Icons.check_circle_outline, color: context.z.ok),
             title: Text(
@@ -96,14 +99,16 @@ class _CryptoBenchScreenState extends State<CryptoBenchScreen> {
             ListTile(
               dense: true,
               title: Text(r.group),
-              subtitle: Text(r.op,
-                  style:
-                      TextStyle(fontSize: 12, color: context.z.textSecondary)),
+              subtitle: Text(
+                r.op,
+                style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+              ),
               trailing: Text(
                 r.perOp,
                 style: const TextStyle(
-                    fontFeatures: [FontFeature.tabularFigures()],
-                    fontWeight: FontWeight.w600),
+                  fontFeatures: [FontFeature.tabularFigures()],
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           const SizedBox(height: 24),

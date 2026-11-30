@@ -238,16 +238,19 @@ class ZTheme {
         ),
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? c.accent : c.textSecondary),
-        trackColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? c.accentDim : c.surfaceAlt),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.accent : c.textSecondary,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.accentDim : c.surfaceAlt,
+        ),
         trackOutlineColor: WidgetStateProperty.all(c.divider),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: c.surfaceAlt,
-        contentTextStyle:
-            base.textTheme.bodyMedium?.copyWith(color: c.textPrimary),
+        contentTextStyle: base.textTheme.bodyMedium?.copyWith(
+          color: c.textPrimary,
+        ),
       ),
       textTheme: base.textTheme.apply(
         bodyColor: c.textPrimary,

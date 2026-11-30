@@ -90,14 +90,15 @@ class Vault {
       );
 
   Vault._(
-      this.db,
-      this.root,
-      this.filesDir,
-      this._masterKey,
-      this._masterKeyBytes,
-      this._deviceSecret,
-      this.usedFallbackKeyStore,
-      this._hasPassphrase);
+    this.db,
+    this.root,
+    this.filesDir,
+    this._masterKey,
+    this._masterKeyBytes,
+    this._deviceSecret,
+    this.usedFallbackKeyStore,
+    this._hasPassphrase,
+  );
 
   bool get hasPassphrase => _hasPassphrase;
 
@@ -174,7 +175,10 @@ class Vault {
   /// and threw at every start after (the 2026-10-03 analysis, reproduced in
   /// `restore_truth_test.dart` 8). Every step is therefore idempotent.
   static Future<bool> _addColumn(
-      Database db, String table, String column) async {
+    Database db,
+    String table,
+    String column,
+  ) async {
     final name = column.split(' ').first;
     final have = await db.rawQuery('PRAGMA table_info($table)');
     if (have.any((r) => r['name'] == name)) return false;
@@ -185,7 +189,8 @@ class Vault {
   /// [create] — a `CREATE TABLE name(...)` statement — unless the table
   /// exists; idempotent for the same reason as [_addColumn].
   static Future<void> _createTable(Database db, String create) => db.execute(
-      create.replaceFirst('CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS '));
+        create.replaceFirst('CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS '),
+      );
 
   /// Schema migrations. Each step is additive (new nullable/defaulted columns
   /// and new tables) so an interrupted upgrade cannot lose messages — and
@@ -204,8 +209,7 @@ class Vault {
       await _createTable(db, _createReactions);
     }
     if (from < 3) {
-      await _addColumn(
-          db, 'messages', 'forwarded INTEGER NOT NULL DEFAULT 0');
+      await _addColumn(db, 'messages', 'forwarded INTEGER NOT NULL DEFAULT 0');
     }
     if (from < 4) {
       // v3 identity (§18). Two columns, both nullable, both meaning "not
@@ -327,8 +331,7 @@ class Vault {
       //   requests           — pending INBOUND requests, not yet contacts.
       //   blocked            — routing ids whose requests and traffic are
       //     dropped in silence.
-      await _addColumn(
-          db, 'contacts', 'requested INTEGER NOT NULL DEFAULT 0');
+      await _addColumn(db, 'contacts', 'requested INTEGER NOT NULL DEFAULT 0');
       await _createTable(db, _createRequests);
       await _createTable(db, _createBlocked);
     }
@@ -417,7 +420,9 @@ class Vault {
       try {
         final j = jsonDecode(await cfg.readAsString()) as Map<String, Object?>;
         return VaultStatus(
-            exists: true, requiresPassphrase: j['hasPassphrase'] == true);
+          exists: true,
+          requiresPassphrase: j['hasPassphrase'] == true,
+        );
       } catch (_) {
         return const VaultStatus(exists: true, requiresPassphrase: false);
       }
@@ -435,8 +440,11 @@ class Vault {
   /// is never stored). A stale [passKey] — one derived before the passphrase
   /// was changed — fails with [WrongPassphraseException] exactly like a wrong
   /// passphrase. [rootOverride] lets tests use a temp directory.
-  static Future<Vault> open(
-      {String? passphrase, Uint8List? passKey, Directory? rootOverride}) async {
+  static Future<Vault> open({
+    String? passphrase,
+    Uint8List? passKey,
+    Directory? rootOverride,
+  }) async {
     final root = rootOverride ?? await defaultRoot();
     final filesDir = Directory(p.join(root.path, 'files'));
     await filesDir.create(recursive: true);
@@ -458,20 +466,28 @@ class Vault {
       }
       final wrapKey = hasPass && !havePassphrase
           ? await _deriveWrapKey(deviceSecret, passKey: passKey, salt: salt)
-          : await _deriveWrapKey(deviceSecret,
-              passphrase: hasPass ? passphrase : null, salt: salt);
+          : await _deriveWrapKey(
+              deviceSecret,
+              passphrase: hasPass ? passphrase : null,
+              salt: salt,
+            );
       masterKeyBytes = await _unwrap(j['wrapped'] as String, wrapKey);
     } else {
       // First open with the new scheme: migrate a legacy key or make a new one.
       final legacy = await _legacyMasterKey(root, deleteAfter: true);
       masterKeyBytes = legacy ?? zp.randomBytes(32);
       hasPass = false;
-      final wrapKey = await _deriveWrapKey(deviceSecret,
-          passphrase: null, salt: Uint8List(0));
-      await _writeConfig(root,
-          hasPassphrase: false,
-          salt: Uint8List(0),
-          wrapped: await _wrap(masterKeyBytes, wrapKey));
+      final wrapKey = await _deriveWrapKey(
+        deviceSecret,
+        passphrase: null,
+        salt: Uint8List(0),
+      );
+      await _writeConfig(
+        root,
+        hasPassphrase: false,
+        salt: Uint8List(0),
+        wrapped: await _wrap(masterKeyBytes, wrapKey),
+      );
     }
 
     sqfliteFfiInit();
@@ -545,7 +561,8 @@ class Vault {
               PRIMARY KEY (rid, mid)
             )''');
           await db.execute(
-              'CREATE INDEX idx_messages_rid_ts ON messages(rid, ts_ms)');
+            'CREATE INDEX idx_messages_rid_ts ON messages(rid, ts_ms)',
+          );
           await db.execute(_createReactions);
           await db.execute('''
             CREATE TABLE files(
@@ -606,8 +623,16 @@ class Vault {
     // plaintext and nothing collected it, because this sweep walked only
     // the files directory and the spill is not in it.
     shredDir(Directory(p.join(root.path, restoreSpillDirName)));
-    final vault = Vault._(db, root, filesDir, SecretKey(masterKeyBytes),
-        masterKeyBytes, deviceSecret, fallback, hasPass);
+    final vault = Vault._(
+      db,
+      root,
+      filesDir,
+      SecretKey(masterKeyBytes),
+      masterKeyBytes,
+      deviceSecret,
+      fallback,
+      hasPass,
+    );
     vault._outboxLengthFunction = await _lengthFunctionOf(db);
     await vault._resealStrays();
     return vault;
@@ -680,7 +705,8 @@ class Vault {
                     WHERE m.mid = files.mid AND m.rid = files.rid)''';
     await db.delete('files', where: orphanClause);
     await db.rawDelete(
-        'DELETE FROM chunks WHERE fid NOT IN (SELECT fid FROM files)');
+      'DELETE FROM chunks WHERE fid NOT IN (SELECT fid FROM files)',
+    );
     await db.rawDelete('''
         DELETE FROM reactions WHERE NOT EXISTS
           (SELECT 1 FROM messages m
@@ -695,7 +721,7 @@ class Vault {
     try {
       final live = {
         for (final r in await db.query('files', columns: ['fid']))
-          '${r['fid']}.bin'
+          '${r['fid']}.bin',
       };
       for (final e in filesDir.listSync()) {
         if (e is! File) continue;
@@ -731,24 +757,34 @@ class Vault {
       throw ArgumentError('passphrase must not be empty');
     }
     final salt = zp.randomBytes(16);
-    final wrapKey =
-        await _deriveWrapKey(_deviceSecret, passphrase: passphrase, salt: salt);
-    await _writeConfig(root,
-        hasPassphrase: true,
-        salt: salt,
-        wrapped: await _wrap(_masterKeyBytes, wrapKey));
+    final wrapKey = await _deriveWrapKey(
+      _deviceSecret,
+      passphrase: passphrase,
+      salt: salt,
+    );
+    await _writeConfig(
+      root,
+      hasPassphrase: true,
+      salt: salt,
+      wrapped: await _wrap(_masterKeyBytes, wrapKey),
+    );
     _hasPassphrase = true;
   }
 
   /// Removes the passphrase; the app will open automatically again (device
   /// keystore only).
   Future<void> removePassphrase() async {
-    final wrapKey = await _deriveWrapKey(_deviceSecret,
-        passphrase: null, salt: Uint8List(0));
-    await _writeConfig(root,
-        hasPassphrase: false,
-        salt: Uint8List(0),
-        wrapped: await _wrap(_masterKeyBytes, wrapKey));
+    final wrapKey = await _deriveWrapKey(
+      _deviceSecret,
+      passphrase: null,
+      salt: Uint8List(0),
+    );
+    await _writeConfig(
+      root,
+      hasPassphrase: false,
+      salt: Uint8List(0),
+      wrapped: await _wrap(_masterKeyBytes, wrapKey),
+    );
     _hasPassphrase = false;
   }
 
@@ -778,8 +814,11 @@ class Vault {
     }
     final salt = zp.unb64(j['salt'] as String);
     final passKey = await _argon2(passphrase, salt);
-    final wrapKey =
-        await _deriveWrapKey(_deviceSecret, passKey: passKey, salt: salt);
+    final wrapKey = await _deriveWrapKey(
+      _deviceSecret,
+      passKey: passKey,
+      salt: salt,
+    );
     await _unwrap(j['wrapped'] as String, wrapKey); // WrongPassphraseException
     return passKey;
   }
@@ -801,8 +840,12 @@ class Vault {
   /// the passphrase are needed to unlock — neither alone suffices. The
   /// Argon2id output may be supplied precomputed as [passKey] (biometric
   /// unlock); the derivation is otherwise identical.
-  static Future<SecretKey> _deriveWrapKey(Uint8List deviceSecret,
-      {String? passphrase, Uint8List? passKey, required Uint8List salt}) async {
+  static Future<SecretKey> _deriveWrapKey(
+    Uint8List deviceSecret, {
+    String? passphrase,
+    Uint8List? passKey,
+    required Uint8List salt,
+  }) async {
     var material = deviceSecret;
     if (passphrase != null && passphrase.isNotEmpty) {
       passKey = await _argon2(passphrase, salt);
@@ -823,8 +866,11 @@ class Vault {
 
   static Future<String> _wrap(Uint8List masterBytes, SecretKey wrapKey) async {
     final nonce = zp.randomBytes(24);
-    final box =
-        await _aead.encrypt(masterBytes, secretKey: wrapKey, nonce: nonce);
+    final box = await _aead.encrypt(
+      masterBytes,
+      secretKey: wrapKey,
+      nonce: nonce,
+    );
     return base64Encode(<int>[...nonce, ...box.cipherText, ...box.mac.bytes]);
   }
 
@@ -844,10 +890,12 @@ class Vault {
     }
   }
 
-  static Future<void> _writeConfig(Directory root,
-      {required bool hasPassphrase,
-      required Uint8List salt,
-      required String wrapped}) async {
+  static Future<void> _writeConfig(
+    Directory root, {
+    required bool hasPassphrase,
+    required Uint8List salt,
+    required String wrapped,
+  }) async {
     final j = <String, Object?>{
       'v': 1,
       'hasPassphrase': hasPassphrase,
@@ -860,7 +908,8 @@ class Vault {
   /// A device-held secret (in the OS keystore, or a 0600 file fallback). This
   /// is NOT the master key — it only helps wrap it.
   static Future<(Uint8List, bool)> _loadOrCreateDeviceSecret(
-      Directory root) async {
+    Directory root,
+  ) async {
     const storage = FlutterSecureStorage(
       aOptions: AndroidOptions(encryptedSharedPreferences: true),
     );
@@ -890,8 +939,10 @@ class Vault {
 
   /// Reads (and optionally clears) a pre-passphrase master key from the old
   /// keystore entry or `.master` file, for one-time migration.
-  static Future<Uint8List?> _legacyMasterKey(Directory root,
-      {required bool deleteAfter}) async {
+  static Future<Uint8List?> _legacyMasterKey(
+    Directory root, {
+    required bool deleteAfter,
+  }) async {
     const storage = FlutterSecureStorage(
       aOptions: AndroidOptions(encryptedSharedPreferences: true),
     );
@@ -925,8 +976,11 @@ class Vault {
 
   Future<String> seal(String plaintext) async {
     final nonce = zp.randomBytes(24);
-    final box = await _aead.encrypt(utf8.encode(plaintext),
-        secretKey: _masterKey, nonce: nonce);
+    final box = await _aead.encrypt(
+      utf8.encode(plaintext),
+      secretKey: _masterKey,
+      nonce: nonce,
+    );
     return base64Encode(<int>[...nonce, ...box.cipherText, ...box.mac.bytes]);
   }
 
@@ -968,8 +1022,11 @@ class Vault {
   Future<Map<String, String>> writeBlob(String fid, Uint8List bytes) async {
     final key = zp.randomBytes(32);
     final nonce = zp.randomBytes(24);
-    final box =
-        await _aead.encrypt(bytes, secretKey: SecretKey(key), nonce: nonce);
+    final box = await _aead.encrypt(
+      bytes,
+      secretKey: SecretKey(key),
+      nonce: nonce,
+    );
     // Joined into a typed buffer of exactly the right size, not a spread
     // into a growable `List<int>`: that boxes-by-int-slot at eight bytes an
     // element and doubles its way there, so sealing a 24 MiB attachment cost
@@ -1083,11 +1140,18 @@ class Vault {
   /// are read together by [kvGetMany] — all as they were, or all as written,
   /// never some of each. Nothing else inside it may reach for [db], which
   /// waits for the transaction that is waiting for it.
-  Future<void> kvPut(String key, String value,
-      {bool sensitive = true, DatabaseExecutor? txn}) async {
+  Future<void> kvPut(
+    String key,
+    String value, {
+    bool sensitive = true,
+    DatabaseExecutor? txn,
+  }) async {
     if (!sensitive && !mayBePlain(key)) {
       throw ArgumentError.value(
-          key, 'key', 'is not declared in Vault.plainKeys; it must be sealed');
+        key,
+        'key',
+        'is not declared in Vault.plainKeys; it must be sealed',
+      );
     }
     final v = sensitive ? await seal(value) : value;
     final to = txn ?? db;
@@ -1097,9 +1161,17 @@ class Vault {
     // value, so the old cleartext simply sat in the database for the life of
     // the vault. Sealing something that was written in the clear is a thing
     // worth being able to do, and it has to mean the cleartext is gone.
-    await to.delete('kv',
-        where: 'k = ?', whereArgs: [(sensitive ? 'p:' : 's:') + key]);
-    await to.insert('kv', {'k': (sensitive ? 's:' : 'p:') + key, 'v': v},
+    await to.delete(
+      'kv',
+      where: 'k = ?',
+      whereArgs: [(sensitive ? 'p:' : 's:') + key],
+    );
+    await to.insert(
+        'kv',
+        {
+          'k': (sensitive ? 's:' : 'p:') + key,
+          'v': v,
+        },
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
@@ -1108,10 +1180,12 @@ class Vault {
     // 'p:' as two queries, so every read of a plain value — and every miss,
     // which is what most per-contact keys are at startup — cost two round
     // trips; ChatService.init was paying ~15 of them per contact.
-    final rows = await db.query('kv',
-        columns: ['k', 'v'],
-        where: 'k IN (?, ?)',
-        whereArgs: ['s:$key', 'p:$key']);
+    final rows = await db.query(
+      'kv',
+      columns: ['k', 'v'],
+      where: 'k IN (?, ?)',
+      whereArgs: ['s:$key', 'p:$key'],
+    );
     if (rows.isEmpty) return null;
     // A key present in both classes prefers the sealed one, as the old
     // two-step lookup did. `kvPut` removes the other class's row, so this is
@@ -1129,12 +1203,14 @@ class Vault {
   /// other from after it. A key the vault does not hold is not in the map.
   Future<Map<String, String>> kvGetMany(List<String> keys) async {
     if (keys.isEmpty) return const <String, String>{};
-    final rows = await db.query('kv',
-        columns: ['k', 'v'],
-        where: 'k IN (${List.filled(keys.length * 2, '?').join(', ')})',
-        whereArgs: [
-          for (final k in keys) ...['s:$k', 'p:$k']
-        ]);
+    final rows = await db.query(
+      'kv',
+      columns: ['k', 'v'],
+      where: 'k IN (${List.filled(keys.length * 2, '?').join(', ')})',
+      whereArgs: [
+        for (final k in keys) ...['s:$k', 'p:$k'],
+      ],
+    );
     final out = <String, String>{};
     for (final r in rows) {
       final k = r['k'] as String;
@@ -1167,10 +1243,12 @@ class Vault {
         .replaceAll(r'\', r'\\')
         .replaceAll('%', r'\%')
         .replaceAll('_', r'\_');
-    final rows = await db.query('kv',
-        columns: ['k', 'v'],
-        where: r"k LIKE ? ESCAPE '\' OR k LIKE ? ESCAPE '\'",
-        whereArgs: ['s:$esc%', 'p:$esc%']);
+    final rows = await db.query(
+      'kv',
+      columns: ['k', 'v'],
+      where: r"k LIKE ? ESCAPE '\' OR k LIKE ? ESCAPE '\'",
+      whereArgs: ['s:$esc%', 'p:$esc%'],
+    );
     final out = <String, String>{};
     for (final r in rows) {
       final k = r['k'] as String;
@@ -1253,7 +1331,8 @@ class Vault {
     if (await root.exists()) {
       final left = root.listSync(recursive: true).length;
       throw StateError(
-          'wipe left $left item(s) under ${root.path}: the device is not clean');
+        'wipe left $left item(s) under ${root.path}: the device is not clean',
+      );
     }
   }
 

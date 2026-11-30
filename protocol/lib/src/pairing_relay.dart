@@ -194,7 +194,10 @@ class RelayPairing {
       _relayIdentity(code, role, _relayCtxV3);
 
   static Future<ZIdentity> _relayIdentity(
-      PairingCode code, String role, String ctx) async {
+    PairingCode code,
+    String role,
+    String ctx,
+  ) async {
     final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 64);
     final k = await hkdf.deriveKey(
       secretKey: SecretKey(code.secret),
@@ -217,15 +220,19 @@ class RelayPairing {
     required Future<bool> Function(String sas) confirm,
     Duration timeout = const Duration(seconds: 40),
   }) async {
-    final client = await RelayClient.connect(relayUrl, await relayIdentity(n.code, 'i'));
+    final client = await RelayClient.connect(
+      relayUrl,
+      await relayIdentity(n.code, 'i'),
+    );
     final inbox = <RelayInbound>[];
     final sub = client.messages.listen(inbox.add);
     try {
       final rMailbox = await (await relayIdentity(n.code, 'r')).routingId();
       await client.send(
-          to: rMailbox,
-          id: 'z-pair-hello',
-          payload: jsonEncode({'k': 'hello', ...n.hello()}));
+        to: rMailbox,
+        id: 'z-pair-hello',
+        payload: jsonEncode({'k': 'hello', ...n.hello()}),
+      );
 
       final reply = await _awaitKind(inbox, 'reply', timeout);
       final session = await n.complete(reply);
@@ -254,7 +261,10 @@ class RelayPairing {
     required Future<bool> Function(String sas) confirm,
     Duration timeout = const Duration(seconds: 40),
   }) async {
-    final client = await RelayClient.connect(relayUrl, await relayIdentity(code, 'r'));
+    final client = await RelayClient.connect(
+      relayUrl,
+      await relayIdentity(code, 'r'),
+    );
     final inbox = <RelayInbound>[];
     final sub = client.messages.listen(inbox.add);
     try {
@@ -262,21 +272,25 @@ class RelayPairing {
       final hello = await _awaitKind(inbox, 'hello', timeout);
       final (reply, session) = await PairingResponder.respond(hello);
       await client.send(
-          to: iMailbox,
-          id: 'z-pair-reply',
-          payload: jsonEncode({'k': 'reply', ...reply}));
+        to: iMailbox,
+        id: 'z-pair-reply',
+        payload: jsonEncode({'k': 'reply', ...reply}),
+      );
 
       if (!await confirm(session.sas)) return null;
 
       final newDeviceCert = await session.signedPeerCert(me);
-      final sealed = await session.sealEnrollment(me,
-          contacts: contacts,
-          includeAccountRoot: includeAccountRoot,
-          displayName: displayName);
+      final sealed = await session.sealEnrollment(
+        me,
+        contacts: contacts,
+        includeAccountRoot: includeAccountRoot,
+        displayName: displayName,
+      );
       await client.send(
-          to: iMailbox,
-          id: 'z-pair-enroll',
-          payload: jsonEncode({'k': 'enroll', 'blob': b64(sealed)}));
+        to: iMailbox,
+        id: 'z-pair-enroll',
+        payload: jsonEncode({'k': 'enroll', 'blob': b64(sealed)}),
+      );
       return newDeviceCert;
     } finally {
       await sub.cancel();
@@ -295,14 +309,17 @@ class RelayPairing {
     required Future<bool> Function(String sas) confirm,
     Duration timeout = const Duration(seconds: 40),
   }) async {
-    final box =
-        await _Mailbox.open(relayUrl, await relayIdentityV2(n.code, 'i'));
+    final box = await _Mailbox.open(
+      relayUrl,
+      await relayIdentityV2(n.code, 'i'),
+    );
     try {
       final rMailbox = await (await relayIdentityV2(n.code, 'r')).routingId();
       await box.client.send(
-          to: rMailbox,
-          id: 'z-pair-commit',
-          payload: jsonEncode({'k': 'commit-v2', ...await n.commit()}));
+        to: rMailbox,
+        id: 'z-pair-commit',
+        payload: jsonEncode({'k': 'commit-v2', ...await n.commit()}),
+      );
 
       final Map<String, Object?> reply;
       try {
@@ -315,9 +332,10 @@ class RelayPairing {
       }
       final (open, session) = await n.open(reply);
       await box.client.send(
-          to: rMailbox,
-          id: 'z-pair-open',
-          payload: jsonEncode({'k': 'open-v2', ...open}));
+        to: rMailbox,
+        id: 'z-pair-open',
+        payload: jsonEncode({'k': 'open-v2', ...open}),
+      );
 
       if (!await confirm(session.sas)) return null;
 
@@ -369,9 +387,10 @@ class RelayPairing {
       v1 = null;
       final (reply, pending) = await PairingResponderV2.reply(commit);
       await box.client.send(
-          to: iMailbox,
-          id: 'z-pair-reply',
-          payload: jsonEncode({'k': 'reply-v2', ...reply}));
+        to: iMailbox,
+        id: 'z-pair-reply',
+        payload: jsonEncode({'k': 'reply-v2', ...reply}),
+      );
 
       final open = await _awaitFrame(box, 'open-v2', timeout);
       final session = await pending.accept(open);
@@ -379,18 +398,20 @@ class RelayPairing {
       if (!await confirm(session.sas)) return null;
 
       final newDeviceCert = await session.signedPeerCert(me);
-      final sealed = await session.sealEnrollment(me,
-          contacts: contacts,
-          includeAccountRoot: includeAccountRoot,
-          displayName: displayName,
-          contactState: contactState,
-          hostBundle: hostBundle);
-      await _sendEnrolment(box,
-          to: iMailbox,
-          payload: jsonEncode({'k': 'enroll-v2', 'blob': b64(sealed)}),
-          wait: timeout < _enrolmentReceiptWait
-              ? timeout
-              : _enrolmentReceiptWait);
+      final sealed = await session.sealEnrollment(
+        me,
+        contacts: contacts,
+        includeAccountRoot: includeAccountRoot,
+        displayName: displayName,
+        contactState: contactState,
+        hostBundle: hostBundle,
+      );
+      await _sendEnrolment(
+        box,
+        to: iMailbox,
+        payload: jsonEncode({'k': 'enroll-v2', 'blob': b64(sealed)}),
+        wait: timeout < _enrolmentReceiptWait ? timeout : _enrolmentReceiptWait,
+      );
       return newDeviceCert;
     } finally {
       await box?.close();
@@ -446,14 +467,18 @@ class RelayPairing {
   }) async {
     if (cancel != null && cancel._stops) throw const PairingCancelled();
     final box = await _Mailbox.open(
-        relayUrl, await relayIdentityV3(n.code, 'i'),
-        cancel: cancel);
+      relayUrl,
+      await relayIdentityV3(n.code, 'i'),
+      cancel: cancel,
+    );
     try {
       final rMailbox = await (await relayIdentityV3(n.code, 'r')).routingId();
-      await _post(box,
-          to: rMailbox,
-          id: 'z-pair-commit',
-          payload: jsonEncode({'k': 'commit-v3', ...await n.commit()}));
+      await _post(
+        box,
+        to: rMailbox,
+        id: 'z-pair-commit',
+        payload: jsonEncode({'k': 'commit-v3', ...await n.commit()}),
+      );
 
       final (Map<String, Object?>, RelayInbound) replied;
       try {
@@ -462,10 +487,12 @@ class RelayPairing {
         throw const PairingNoAnswer();
       }
       final (open, session) = await n.open(replied.$1);
-      await _post(box,
-          to: rMailbox,
-          id: 'z-pair-open',
-          payload: jsonEncode({'k': 'open-v3', ...open}));
+      await _post(
+        box,
+        to: rMailbox,
+        id: 'z-pair-open',
+        payload: jsonEncode({'k': 'open-v3', ...open}),
+      );
 
       // The reply is acknowledged once this device's person has said the
       // digits match, and not before or otherwise: that acknowledgement,
@@ -612,15 +639,29 @@ class RelayPairing {
     try {
       if (cancel != null && cancel._stops) throw const PairingCancelled();
       // Each is given up if the attempt is stopped while it opens.
-      box = await _Mailbox.open(relayUrl, await relayIdentityV3(code, 'r'),
-          cancel: cancel);
-      v2 = await _Mailbox.open(relayUrl, await relayIdentityV2(code, 'r'),
-          cancel: cancel);
-      v1 = await _Mailbox.open(relayUrl, await relayIdentity(code, 'r'),
-          cancel: cancel);
+      box = await _Mailbox.open(
+        relayUrl,
+        await relayIdentityV3(code, 'r'),
+        cancel: cancel,
+      );
+      v2 = await _Mailbox.open(
+        relayUrl,
+        await relayIdentityV2(code, 'r'),
+        cancel: cancel,
+      );
+      v1 = await _Mailbox.open(
+        relayUrl,
+        await relayIdentity(code, 'r'),
+        cancel: cancel,
+      );
       final iMailbox = await (await relayIdentityV3(code, 'i')).routingId();
-      final (commit, committed) =
-          await _awaitCommitHeld(box, 'commit-v3', timeout, v2: v2, v1: v1);
+      final (commit, committed) = await _awaitCommitHeld(
+        box,
+        'commit-v3',
+        timeout,
+        v2: v2,
+        v1: v1,
+      );
       // The older mailboxes were held for the first frame alone.
       await v2.close();
       v2 = null;
@@ -646,11 +687,13 @@ class RelayPairing {
       // answer ([PairingCancel.answered]); not taken, or no word by then, the
       // next attempt on the code may find the commitment and answer it.
       // Either way the attempt then stops.
-      await _post(box,
-          to: iMailbox,
-          id: 'z-pair-reply',
-          payload: jsonEncode({'k': 'reply-v3', ...reply}),
-          whole: true);
+      await _post(
+        box,
+        to: iMailbox,
+        id: 'z-pair-reply',
+        payload: jsonEncode({'k': 'reply-v3', ...reply}),
+        whole: true,
+      );
       cancel?._answered = true;
       if (box.cancelled) throw const PairingCancelled();
 
@@ -681,16 +724,20 @@ class RelayPairing {
       if (since > timeout) throw PairingPeerGaveUp(since);
 
       final newDeviceCert = await session.signedPeerCert(me);
-      final sealed = await session.sealEnrollment(me,
-          contacts: contacts,
-          displayName: displayName,
-          contactState: contactState,
-          hostBundle: hostBundle,
-          pqdc: attest == null ? null : await attest(session));
-      final (sent, refusal) = await _sendEnrolmentV3(box,
-          to: iMailbox,
-          payload: jsonEncode({'k': 'enroll-v3', 'blob': b64(sealed)}),
-          wait: timeout + margin * 2);
+      final sealed = await session.sealEnrollment(
+        me,
+        contacts: contacts,
+        displayName: displayName,
+        contactState: contactState,
+        hostBundle: hostBundle,
+        pqdc: attest == null ? null : await attest(session),
+      );
+      final (sent, refusal) = await _sendEnrolmentV3(
+        box,
+        to: iMailbox,
+        payload: jsonEncode({'k': 'enroll-v3', 'blob': b64(sealed)}),
+        wait: timeout + margin * 2,
+      );
       switch (sent) {
         case _Sent.reported:
           return newDeviceCert;
@@ -741,7 +788,9 @@ class RelayPairing {
   /// itself logs in as that mailbox again only after the attempt has ended
   /// ([PairingCancel.closedByAnotherLogin]).
   static Future<void> closeNewDeviceMailboxV3(
-          String relayUrl, PairingCode code) async =>
+    String relayUrl,
+    PairingCode code,
+  ) async =>
       _closeTheOtherSide(relayUrl, await relayIdentityV3(code, 'i'));
 
   /// Logs in once as [mailbox], the other side's v3 mailbox, and leaves at
@@ -750,10 +799,15 @@ class RelayPairing {
   /// this side's. Best effort: a relay this side cannot reach now changes
   /// nothing, and what the relay holds for that mailbox stays as it was.
   static Future<void> _closeTheOtherSide(
-      String relayUrl, ZIdentity mailbox) async {
+    String relayUrl,
+    ZIdentity mailbox,
+  ) async {
     try {
-      final c = await RelayClient.connect(relayUrl, mailbox,
-          timeout: const Duration(seconds: 5));
+      final c = await RelayClient.connect(
+        relayUrl,
+        mailbox,
+        timeout: const Duration(seconds: 5),
+      );
       await c.close();
     } catch (_) {}
   }
@@ -784,18 +838,22 @@ class RelayPairing {
   /// meanwhile, unless [whole]: then a send under way is waited for, the
   /// relay's word on it or the connection's failure, for at most
   /// [stoppedReplyWait] from the stop ([_seenOut]).
-  static Future<void> _post(_Mailbox box,
-      {required String to,
-      required String id,
-      required String payload,
-      bool whole = false}) async {
+  static Future<void> _post(
+    _Mailbox box, {
+    required String to,
+    required String id,
+    required String payload,
+    bool whole = false,
+  }) async {
     try {
       if (whole) {
         if (box.cancelled) throw const PairingCancelled();
         await _seenOut(box, box.client.send(to: to, id: id, payload: payload));
       } else {
         await _unlessCancelled(
-            box, () => box.client.send(to: to, id: id, payload: payload));
+          box,
+          () => box.client.send(to: to, id: id, payload: payload),
+        );
       }
     } on RelayException {
       if (!box.client.isOpen) throw _closed(box);
@@ -809,7 +867,9 @@ class RelayPairing {
   /// [step] comes to later: a frame the relay has yet to take, or the
   /// person's answer to the digits.
   static Future<T> _unlessCancelled<T>(
-      _Mailbox box, Future<T> Function() step) {
+    _Mailbox box,
+    Future<T> Function() step,
+  ) {
     if (box.cancelled) return Future<T>.error(const PairingCancelled());
     final going = step();
     final cancel = box.cancel;
@@ -830,14 +890,16 @@ class RelayPairing {
     if (cancel == null) return sending;
     final unheard = Completer<void>();
     Timer? bound;
-    unawaited(cancel._asked.future.then((_) {
-      if (unheard.isCompleted) return;
-      bound = Timer(stoppedReplyWait, () {
-        if (!unheard.isCompleted) {
-          unheard.completeError(const PairingCancelled());
-        }
-      });
-    }));
+    unawaited(
+      cancel._asked.future.then((_) {
+        if (unheard.isCompleted) return;
+        bound = Timer(stoppedReplyWait, () {
+          if (!unheard.isCompleted) {
+            unheard.completeError(const PairingCancelled());
+          }
+        });
+      }),
+    );
     try {
       await Future.any<void>([sending, unheard.future]);
     } finally {
@@ -848,10 +910,19 @@ class RelayPairing {
 
   /// [_awaitCommitHeld], the frame acknowledged as it is taken (v2).
   static Future<Map<String, Object?>> _awaitCommit(
-      _Mailbox box, String kind, Duration timeout,
-      {_Mailbox? v2, _Mailbox? v1}) async {
-    final (found, frame) =
-        await _awaitCommitHeld(box, kind, timeout, v2: v2, v1: v1);
+    _Mailbox box,
+    String kind,
+    Duration timeout, {
+    _Mailbox? v2,
+    _Mailbox? v1,
+  }) async {
+    final (found, frame) = await _awaitCommitHeld(
+      box,
+      kind,
+      timeout,
+      v2: v2,
+      v1: v1,
+    );
     box.acknowledge(frame);
     return found;
   }
@@ -862,8 +933,12 @@ class RelayPairing {
   /// `hello` on [v1], ends the wait with [PairingPeerOutdated] naming the
   /// version, and is acknowledged.
   static Future<(Map<String, Object?>, RelayInbound)> _awaitCommitHeld(
-      _Mailbox box, String kind, Duration timeout,
-      {_Mailbox? v2, _Mailbox? v1}) async {
+    _Mailbox box,
+    String kind,
+    Duration timeout, {
+    _Mailbox? v2,
+    _Mailbox? v1,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (true) {
       if (box.cancelled) throw const PairingCancelled();
@@ -889,7 +964,10 @@ class RelayPairing {
   /// the other device had sent nothing; an attempt cancelled stops
   /// ([PairingCancel]), and takes nothing.
   static Future<Map<String, Object?>> _awaitFrame(
-      _Mailbox box, String kind, Duration timeout) async {
+    _Mailbox box,
+    String kind,
+    Duration timeout,
+  ) async {
     final deadline = DateTime.now().add(timeout);
     while (true) {
       if (box.cancelled) throw const PairingCancelled();
@@ -908,7 +986,10 @@ class RelayPairing {
   /// only if — it decides to ([_Mailbox.acknowledge]). Until then the relay
   /// keeps it, and a mailbox that closes does not acknowledge it either.
   static Future<(Map<String, Object?>, RelayInbound)> _awaitFrameHeld(
-      _Mailbox box, String kind, Duration timeout) async {
+    _Mailbox box,
+    String kind,
+    Duration timeout,
+  ) async {
     final deadline = DateTime.now().add(timeout);
     while (true) {
       if (box.cancelled) throw const PairingCancelled();
@@ -928,7 +1009,10 @@ class RelayPairing {
   /// nothing can be said of the other device then. An attempt cancelled
   /// stops ([PairingCancel]).
   static Future<bool> _awaitAcknowledged(
-      _Mailbox box, String id, Duration timeout) async {
+    _Mailbox box,
+    String id,
+    Duration timeout,
+  ) async {
     final deadline = DateTime.now().add(timeout);
     while (!box.acknowledged(id)) {
       if (box.cancelled) throw const PairingCancelled();
@@ -946,10 +1030,12 @@ class RelayPairing {
   /// is made, instead of being queued for a mailbox nobody reads again. v2
   /// waits briefly and ignores the answer; v3 links on it
   /// ([_sendEnrolmentV3]).
-  static Future<bool> _sendEnrolment(_Mailbox box,
-      {required String to,
-      required String payload,
-      required Duration wait}) async {
+  static Future<bool> _sendEnrolment(
+    _Mailbox box, {
+    required String to,
+    required String payload,
+    required Duration wait,
+  }) async {
     const id = 'z-pair-enroll';
     await box.client.send(to: to, id: id, payload: payload);
     final deadline = DateTime.now().add(wait);
@@ -982,10 +1068,12 @@ class RelayPairing {
   /// handed over, the new device may come to hold the account, and only the
   /// report waited for here can list it, so the wait runs on, cancelled or
   /// not.
-  static Future<(_Sent, String?)> _sendEnrolmentV3(_Mailbox box,
-      {required String to,
-      required String payload,
-      required Duration wait}) async {
+  static Future<(_Sent, String?)> _sendEnrolmentV3(
+    _Mailbox box, {
+    required String to,
+    required String payload,
+    required Duration wait,
+  }) async {
     const id = 'z-pair-enroll';
     String? refused;
     if (box.cancelled) throw const PairingCancelled();
@@ -1003,11 +1091,16 @@ class RelayPairing {
     // named one; the exception's message only where none was named. Until
     // 2026-11-01 the message was read, which this client sets to the code,
     // or to `refused` for a frame that named none.
-    unawaited(box.client
-        .send(to: to, id: id, payload: payload, timeout: wait * 2)
-        .then<void>((_) {}, onError: (Object e) {
-      refused = e is RelayException ? (e.code ?? e.message) : '$e';
-    }));
+    unawaited(
+      box.client
+          .send(to: to, id: id, payload: payload, timeout: wait * 2)
+          .then<void>(
+        (_) {},
+        onError: (Object e) {
+          refused = e is RelayException ? (e.code ?? e.message) : '$e';
+        },
+      ),
+    );
     final deadline = DateTime.now().add(wait);
     while (!box.acknowledged(id) &&
         refused == null &&
@@ -1025,7 +1118,10 @@ class RelayPairing {
 
   /// Waits for a frame of [kind] (the v1 ceremony's runners).
   static Future<Map<String, Object?>> _awaitKind(
-      List<RelayInbound> inbox, String kind, Duration timeout) async {
+    List<RelayInbound> inbox,
+    String kind,
+    Duration timeout,
+  ) async {
     final deadline = DateTime.now().add(timeout);
     while (true) {
       final found = _take(inbox, kind);
@@ -1123,8 +1219,9 @@ class _Mailbox {
 
   _Mailbox._(this.client, this.cancel) {
     _frames = client.messages.listen(_arrived);
-    _receipts = client.delivered
-        .listen((r) => _acknowledged.putIfAbsent(r.id, () => _clock.elapsed));
+    _receipts = client.delivered.listen(
+      (r) => _acknowledged.putIfAbsent(r.id, () => _clock.elapsed),
+    );
   }
 
   /// Whether the attempt is to stop at its next step ([PairingCancel]).
@@ -1163,14 +1260,21 @@ class _Mailbox {
   /// unless that answer is held on its way past its time for the welcome.
   /// Until 2026-11-01 the opening ran to its end first, up to fifteen
   /// seconds to connect and fifteen for the relay's welcome.
-  static Future<_Mailbox> open(String relayUrl, ZIdentity who,
-      {PairingCancel? cancel}) async {
+  static Future<_Mailbox> open(
+    String relayUrl,
+    ZIdentity who, {
+    PairingCancel? cancel,
+  }) async {
     if (cancel != null && cancel._stops) throw const PairingCancelled();
     try {
       return _Mailbox._(
-          await RelayClient.connect(relayUrl, who,
-              abandon: cancel?._asked.future),
-          cancel);
+        await RelayClient.connect(
+          relayUrl,
+          who,
+          abandon: cancel?._asked.future,
+        ),
+        cancel,
+      );
     } on RelayAbandoned {
       throw const PairingCancelled();
     }

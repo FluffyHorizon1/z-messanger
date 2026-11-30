@@ -15,7 +15,9 @@ import '../l10n/app_localizations.dart';
 /// relay address and only one of them ever said anything, in a notice next to
 /// a button nobody has to press.
 Future<bool> confirmInsecureRelay(
-    BuildContext context, String normalizedUrl) async {
+  BuildContext context,
+  String normalizedUrl,
+) async {
   if (isSecureOrLocalRelay(normalizedUrl)) return true;
   final l = AppLocalizations.of(context);
   final ok = await showDialog<bool>(
@@ -26,10 +28,13 @@ Future<bool> confirmInsecureRelay(
       content: Text(l.relayInsecureBody(normalizedUrl)),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(l.cancel),
+        ),
         TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l.relayInsecureUseAnyway)),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(l.relayInsecureUseAnyway),
+        ),
       ],
     ),
   );

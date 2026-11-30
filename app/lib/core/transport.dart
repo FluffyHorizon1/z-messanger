@@ -176,8 +176,9 @@ class Transport extends ChangeNotifier {
     if (!_shouldRun) return;
     _senderRetry?.cancel();
     final delay = Duration(
-        milliseconds: (1000 * pow(2, min(_senderAttempt, 5))).toInt() +
-            Random().nextInt(500));
+      milliseconds: (1000 * pow(2, min(_senderAttempt, 5))).toInt() +
+          Random().nextInt(500),
+    );
     _senderAttempt++;
     _senderRetry = Timer(delay, _connectSender);
   }
@@ -225,8 +226,9 @@ class Transport extends ChangeNotifier {
     if (!_shouldRun) return;
     _retryTimer?.cancel();
     final delay = Duration(
-        milliseconds:
-            (1000 * pow(2, min(_attempt, 5))).toInt() + Random().nextInt(500));
+      milliseconds:
+          (1000 * pow(2, min(_attempt, 5))).toInt() + Random().nextInt(500),
+    );
     _attempt++;
     _retryTimer = Timer(delay, _connect);
   }
@@ -240,8 +242,11 @@ class Transport extends ChangeNotifier {
   /// A sealed envelope goes on the anonymous link and nowhere else. The
   /// unsealed legacy form carries the sender inside the frame already, so
   /// it goes on the authenticated link, which the relay stamps.
-  Future<void> send(
-      {required String to, required String id, required String payload}) {
+  Future<void> send({
+    required String to,
+    required String id,
+    required String payload,
+  }) {
     final c = SealedEnvelope.looksSealed(payload) ? _sender : _client;
     if (c == null || !c.isOpen) {
       throw RelayException('not connected');
@@ -259,11 +264,12 @@ class Transport extends ChangeNotifier {
   /// mailbox and that account would tell the relay which account holds the
   /// handle. Throws a [RelayPowRequired] when the relay wants another stamp,
   /// and `RelayException('not connected')` when the relay cannot be reached.
-  Future<void> sendStamped(
-      {required String to,
-      required String id,
-      required String payload,
-      required String pow}) async {
+  Future<void> sendStamped({
+    required String to,
+    required String id,
+    required String payload,
+    required String pow,
+  }) async {
     if (!SealedEnvelope.looksSealed(payload)) {
       throw ArgumentError('a stamped send is a sealed envelope');
     }
@@ -325,31 +331,34 @@ class Transport extends ChangeNotifier {
     }
     _pushRetry?.cancel();
     var retry = false;
-    _pushOp = op.then((_) {
-      if (token != null) {
-        _pushConfirmed = token;
-      } else {
-        _withdrawn();
-      }
-    }, onError: (Object e) {
-      // The relay's code ([RelayException.code], PROTOCOL §12.2), and the
-      // message only for what the client says itself, which names none.
-      // Until 2026-11-01 the message alone was read, which held the code.
-      final code = e is RelayException ? (e.code ?? e.message) : '';
-      if (token == null && code == 'unknown_frame') {
-        // A relay with no push at all: it holds no token to forget.
-        _withdrawn();
-      } else if (token != null &&
-          (code == 'bad_push' ||
-              code == 'push_refused' ||
-              code == 'unknown_frame')) {
-        // Refused for good — or a relay with no push at all: asking again
-        // would be answered the same way.
-        _pushRefused = token;
-      } else {
-        retry = true; // a timeout, a refusal of the moment, a closed link
-      }
-    }).whenComplete(() {
+    _pushOp = op.then(
+      (_) {
+        if (token != null) {
+          _pushConfirmed = token;
+        } else {
+          _withdrawn();
+        }
+      },
+      onError: (Object e) {
+        // The relay's code ([RelayException.code], PROTOCOL §12.2), and the
+        // message only for what the client says itself, which names none.
+        // Until 2026-11-01 the message alone was read, which held the code.
+        final code = e is RelayException ? (e.code ?? e.message) : '';
+        if (token == null && code == 'unknown_frame') {
+          // A relay with no push at all: it holds no token to forget.
+          _withdrawn();
+        } else if (token != null &&
+            (code == 'bad_push' ||
+                code == 'push_refused' ||
+                code == 'unknown_frame')) {
+          // Refused for good — or a relay with no push at all: asking again
+          // would be answered the same way.
+          _pushRefused = token;
+        } else {
+          retry = true; // a timeout, a refusal of the moment, a closed link
+        }
+      },
+    ).whenComplete(() {
       _pushOp = null;
       if (retry) {
         // Not at once: a refusal of the moment (`rate_limited`, `internal`)

@@ -23,8 +23,12 @@ import 'open_link_screen.dart';
 import 'theme.dart';
 
 class AddContactScreen extends StatefulWidget {
-  const AddContactScreen(
-      {super.key, this.connect = false, this.operatingSystem, this.readImage});
+  const AddContactScreen({
+    super.key,
+    this.connect = false,
+    this.operatingSystem,
+    this.readImage,
+  });
 
   /// Open on the CONNECT tab: an invite has just arrived by link, and the
   /// person wants to see it, not to be shown their own code.
@@ -69,7 +73,10 @@ class _AddContactScreenState extends State<AddContactScreen>
     // have neither.
     final tabs = _canScan ? 5 : 4;
     _tabs = TabController(
-        length: tabs, vsync: this, initialIndex: widget.connect ? tabs - 1 : 0);
+      length: tabs,
+      vsync: this,
+      initialIndex: widget.connect ? tabs - 1 : 0,
+    );
     _loadMyCode();
   }
 
@@ -85,8 +92,10 @@ class _AddContactScreenState extends State<AddContactScreen>
     // 0032 §3). With links off nothing here takes one, and the field reads a
     // code as it always has: a `zi1.` link is not one.
     final svc = context.read<ChatService>();
-    final (:link, :problem) =
-        introLinkInField(code, enabled: svc.handles.linksEnabled);
+    final (:link, :problem) = introLinkInField(
+      code,
+      enabled: svc.handles.linksEnabled,
+    );
     if (link != null || problem != null) {
       setState(() {
         // A link that cannot be read is said, and scanning goes on. One that
@@ -110,7 +119,10 @@ class _AddContactScreenState extends State<AddContactScreen>
       // ADR 0021: a contact's code scanned again upgrades the record it
       // already has rather than adding one, so say which happened.
       final before = svc.contacts.keys.toSet();
-      final contact = await svc.addContactFromCode(code, alias: _aliasCtrl.text);
+      final contact = await svc.addContactFromCode(
+        code,
+        alias: _aliasCtrl.text,
+      );
       if (!mounted) return;
       final l = AppLocalizations.of(context);
       // ADR 0027: an unsigned commitment for someone already held is kept
@@ -122,8 +134,9 @@ class _AddContactScreenState extends State<AddContactScreen>
               ? l.contactUpgradedUnsigned(contact.name)
               : l.contactUpgraded(contact.name);
       Navigator.pop(context);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(added)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(added)));
     } on ContactCodeRefused catch (e) {
       if (!mounted) return;
       final l = AppLocalizations.of(context);
@@ -153,8 +166,9 @@ class _AddContactScreenState extends State<AddContactScreen>
     if (await ShareText.share(code)) return;
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(l.addCodeCopied)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l.addCodeCopied)));
   }
 
   /// 24.3 — read a code out of a QR image the user picks, where there is a
@@ -168,7 +182,10 @@ class _AddContactScreenState extends State<AddContactScreen>
     // the shared Pictures folder — outside the app, in the gallery, where
     // nothing of the app's ever deletes it (42.2).
     final files = (await FilePicker.platform.pickFiles(
-            type: FileType.image, withData: false, allowCompression: false))
+      type: FileType.image,
+      withData: false,
+      allowCompression: false,
+    ))
         ?.files;
     final path = (files != null && files.isNotEmpty) ? files.first.path : null;
     if (path == null) return; // cancelled, or no path (e.g. web)
@@ -264,9 +281,10 @@ class _AddContactScreenState extends State<AddContactScreen>
               maxLines: 3,
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: 'monospace',
-                  color: context.z.textSecondary),
+                fontSize: 11,
+                fontFamily: 'monospace',
+                color: context.z.textSecondary,
+              ),
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
@@ -275,8 +293,9 @@ class _AddContactScreenState extends State<AddContactScreen>
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: code));
                 if (!mounted) return;
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text(l.addCodeCopied)));
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(l.addCodeCopied)));
               },
             ),
             // 24.3: Share, cross-platform — the platform sheet on Android, the
@@ -296,7 +315,11 @@ class _AddContactScreenState extends State<AddContactScreen>
   Widget _pasteTab(AppLocalizations l) {
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-          24, 24, 24, 24 + MediaQuery.paddingOf(context).bottom),
+        24,
+        24,
+        24,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -312,9 +335,7 @@ class _AddContactScreenState extends State<AddContactScreen>
           const SizedBox(height: 16),
           TextField(
             controller: _aliasCtrl,
-            decoration: InputDecoration(
-              labelText: l.addNameOverride,
-            ),
+            decoration: InputDecoration(labelText: l.addNameOverride),
           ),
           const SizedBox(height: 16),
           if (_error != null)
@@ -333,7 +354,8 @@ class _AddContactScreenState extends State<AddContactScreen>
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : Text(l.addVerifyAndAdd),
           ),
           // 24.3: read a code out of a QR image, where a decoder exists
@@ -364,8 +386,7 @@ class _AddContactScreenState extends State<AddContactScreen>
           child: MobileScanner(
             onDetect: (capture) {
               if (_scanned) return;
-              final linksOn =
-                  context.read<ChatService>().handles.linksEnabled;
+              final linksOn = context.read<ChatService>().handles.linksEnabled;
               for (final barcode in capture.barcodes) {
                 final raw = barcode.rawValue;
                 // A contact code, or — links on (39.4) — a public link's QR,
@@ -388,13 +409,17 @@ class _AddContactScreenState extends State<AddContactScreen>
         Padding(
           // Keeps the caption above the navigation bar (edge-to-edge).
           padding: EdgeInsets.fromLTRB(
-              16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
+            16,
+            16,
+            16,
+            16 + MediaQuery.paddingOf(context).bottom,
+          ),
           child: Text(
             _error ?? l.addScanPrompt,
             style: TextStyle(
-                color: _error != null
-                    ? context.z.danger
-                    : context.z.textSecondary),
+              color:
+                  _error != null ? context.z.danger : context.z.textSecondary,
+            ),
           ),
         ),
       ],

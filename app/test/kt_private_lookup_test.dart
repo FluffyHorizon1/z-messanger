@@ -120,13 +120,13 @@ class _Seen {
   /// The buckets a `POST /kt/v1/buckets` asked, as `prefix/bits`.
   List<String> get buckets => [
         for (final b in (jsonDecode(body) as Map)['buckets'] as List)
-          '${(b as Map)['prefix']}/${b['bits']}'
+          '${(b as Map)['prefix']}/${b['bits']}',
       ];
 
   /// The indexes a `POST /kt/v1/entries` asked.
   List<int> get indexes => [
         for (final i in (jsonDecode(body) as Map)['indexes'] as List)
-          (i as num).toInt()
+          (i as num).toInt(),
       ];
 
   @override
@@ -151,8 +151,14 @@ class _Recorder {
 
   int get port => _server.port;
 
-  List<_Seen> get bucketPosts => [for (final r in seen) if (r.isBuckets) r];
-  List<_Seen> get entriesPosts => [for (final r in seen) if (r.isEntries) r];
+  List<_Seen> get bucketPosts => [
+        for (final r in seen)
+          if (r.isBuckets) r,
+      ];
+  List<_Seen> get entriesPosts => [
+        for (final r in seen)
+          if (r.isEntries) r,
+      ];
 
   /// The log's answers to `POST /kt/v1/buckets`, as the client received
   /// them — the entries a refresh saw in its buckets, whatever happened in
@@ -165,12 +171,16 @@ class _Recorder {
     final answer = bucketAnswers.last;
     return {
       for (final b in (jsonDecode(answer) as Map)['buckets'] as List)
-        for (final l in (b as Map)['leaves'] as List) (l as Map)['index'] as int
+        for (final l in (b as Map)['leaves'] as List)
+          (l as Map)['index'] as int,
     };
   }
 
   /// Everything but publishing: what a check asks.
-  List<_Seen> get reads => [for (final r in seen) if (!r.isPublish) r];
+  List<_Seen> get reads => [
+        for (final r in seen)
+          if (!r.isPublish) r,
+      ];
 
   Future<void> start() async {
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -182,8 +192,13 @@ class _Recorder {
   Future<void> _serve(HttpRequest req) async {
     try {
       final body = await utf8.decoder.bind(req).join();
-      final r = _Seen(req.method, req.uri.path, req.uri.query, body,
-          DateTime.now().millisecondsSinceEpoch);
+      final r = _Seen(
+        req.method,
+        req.uri.path,
+        req.uri.query,
+        body,
+        DateTime.now().millisecondsSinceEpoch,
+      );
       seen.add(r);
       final refused = refuse?.call(r);
       if (refused != null) {
@@ -232,13 +247,15 @@ Future<void> waitHealthy(int port) async {
   final deadline = DateTime.now().add(const Duration(seconds: 20));
   while (true) {
     try {
-      final res = await (await HttpClient()
-              .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+      final res = await (await HttpClient().getUrl(
+        Uri.parse('http://127.0.0.1:$port/health'),
+      ))
           .close();
       await res.drain<void>();
       if (res.statusCode == 200) return;
     } catch (_) {}
-    if (DateTime.now().isAfter(deadline)) fail('service on $port did not start');
+    if (DateTime.now().isAfter(deadline))
+      fail('service on $port did not start');
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
 }
@@ -357,7 +374,8 @@ class _CountingFetcher implements KtFetcher {
 /// A seeded source for the decoy plan's unit tests.
 Uint8List Function(int) seededBytes(int seed) {
   final r = Random(seed);
-  return (n) => Uint8List.fromList(List<int>.generate(n, (_) => r.nextInt(256)));
+  return (n) =>
+      Uint8List.fromList(List<int>.generate(n, (_) => r.nextInt(256)));
 }
 
 void main() {
@@ -370,8 +388,9 @@ void main() {
   late Process log;
   late int logPort;
   late Uint8List logPub;
-  final logSeed =
-      Uint8List.fromList(List<int>.generate(32, (i) => (i * 11 + 5) & 0xff));
+  final logSeed = Uint8List.fromList(
+    List<int>.generate(32, (i) => (i * 11 + 5) & 0xff),
+  );
   final temps = <Directory>[];
   final services = <ChatService>[];
   final recorders = <_Recorder>[];
@@ -379,32 +398,44 @@ void main() {
   setUpAll(() async {
     HttpOverrides.global = null;
     relayPort = await freePort();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}server',
-        environment: {'PORT': '$relayPort', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}server',
+      environment: {'PORT': '$relayPort', 'LOG_LEVEL': 'silent'},
+    );
     relay.stderr.drain<void>();
     relay.stdout.drain<void>();
     await waitHealthy(relayPort);
     logPort = await freePort();
-    log = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}kt',
-        environment: {
-          'KT_SEED': hexOf(logSeed),
-          'KT_EPHEMERAL': '1',
-          'KT_PORT': '$logPort',
-          // Every publish gate out of the way: the filler below is two
-          // thousand first publishes from one address in a second or two.
-          'PUBLISH_PER_MIN': '1000000',
-          'PUBLISH_PER_MIN_TOTAL': '1000000',
-          'PUBLISH_PER_ACCT_PER_DAY': '1000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_ADDR_PER_MIN': '1000000',
-        });
+    log = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}kt',
+      environment: {
+        'KT_SEED': hexOf(logSeed),
+        'KT_EPHEMERAL': '1',
+        'KT_PORT': '$logPort',
+        // Every publish gate out of the way: the filler below is two
+        // thousand first publishes from one address in a second or two.
+        'PUBLISH_PER_MIN': '1000000',
+        'PUBLISH_PER_MIN_TOTAL': '1000000',
+        'PUBLISH_PER_ACCT_PER_DAY': '1000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_ADDR_PER_MIN': '1000000',
+      },
+    );
     log.stderr.drain<void>();
     log.stdout.drain<void>();
     await waitHealthy(logPort);
     final fill = await Process.run(
-        'node', ['-e', _fillScript, '$logPort', '2100'],
+        'node',
+        [
+          '-e',
+          _fillScript,
+          '$logPort',
+          '2100',
+        ],
         workingDirectory: '$root${Platform.pathSeparator}kt');
     expect(fill.exitCode, 0, reason: 'filling the log: ${fill.stderr}');
     final kp = await Ed25519().newKeyPairFromSeed(logSeed);
@@ -426,9 +457,11 @@ void main() {
     }
   });
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {Duration timeout = const Duration(seconds: 30),
-      required String what}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    Duration timeout = const Duration(seconds: 30),
+    required String what,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -439,8 +472,9 @@ void main() {
   }
 
   Future<Map<String, Object?>> logGet(String path) async {
-    final res = await (await HttpClient()
-            .getUrl(Uri.parse('http://127.0.0.1:$logPort$path')))
+    final res = await (await HttpClient().getUrl(
+      Uri.parse('http://127.0.0.1:$logPort$path'),
+    ))
         .close();
     return (jsonDecode(await utf8.decoder.bind(res).join()) as Map)
         .cast<String, Object?>();
@@ -460,11 +494,13 @@ void main() {
   /// whether its refreshes run on their own clock (the test checks when it
   /// says so otherwise). [identity]: the identity to start with. [log]: a
   /// log other than the fixture's, as (port, key).
-  Future<(ChatService, _Recorder)> start(String name,
-      {Directory? dir,
-      bool scheduled = false,
-      ZIdentity? identity,
-      (int, Uint8List)? log}) async {
+  Future<(ChatService, _Recorder)> start(
+    String name, {
+    Directory? dir,
+    bool scheduled = false,
+    ZIdentity? identity,
+    (int, Uint8List)? log,
+  }) async {
     final rec = _Recorder(log?.$1 ?? logPort);
     await rec.start();
     recorders.add(rec);
@@ -475,17 +511,22 @@ void main() {
     final id = stored == null
         ? identity ?? await ZIdentity.generate()
         : await ZIdentity.fromJson(
-            (jsonDecode(stored) as Map).cast<String, Object?>());
+            (jsonDecode(stored) as Map).cast<String, Object?>(),
+          );
     if (stored == null) await vault.kvPut('identity', jsonEncode(id.toJson()));
     final svc = await ChatService.init(
-        vault: vault,
+      vault: vault,
+      identity: id,
+      displayName: name,
+      transport: Transport(
         identity: id,
-        displayName: name,
-        transport:
-            Transport(identity: id, serverUrl: 'ws://127.0.0.1:$relayPort'),
-        ktConfig: KtConfig(
-            logUrl: 'http://127.0.0.1:${rec.port}',
-            logPubB64: b64(log?.$2 ?? logPub)));
+        serverUrl: 'ws://127.0.0.1:$relayPort',
+      ),
+      ktConfig: KtConfig(
+        logUrl: 'http://127.0.0.1:${rec.port}',
+        logPubB64: b64(log?.$2 ?? logPub),
+      ),
+    );
     if (!scheduled) svc.kt.scheduled = false;
     services.add(svc);
     return (svc, rec);
@@ -500,8 +541,10 @@ void main() {
   }
 
   Future<void> befriend(ChatService a, ChatService b) async {
-    await waitUntil(() => a.transport.isConnected && b.transport.isConnected,
-        what: 'connected');
+    await waitUntil(
+      () => a.transport.isConnected && b.transport.isConnected,
+      what: 'connected',
+    );
     await a.addContactFromCode(await b.myContactCode());
     await b.addContactFromCode(await a.myContactCode());
     final hi = 'hi ${b.myRid.substring(0, 6)}';
@@ -509,10 +552,11 @@ void main() {
     await a.sendText(b.myRid, hi);
     await b.sendText(a.myRid, back);
     await waitUntil(
-        () =>
-            (a.messagesByChat[b.myRid] ?? const []).any((m) => m.body == back) &&
-            (b.messagesByChat[a.myRid] ?? const []).any((m) => m.body == hi),
-        what: 'a first exchange');
+      () =>
+          (a.messagesByChat[b.myRid] ?? const []).any((m) => m.body == back) &&
+          (b.messagesByChat[a.myRid] ?? const []).any((m) => m.body == hi),
+      what: 'a first exchange',
+    );
   }
 
   /// One more round trip between [a] and [b]: an observable that takes the
@@ -521,25 +565,35 @@ void main() {
   Future<void> roundTrip(ChatService a, ChatService b, String tag) async {
     await a.sendText(b.myRid, 'ping $tag');
     await waitUntil(
-        () => (b.messagesByChat[a.myRid] ?? const [])
-            .any((m) => m.body == 'ping $tag'),
-        what: 'ping $tag');
+      () => (b.messagesByChat[a.myRid] ?? const []).any(
+        (m) => m.body == 'ping $tag',
+      ),
+      what: 'ping $tag',
+    );
     await b.sendText(a.myRid, 'pong $tag');
     await waitUntil(
-        () => (a.messagesByChat[b.myRid] ?? const [])
-            .any((m) => m.body == 'pong $tag'),
-        what: 'pong $tag');
+      () => (a.messagesByChat[b.myRid] ?? const []).any(
+        (m) => m.body == 'pong $tag',
+      ),
+      what: 'pong $tag',
+    );
   }
 
   Future<void> heldVersion(ChatService svc, String rid, int v) => waitUntil(
-      () async => await svc.heldContactListVersion(rid) >= v,
-      what: 'the held list reaching v$v');
+        () async => await svc.heldContactListVersion(rid) >= v,
+        what: 'the held list reaching v$v',
+      );
 
   Future<void> linkLaptop(ChatService svc) async {
     final acct = await svc.accountIdentity();
     final laptop = await ZIdentity.generate();
-    await svc.addMyDevice(await acct.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'laptop'));
+    await svc.addMyDevice(
+      await acct.signDeviceCert(
+        deviceEdPub: laptop.edPub,
+        deviceXPub: laptop.xPub,
+        deviceId: 'laptop',
+      ),
+    );
   }
 
   Future<Uint8List> labelBytes(ChatService svc) async =>
@@ -554,8 +608,11 @@ void main() {
 
   /// A fresh identity whose account label's bucket at [bits] is ([inside])
   /// or is not in [asked] (`prefix/bits` strings).
-  Future<ZIdentity> identityWhere(List<String> asked, int bits,
-      {required bool inside}) async {
+  Future<ZIdentity> identityWhere(
+    List<String> asked,
+    int bits, {
+    required bool inside,
+  }) async {
     final set = asked.toSet();
     while (true) {
       final id = await ZIdentity.generate();
@@ -571,12 +628,14 @@ void main() {
       final id = await identityWhere(asked, bits, inside: true);
       final seed = id.edSeed;
       final req = await ktPublishRequest(
-          accountEdSeed: seed,
-          version: 1,
-          fp: randomBytes(16),
-          value: await ktSealValue(id.edPub, utf8.encode('{}')));
+        accountEdSeed: seed,
+        version: 1,
+        fp: randomBytes(16),
+        value: await ktSealValue(id.edPub, utf8.encode('{}')),
+      );
       final res = await (await HttpClient().postUrl(
-              Uri.parse('http://127.0.0.1:$logPort/kt/v1/publish'))
+        Uri.parse('http://127.0.0.1:$logPort/kt/v1/publish'),
+      )
             ..headers.contentType = ContentType.json
             ..write(jsonEncode(req)))
           .close();
@@ -588,39 +647,60 @@ void main() {
   }
 
   /// The log's recommendation right now, read by the harness.
-  Future<int> recommendedBits() async => (await logGet('/kt/v1/sth'))['bucketBits'] as int;
+  Future<int> recommendedBits() async =>
+      (await logGet('/kt/v1/sth'))['bucketBits'] as int;
 
   /// A log of its own for one test — [labels] accounts, and [accounts]
   /// more that publish [versions] versions each — as (port, key); stopped
   /// when the test ends.
-  Future<(int, Uint8List)> anotherLog(
-      {required int labels, int accounts = 0, int versions = 0}) async {
-    final seed =
-        Uint8List.fromList(List<int>.generate(32, (i) => (i * 13 + 7) & 0xff));
+  Future<(int, Uint8List)> anotherLog({
+    required int labels,
+    int accounts = 0,
+    int versions = 0,
+  }) async {
+    final seed = Uint8List.fromList(
+      List<int>.generate(32, (i) => (i * 13 + 7) & 0xff),
+    );
     final port = await freePort();
-    final p = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}kt',
-        environment: {
-          'KT_SEED': hexOf(seed),
-          'KT_EPHEMERAL': '1',
-          'KT_PORT': '$port',
-          'PUBLISH_PER_MIN': '100000000',
-          'PUBLISH_PER_MIN_TOTAL': '100000000',
-          'PUBLISH_PER_ACCT_PER_DAY': '100000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_MIN': '100000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_ADDR_PER_MIN': '100000000',
-        });
+    final p = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}kt',
+      environment: {
+        'KT_SEED': hexOf(seed),
+        'KT_EPHEMERAL': '1',
+        'KT_PORT': '$port',
+        'PUBLISH_PER_MIN': '100000000',
+        'PUBLISH_PER_MIN_TOTAL': '100000000',
+        'PUBLISH_PER_ACCT_PER_DAY': '100000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_MIN': '100000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_ADDR_PER_MIN': '100000000',
+      },
+    );
     addTearDown(p.kill);
     p.stderr.drain<void>();
     p.stdout.drain<void>();
     await waitHealthy(port);
     final fill = await Process.run(
-        'node', ['-e', _fillScript, '$port', '$labels'],
+        'node',
+        [
+          '-e',
+          _fillScript,
+          '$port',
+          '$labels',
+        ],
         workingDirectory: '$root${Platform.pathSeparator}kt');
     expect(fill.exitCode, 0, reason: 'filling the log: ${fill.stderr}');
     if (accounts > 0) {
       final grow = await Process.run(
-          'node', ['-e', _versionsScript, '$port', '$accounts', '$versions'],
+          'node',
+          [
+            '-e',
+            _versionsScript,
+            '$port',
+            '$accounts',
+            '$versions',
+          ],
           workingDirectory: '$root${Platform.pathSeparator}kt');
       expect(grow.exitCode, 0, reason: 'versions: ${grow.stderr}');
     }
@@ -634,8 +714,11 @@ void main() {
     final out = <int>[];
     for (final b in asked) {
       final [prefix, bits] = b.split('/');
-      final res = await (await HttpClient().getUrl(Uri.parse(
-              'http://127.0.0.1:$port/kt/v1/bucket?prefix=$prefix&bits=$bits')))
+      final res = await (await HttpClient().getUrl(
+        Uri.parse(
+          'http://127.0.0.1:$port/kt/v1/bucket?prefix=$prefix&bits=$bits',
+        ),
+      ))
           .close();
       final j = jsonDecode(await utf8.decoder.bind(res).join()) as Map;
       out.add((j['leaves'] as List).length);
@@ -654,10 +737,16 @@ void main() {
     await cleo.kt.check();
     await alice.kt.check();
     await alice.kt.check();
-    expect(alice.kt.statusOf(ben.myRid)?.state, KtContactState.confirmed,
-        reason: 'Ben was checked against the log');
-    expect(alice.kt.statusOf(cleo.myRid)?.state, KtContactState.confirmed,
-        reason: 'and Cleo');
+    expect(
+      alice.kt.statusOf(ben.myRid)?.state,
+      KtContactState.confirmed,
+      reason: 'Ben was checked against the log',
+    );
+    expect(
+      alice.kt.statusOf(cleo.myRid)?.state,
+      KtContactState.confirmed,
+      reason: 'and Cleo',
+    );
     final (benHex, benB64) = await labelOf(ben);
     final (cleoHex, cleoB64) = await labelOf(cleo);
     final named = [
@@ -666,10 +755,13 @@ void main() {
             r.mentions(benB64) ||
             r.mentions(cleoHex) ||
             r.mentions(cleoB64))
-          r
+          r,
     ];
-    expect(named, isEmpty,
-        reason: 'no request Alice made names a contact\'s label');
+    expect(
+      named,
+      isEmpty,
+      reason: 'no request Alice made names a contact\'s label',
+    );
   });
 
   test('2. one request carries every bucket', () async {
@@ -688,12 +780,18 @@ void main() {
     final asked = posts.single.buckets;
     final k = await recommendedBits();
     expect(k, 6, reason: 'the fixture: 2,100 labels, 64 buckets of about 33');
-    expect(asked.every((b) => b.endsWith('/$k')), isTrue,
-        reason: 'at the k the log recommends');
+    expect(
+      asked.every((b) => b.endsWith('/$k')),
+      isTrue,
+      reason: 'at the k the log recommends',
+    );
     expect(asked, hasLength(ktDecoyBlock), reason: 'padded to sixteen');
     for (final c in [eve, fay]) {
-      expect(asked, contains('${ktBucketPrefix(await labelBytes(c), k)}/$k'),
-          reason: '${c.displayName}\'s bucket is one of them');
+      expect(
+        asked,
+        contains('${ktBucketPrefix(await labelBytes(c), k)}/$k'),
+        reason: '${c.displayName}\'s bucket is one of them',
+      );
     }
     expect(dan.kt.statusOf(eve.myRid)?.state, KtContactState.confirmed);
     expect(dan.kt.statusOf(fay.myRid)?.state, KtContactState.confirmed);
@@ -710,8 +808,9 @@ void main() {
     final other = await anotherLog(labels: 300, accounts: 8, versions: 1000);
     final (otherPort, _) = other;
     Future<Map<String, Object?>> ask(String path) async {
-      final res = await (await HttpClient()
-              .getUrl(Uri.parse('http://127.0.0.1:$otherPort$path')))
+      final res = await (await HttpClient().getUrl(
+        Uri.parse('http://127.0.0.1:$otherPort$path'),
+      ))
           .close();
       return (jsonDecode(await utf8.decoder.bind(res).join()) as Map)
           .cast<String, Object?>();
@@ -719,8 +818,11 @@ void main() {
 
     final health = await ask('/health');
     final honest = (await ask('/kt/v1/sth'))['bucketBits'] as int;
-    expect(health['size'] as int, greaterThan(8000),
-        reason: 'the versions are entries the size counts');
+    expect(
+      health['size'] as int,
+      greaterThan(8000),
+      reason: 'the versions are entries the size counts',
+    );
     expect(honest, 3, reason: 'about 300 labels: 8 buckets of 32 to 64');
     final (gil, gilLog) = await start('gil3', log: other); // a fresh install
     final (hal, _) = await start('hal3', log: other);
@@ -744,40 +846,50 @@ void main() {
       final halCount = counts[asked.indexOf(halBucket)];
       // Printed for the record: what a bucket hid Hal among.
       // ignore: avoid_print
-      print('criterion 3, refresh $r: k = $k; ${asked.length} buckets of '
-          '$counts labels; Hal\'s holds $halCount');
+      print(
+        'criterion 3, refresh $r: k = $k; ${asked.length} buckets of '
+        '$counts labels; Hal\'s holds $halCount',
+      );
       expect(asked.every((b) => b.endsWith('/$k')), isTrue);
-      expect(k, lessThanOrEqualTo(honest + 1),
-          reason: 'refresh $r: no finer than a bit past what the labels '
-              'bear out, whatever the size and bucketBits say');
+      expect(
+        k,
+        lessThanOrEqualTo(honest + 1),
+        reason: 'refresh $r: no finer than a bit past what the labels '
+            'bear out, whatever the size and bucketBits say',
+      );
     }
     expect(gil.kt.statusOf(hal.myRid)?.state, KtContactState.confirmed);
   });
 
-  test('4. the decoy set is identical across refreshes and across a restart',
-      () async {
-    final home = await Directory.systemTemp.createTemp('z_ktp_ida4');
-    temps.add(home);
-    final (ida, idaLog) = await start('ida4', dir: home);
-    final (jon, _) = await start('jon4');
-    await befriend(ida, jon);
-    await jon.kt.check();
-    await ida.kt.check();
-    await ida.kt.check();
-    await ida.kt.check();
-    final asked = [for (final p in idaLog.bucketPosts) p.buckets];
-    expect(asked, hasLength(3));
-    expect(asked[1], asked[0], reason: 'the same buckets the second time');
-    expect(asked[2], asked[0], reason: 'and the third');
-    // A restart: a new service over the same vault.
-    await stop(ida);
-    final (ida2, ida2Log) = await start('ida4', dir: home);
-    await waitUntil(() => ida2.transport.isConnected, what: 'reconnected');
-    await ida2.kt.check();
-    expect(ida2Log.bucketPosts.single.buckets, asked[0],
-        reason: 'the decoys are kept, not drawn again');
-    expect(ida2.kt.statusOf(jon.myRid)?.state, KtContactState.confirmed);
-  });
+  test(
+    '4. the decoy set is identical across refreshes and across a restart',
+    () async {
+      final home = await Directory.systemTemp.createTemp('z_ktp_ida4');
+      temps.add(home);
+      final (ida, idaLog) = await start('ida4', dir: home);
+      final (jon, _) = await start('jon4');
+      await befriend(ida, jon);
+      await jon.kt.check();
+      await ida.kt.check();
+      await ida.kt.check();
+      await ida.kt.check();
+      final asked = [for (final p in idaLog.bucketPosts) p.buckets];
+      expect(asked, hasLength(3));
+      expect(asked[1], asked[0], reason: 'the same buckets the second time');
+      expect(asked[2], asked[0], reason: 'and the third');
+      // A restart: a new service over the same vault.
+      await stop(ida);
+      final (ida2, ida2Log) = await start('ida4', dir: home);
+      await waitUntil(() => ida2.transport.isConnected, what: 'reconnected');
+      await ida2.kt.check();
+      expect(
+        ida2Log.bucketPosts.single.buckets,
+        asked[0],
+        reason: 'the decoys are kept, not drawn again',
+      );
+      expect(ida2.kt.statusOf(jon.myRid)?.state, KtContactState.confirmed);
+    },
+  );
 
   test(
       '5. the count of buckets asked does not depend on the number of '
@@ -801,41 +913,56 @@ void main() {
     }
     expect(kimLog.bucketPosts.single.buckets, hasLength(ktDecoyBlock));
     expect(leeLog.bucketPosts.single.buckets, hasLength(ktDecoyBlock));
-    expect(maeLog.bucketPosts.single.buckets, hasLength(ktDecoyBlock),
-        reason: 'none, one and three contacts all ask sixteen');
+    expect(
+      maeLog.bucketPosts.single.buckets,
+      hasLength(ktDecoyBlock),
+      reason: 'none, one and three contacts all ask sixteen',
+    );
     final before = maeLog.bucketPosts.single.buckets;
 
     // A contact whose bucket is already asked changes nothing asked.
-    final (quin, _) = await start('quin5',
-        identity: await identityWhere(before, k, inside: true));
+    final (quin, _) = await start(
+      'quin5',
+      identity: await identityWhere(before, k, inside: true),
+    );
     await befriend(mae, quin);
     await quin.kt.check();
     maeLog.seen.clear();
     await mae.kt.check();
-    expect(maeLog.bucketPosts.single.buckets, before,
-        reason: 'a contact inside the asked buckets is invisible');
+    expect(
+      maeLog.bucketPosts.single.buckets,
+      before,
+      reason: 'a contact inside the asked buckets is invisible',
+    );
     expect(mae.kt.statusOf(quin.myRid)?.state, KtContactState.confirmed);
 
     // A contact removed takes no bucket away: its bucket stays, as a decoy.
     await mae.deleteContact(oli.myRid);
     maeLog.seen.clear();
     await mae.kt.check();
-    expect(maeLog.bucketPosts.single.buckets, before,
-        reason: 'a removal is invisible');
+    expect(
+      maeLog.bucketPosts.single.buckets,
+      before,
+      reason: 'a removal is invisible',
+    );
 
     // A contact outside them arrives in a block of sixteen, nothing leaving.
-    final (rae, _) = await start('rae5',
-        identity: await identityWhere(before, k, inside: false));
+    final (rae, _) = await start(
+      'rae5',
+      identity: await identityWhere(before, k, inside: false),
+    );
     await befriend(mae, rae);
     await rae.kt.check();
     maeLog.seen.clear();
     await mae.kt.check();
     final after = maeLog.bucketPosts.single.buckets;
     expect(after, hasLength(2 * ktDecoyBlock));
-    expect(after.toSet().containsAll(before), isTrue,
-        reason: 'every bucket asked before is asked still');
-    expect(after,
-        contains('${ktBucketPrefix(await labelBytes(rae), k)}/$k'));
+    expect(
+      after.toSet().containsAll(before),
+      isTrue,
+      reason: 'every bucket asked before is asked still',
+    );
+    expect(after, contains('${ktBucketPrefix(await labelBytes(rae), k)}/$k'));
     expect(mae.kt.statusOf(rae.myRid)?.state, KtContactState.confirmed);
   });
 
@@ -856,16 +983,23 @@ void main() {
     final rogueList = await acct.signDeviceList([
       acct.deviceCert,
       await acct.signDeviceCert(
-          deviceEdPub: rogue.edPub, deviceXPub: rogue.xPub, deviceId: 'rogue'),
+        deviceEdPub: rogue.edPub,
+        deviceXPub: rogue.xPub,
+        deviceId: 'rogue',
+      ),
     ], 2);
     final req = await ktPublishRequest(
-        accountEdSeed: acct.accountEdSeed!,
-        version: 2,
-        fp: await rogueList.fingerprint(),
-        value: await ktSealValue(
-            acct.accountEdPub, utf8.encode(jsonEncode(rogueList.toJson()))));
-    final post = await (await HttpClient()
-            .postUrl(Uri.parse('http://127.0.0.1:$logPort/kt/v1/publish'))
+      accountEdSeed: acct.accountEdSeed!,
+      version: 2,
+      fp: await rogueList.fingerprint(),
+      value: await ktSealValue(
+        acct.accountEdPub,
+        utf8.encode(jsonEncode(rogueList.toJson())),
+      ),
+    );
+    final post = await (await HttpClient().postUrl(
+      Uri.parse('http://127.0.0.1:$logPort/kt/v1/publish'),
+    )
           ..headers.contentType = ContentType.json
           ..write(jsonEncode(req)))
         .close();
@@ -879,12 +1013,15 @@ void main() {
     expect(s.logVersion, 2);
     expect(sal.kt.sendsHeld(tom.myRid), isTrue);
     await expectLater(
-        sal.sendText(tom.myRid, 'held?'), throwsA(isA<KtSendHeldException>()));
+      sal.sendText(tom.myRid, 'held?'),
+      throwsA(isA<KtSendHeldException>()),
+    );
     final (tomHex, tomB64) = await labelOf(tom);
     expect(
-        salLog.seen.where((r) => r.mentions(tomHex) || r.mentions(tomB64)),
-        isEmpty,
-        reason: 'and Tom was never named');
+      salLog.seen.where((r) => r.mentions(tomHex) || r.mentions(tomB64)),
+      isEmpty,
+      reason: 'and Tom was never named',
+    );
 
     // A log that leaves a label out of a bucket: the fold no longer reaches
     // the root it signed, which is a fault, not a smaller bucket.
@@ -908,82 +1045,102 @@ void main() {
     expect(uma.kt.health, KtHealth.fault);
     expect(uma.kt.fault!.reason, contains('buckets for contacts'));
     expect(uma.kt.fault!.kind, KtFaultKind.contacts);
-    expect(uma.kt.statusOf(vic.myRid), isNull,
-        reason: 'nothing was believed from it');
+    expect(
+      uma.kt.statusOf(vic.myRid),
+      isNull,
+      reason: 'nothing was believed from it',
+    );
   });
 
   test(
-      '7. a contact\'s new version is fetched among every unseen entry, made '
-      'up to sixteen, and those are fetched when no contact moved too',
-      () async {
-    final k = await recommendedBits();
-    final (wes, wesLog) = await start('wes7');
-    final (xan, _) = await start('xan7');
-    await befriend(wes, xan);
-    await xan.kt.check();
-    await wes.kt.check();
-    await wes.kt.check(); // a baseline: everything in the buckets now seen
-    final asked = wesLog.bucketPosts.last.buckets;
+    '7. a contact\'s new version is fetched among every unseen entry, made '
+    'up to sixteen, and those are fetched when no contact moved too',
+    () async {
+      final k = await recommendedBits();
+      final (wes, wesLog) = await start('wes7');
+      final (xan, _) = await start('xan7');
+      await befriend(wes, xan);
+      await xan.kt.check();
+      await wes.kt.check();
+      await wes.kt.check(); // a baseline: everything in the buckets now seen
+      final asked = wesLog.bucketPosts.last.buckets;
 
-    // Other accounts publish into the asked buckets, and Xan links a laptop.
-    final others = await mintInBuckets(asked, k, 3);
-    await linkLaptop(xan);
-    await heldVersion(wes, xan.myRid, 2);
-    final xanLabel = await labelBytes(xan);
-    await waitUntil(() async => (await logLatest(xanLabel))?.$2 == 2,
-        what: 'the log holding Xan\'s v2');
-    final xanIndex = (await logLatest(xanLabel))!.$1;
-    wesLog.seen.clear();
-    await wes.kt.check();
-    final inBuckets = wesLog.leavesAnswered();
-    final fetched = wesLog.entriesPosts.single.indexes;
-    expect(fetched, contains(xanIndex), reason: 'Xan\'s new entry');
-    expect(fetched.toSet().containsAll(others), isTrue,
-        reason: 'beside every entry new to the asked buckets');
-    expect(fetched, hasLength(16),
-        reason: 'made up to sixteen, never Xan\'s and a few new ones alone');
-    expect(inBuckets.containsAll(fetched), isTrue,
-        reason: 'and every one of them from the asked buckets');
-    expect(fetched, orderedEquals([...fetched]..sort()),
-        reason: 'in index order, which says nothing about which is which');
-    expect(wes.kt.statusOf(xan.myRid)?.state, KtContactState.confirmed);
-    expect(wes.kt.statusOf(xan.myRid)?.logVersion, 2);
+      // Other accounts publish into the asked buckets, and Xan links a laptop.
+      final others = await mintInBuckets(asked, k, 3);
+      await linkLaptop(xan);
+      await heldVersion(wes, xan.myRid, 2);
+      final xanLabel = await labelBytes(xan);
+      await waitUntil(
+        () async => (await logLatest(xanLabel))?.$2 == 2,
+        what: 'the log holding Xan\'s v2',
+      );
+      final xanIndex = (await logLatest(xanLabel))!.$1;
+      wesLog.seen.clear();
+      await wes.kt.check();
+      final inBuckets = wesLog.leavesAnswered();
+      final fetched = wesLog.entriesPosts.single.indexes;
+      expect(fetched, contains(xanIndex), reason: 'Xan\'s new entry');
+      expect(
+        fetched.toSet().containsAll(others),
+        isTrue,
+        reason: 'beside every entry new to the asked buckets',
+      );
+      expect(
+        fetched,
+        hasLength(16),
+        reason: 'made up to sixteen, never Xan\'s and a few new ones alone',
+      );
+      expect(
+        inBuckets.containsAll(fetched),
+        isTrue,
+        reason: 'and every one of them from the asked buckets',
+      );
+      expect(
+        fetched,
+        orderedEquals([...fetched]..sort()),
+        reason: 'in index order, which says nothing about which is which',
+      );
+      expect(wes.kt.statusOf(xan.myRid)?.state, KtContactState.confirmed);
+      expect(wes.kt.statusOf(xan.myRid)?.logVersion, 2);
 
-    // Nothing of Wes's moves; two strangers in his buckets do. They are
-    // fetched all the same: a fetch is not a sign that a contact moved.
-    final strangers = await mintInBuckets(asked, k, 2);
-    wesLog.seen.clear();
-    await wes.kt.check();
-    final quiet = wesLog.entriesPosts.single.indexes;
-    expect(quiet.toSet().containsAll(strangers), isTrue);
-    expect(quiet, hasLength(16));
-    // And with nothing new at all, nothing is fetched.
-    wesLog.seen.clear();
-    await wes.kt.check();
-    expect(wesLog.entriesPosts, isEmpty);
+      // Nothing of Wes's moves; two strangers in his buckets do. They are
+      // fetched all the same: a fetch is not a sign that a contact moved.
+      final strangers = await mintInBuckets(asked, k, 2);
+      wesLog.seen.clear();
+      await wes.kt.check();
+      final quiet = wesLog.entriesPosts.single.indexes;
+      expect(quiet.toSet().containsAll(strangers), isTrue);
+      expect(quiet, hasLength(16));
+      // And with nothing new at all, nothing is fetched.
+      wesLog.seen.clear();
+      await wes.kt.check();
+      expect(wesLog.entriesPosts, isEmpty);
 
-    // A contact whose entry Wes has already seen, as a stranger's in one of
-    // his buckets: fetched beside every entry in them, not beside a few
-    // that would stand out as not new — unless it is one of the sixteen
-    // this install makes a fetch up with, one chance in thirty or so, which
-    // are fetched as they would be with no contact at all.
-    final (yan, _) = await start('yan7',
-        identity: await identityWhere(asked, k, inside: true));
-    await yan.kt.check(); // in the log, in one of Wes's buckets
-    await wes.kt.check(); // and seen there by Wes
-    await befriend(wes, yan);
-    wesLog.seen.clear();
-    await wes.kt.check();
-    final everyEntry = wesLog.leavesAnswered().toList()..sort();
-    final yanIndex = (await logLatest(await labelBytes(yan)))!.$1;
-    final all = wesLog.entriesPosts.single.indexes;
-    if (all.length == 16) {
-      expect(all, contains(yanIndex));
-    } else {
-      expect(all, everyEntry, reason: 'every entry in the asked buckets');
-    }
-    expect(wes.kt.statusOf(yan.myRid)?.state, KtContactState.confirmed);
-  });
+      // A contact whose entry Wes has already seen, as a stranger's in one of
+      // his buckets: fetched beside every entry in them, not beside a few
+      // that would stand out as not new — unless it is one of the sixteen
+      // this install makes a fetch up with, one chance in thirty or so, which
+      // are fetched as they would be with no contact at all.
+      final (yan, _) = await start(
+        'yan7',
+        identity: await identityWhere(asked, k, inside: true),
+      );
+      await yan.kt.check(); // in the log, in one of Wes's buckets
+      await wes.kt.check(); // and seen there by Wes
+      await befriend(wes, yan);
+      wesLog.seen.clear();
+      await wes.kt.check();
+      final everyEntry = wesLog.leavesAnswered().toList()..sort();
+      final yanIndex = (await logLatest(await labelBytes(yan)))!.$1;
+      final all = wesLog.entriesPosts.single.indexes;
+      if (all.length == 16) {
+        expect(all, contains(yanIndex));
+      } else {
+        expect(all, everyEntry, reason: 'every entry in the asked buckets');
+      }
+      expect(wes.kt.statusOf(yan.myRid)?.state, KtContactState.confirmed);
+    },
+  );
 
   test(
       '8. no refresh at start, and none right after a contact\'s list '
@@ -991,11 +1148,15 @@ void main() {
     final t0 = DateTime.now().millisecondsSinceEpoch;
     final (yul, yulLog) = await start('yul8', scheduled: true);
     final (zed, _) = await start('zed8');
-    await waitUntil(() => yul.kt.nextRefreshMs != null,
-        what: 'the first refresh planned');
-    expect(yul.kt.nextRefreshMs! - t0,
-        greaterThanOrEqualTo(yul.kt.catchUpMin.inMilliseconds),
-        reason: 'never at start');
+    await waitUntil(
+      () => yul.kt.nextRefreshMs != null,
+      what: 'the first refresh planned',
+    );
+    expect(
+      yul.kt.nextRefreshMs! - t0,
+      greaterThanOrEqualTo(yul.kt.catchUpMin.inMilliseconds),
+      reason: 'never at start',
+    );
     // That first refresh is owed — a fresh install — and comes seconds after
     // start; it is put out of the way of what follows, which is about what
     // does NOT start a refresh.
@@ -1003,12 +1164,16 @@ void main() {
     yul.kt.catchUpMax = const Duration(hours: 2);
     yul.kt.scheduled = true;
     await waitUntil(
-        () => (yul.kt.nextRefreshMs ?? 0) - t0 >= 3600 * 1000,
-        what: 'the first refresh planned an hour off');
+      () => (yul.kt.nextRefreshMs ?? 0) - t0 >= 3600 * 1000,
+      what: 'the first refresh planned an hour off',
+    );
     await befriend(yul, zed);
     await roundTrip(yul, zed, 'a');
-    expect(yulLog.reads, isEmpty,
-        reason: 'started, added a contact, talked: nothing asked of the log');
+    expect(
+      yulLog.reads,
+      isEmpty,
+      reason: 'started, added a contact, talked: nothing asked of the log',
+    );
     final planned = yul.kt.nextRefreshMs;
 
     // Zed's list changes and reaches Yul.
@@ -1016,30 +1181,47 @@ void main() {
     await linkLaptop(zed);
     await heldVersion(yul, zed.myRid, 2);
     await roundTrip(yul, zed, 'b');
-    expect(yulLog.reads, isEmpty,
-        reason: 'a contact\'s new list is checked at the next refresh, not now');
-    expect(yul.kt.nextRefreshMs, planned,
-        reason: 'and does not move the next one');
+    expect(
+      yulLog.reads,
+      isEmpty,
+      reason: 'a contact\'s new list is checked at the next refresh, not now',
+    );
+    expect(
+      yul.kt.nextRefreshMs,
+      planned,
+      reason: 'and does not move the next one',
+    );
 
     // The schedule itself runs: overdue, it catches up between the bounds.
     yul.kt.catchUpMin = const Duration(milliseconds: 300);
     yul.kt.catchUpMax = const Duration(milliseconds: 600);
     final armed = DateTime.now().millisecondsSinceEpoch;
     yul.kt.scheduled = true;
-    await waitUntil(() => yulLog.bucketPosts.isNotEmpty,
-        what: 'the scheduled refresh');
-    final at = yulLog.bucketPosts.first.atMs;
-    expect(at - armed, greaterThanOrEqualTo(300),
-        reason: 'not before its moment');
     await waitUntil(
-        () => yul.kt.statusOf(zed.myRid)?.logVersion == 2,
-        what: 'Zed\'s new list checked by the scheduled refresh');
+      () => yulLog.bucketPosts.isNotEmpty,
+      what: 'the scheduled refresh',
+    );
+    final at = yulLog.bucketPosts.first.atMs;
+    expect(
+      at - armed,
+      greaterThanOrEqualTo(300),
+      reason: 'not before its moment',
+    );
+    await waitUntil(
+      () => yul.kt.statusOf(zed.myRid)?.logVersion == 2,
+      what: 'Zed\'s new list checked by the scheduled refresh',
+    );
     // And the next is in the next window, not straight away.
-    await waitUntil(() => (yul.kt.nextRefreshMs ?? 0) > at,
-        what: 'the next refresh planned');
+    await waitUntil(
+      () => (yul.kt.nextRefreshMs ?? 0) > at,
+      what: 'the next refresh planned',
+    );
     final w = yul.kt.checkEvery.inMilliseconds;
-    expect(yul.kt.nextRefreshMs! ~/ w, at ~/ w + 1,
-        reason: 'one refresh in each window');
+    expect(
+      yul.kt.nextRefreshMs! ~/ w,
+      at ~/ w + 1,
+      reason: 'one refresh in each window',
+    );
     yul.kt.scheduled = false;
     // The contact screen asks only when the contact's list changed since a
     // refresh looked at it (criterion 9 opens the screen on one that did).
@@ -1050,93 +1232,115 @@ void main() {
   });
 
   testWidgets(
-      '9. the verification screen\'s explicit check is a refresh of the same '
-      'shape', (t) async {
-    await t.binding.setSurfaceSize(const Size(800, 3000));
-    addTearDown(() => t.binding.setSurfaceSize(null));
-    late ChatService amy;
-    late _Recorder amyLog;
-    late ChatService bo;
-    late List<String> usual;
-    late String boHex, boB64;
-    await t.runAsync(() async {
-      (amy, amyLog) = await start('amy9');
-      (bo, _) = await start('bo9');
-      (boHex, boB64) = await labelOf(bo);
-      await befriend(amy, bo);
-      await bo.kt.check();
-      await amy.kt.check();
-      usual = amyLog.bucketPosts.last.buckets;
-      // Bo's list changes and reaches Amy; her next refresh is hours away.
-      await linkLaptop(bo);
-      await heldVersion(amy, bo.myRid, 2);
-      amyLog.seen.clear();
-    });
-    Widget wrap(Widget child) => ChangeNotifierProvider<ChatService>.value(
-          value: amy,
-          child: MaterialApp(
-            theme: ZTheme.light(),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: child,
-          ),
+    '9. the verification screen\'s explicit check is a refresh of the same '
+    'shape',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(800, 3000));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      late ChatService amy;
+      late _Recorder amyLog;
+      late ChatService bo;
+      late List<String> usual;
+      late String boHex, boB64;
+      await t.runAsync(() async {
+        (amy, amyLog) = await start('amy9');
+        (bo, _) = await start('bo9');
+        (boHex, boB64) = await labelOf(bo);
+        await befriend(amy, bo);
+        await bo.kt.check();
+        await amy.kt.check();
+        usual = amyLog.bucketPosts.last.buckets;
+        // Bo's list changes and reaches Amy; her next refresh is hours away.
+        await linkLaptop(bo);
+        await heldVersion(amy, bo.myRid, 2);
+        amyLog.seen.clear();
+      });
+      Widget wrap(Widget child) => ChangeNotifierProvider<ChatService>.value(
+            value: amy,
+            child: MaterialApp(
+              theme: ZTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: child,
+            ),
+          );
+      await t.pumpWidget(wrap(ContactInfoScreen(rid: bo.myRid)));
+      // The refresh the screen started runs in this test's fake zone, so it is
+      // pumped to its end — every write of it to the vault included — before
+      // anything here touches the vault from the real one.
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (amy.kt.statusOf(bo.myRid)?.logVersion != 2 || amy.kt.checking) {
+        if (DateTime.now().isAfter(deadline))
+          fail('the screen never checked Bo');
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
         );
-    await t.pumpWidget(wrap(ContactInfoScreen(rid: bo.myRid)));
-    // The refresh the screen started runs in this test's fake zone, so it is
-    // pumped to its end — every write of it to the vault included — before
-    // anything here touches the vault from the real one.
-    final deadline = DateTime.now().add(const Duration(seconds: 30));
-    while (amy.kt.statusOf(bo.myRid)?.logVersion != 2 || amy.kt.checking) {
-      if (DateTime.now().isAfter(deadline)) fail('the screen never checked Bo');
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)));
-      await t.pump(const Duration(milliseconds: 50));
-    }
-    expect(amyLog.bucketPosts, hasLength(1),
-        reason: 'opening the screen ran one refresh');
-    expect(amyLog.bucketPosts.single.buckets, usual,
-        reason: 'of the usual shape: every bucket and every decoy');
-    expect(amyLog.seen.where((r) => r.mentions(boHex) || r.mentions(boB64)),
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      expect(
+        amyLog.bucketPosts,
+        hasLength(1),
+        reason: 'opening the screen ran one refresh',
+      );
+      expect(
+        amyLog.bucketPosts.single.buckets,
+        usual,
+        reason: 'of the usual shape: every bucket and every decoy',
+      );
+      expect(
+        amyLog.seen.where((r) => r.mentions(boHex) || r.mentions(boB64)),
         isEmpty,
-        reason: 'and not a question about Bo');
-    // The screen's own post-quantum nudge, armed on the fake clock.
-    final quiet = DateTime.now().add(const Duration(seconds: 30));
-    while (amy.pqSendPending) {
-      if (DateTime.now().isAfter(quiet)) fail('a post-quantum send stayed pending');
-      await t.pump(const Duration(seconds: 1));
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)));
-    }
-    // Both pieces of work the screen started — the refresh and the nudge —
-    // have been waited out above.
-    await t.pumpWidget(const SizedBox());
-  }, timeout: const Timeout(Duration(minutes: 3)));
+        reason: 'and not a question about Bo',
+      );
+      // The screen's own post-quantum nudge, armed on the fake clock.
+      final quiet = DateTime.now().add(const Duration(seconds: 30));
+      while (amy.pqSendPending) {
+        if (DateTime.now().isAfter(quiet))
+          fail('a post-quantum send stayed pending');
+        await t.pump(const Duration(seconds: 1));
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+      }
+      // Both pieces of work the screen started — the refresh and the nudge —
+      // have been waited out above.
+      await t.pumpWidget(const SizedBox());
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
-  test('10. a log that refuses buckets is unreachable, and no label is asked',
-      () async {
-    final (cy, cyLog) = await start('cy10');
-    final (di, _) = await start('di10');
-    await befriend(cy, di);
-    await di.kt.check();
-    // A log from before 36.2: no bucket routes.
-    cyLog.refuse = (req) => req.isBuckets ? 404 : null;
-    await cy.kt.check();
-    expect(cy.kt.statusOf(di.myRid), isNull, reason: 'nobody was checked');
-    expect(cy.kt.lastFailMs, greaterThan(0), reason: 'a failure is recorded');
-    cy.kt.unreachableAfter = Duration.zero;
-    expect(cy.kt.health, KtHealth.unreachable,
-        reason: 'a log that answers only its head checks nobody');
-    final (diHex, diB64) = await labelOf(di);
-    expect(cyLog.seen.where((r) => r.mentions(diHex) || r.mentions(diB64)),
+  test(
+    '10. a log that refuses buckets is unreachable, and no label is asked',
+    () async {
+      final (cy, cyLog) = await start('cy10');
+      final (di, _) = await start('di10');
+      await befriend(cy, di);
+      await di.kt.check();
+      // A log from before 36.2: no bucket routes.
+      cyLog.refuse = (req) => req.isBuckets ? 404 : null;
+      await cy.kt.check();
+      expect(cy.kt.statusOf(di.myRid), isNull, reason: 'nobody was checked');
+      expect(cy.kt.lastFailMs, greaterThan(0), reason: 'a failure is recorded');
+      cy.kt.unreachableAfter = Duration.zero;
+      expect(
+        cy.kt.health,
+        KtHealth.unreachable,
+        reason: 'a log that answers only its head checks nobody',
+      );
+      final (diHex, diB64) = await labelOf(di);
+      expect(
+        cyLog.seen.where((r) => r.mentions(diHex) || r.mentions(diB64)),
         isEmpty,
-        reason: 'and there is no falling back to asking by name');
-    // The same log, answering: reachable, and Di checked.
-    cyLog.refuse = null;
-    cy.kt.unreachableAfter = const Duration(hours: 24);
-    await cy.kt.check();
-    expect(cy.kt.health, KtHealth.ok);
-    expect(cy.kt.statusOf(di.myRid)?.state, KtContactState.confirmed);
-  });
+        reason: 'and there is no falling back to asking by name',
+      );
+      // The same log, answering: reachable, and Di checked.
+      cyLog.refuse = null;
+      cy.kt.unreachableAfter = const Duration(hours: 24);
+      await cy.kt.check();
+      expect(cy.kt.health, KtHealth.ok);
+      expect(cy.kt.statusOf(di.myRid)?.state, KtContactState.confirmed);
+    },
+  );
 
   test(
       '11. the schedule: never at start, a catch-up between its bounds, one '
@@ -1148,7 +1352,12 @@ void main() {
     final rnd = Random(35);
     final nowMs = 1791000000000;
     KtRefreshSchedule next(KtRefreshSchedule s, int at) => s.next(
-        nowMs: at, every: every, catchUpMin: lo, catchUpMax: hi, random: rnd);
+          nowMs: at,
+          every: every,
+          catchUpMin: lo,
+          catchUpMax: hi,
+          random: rnd,
+        );
     for (var i = 0; i < 500; i++) {
       final now = nowMs + rnd.nextInt(48 * hour);
       // A fresh install, and one whose last refresh was a day ago.
@@ -1157,16 +1366,22 @@ void main() {
         KtRefreshSchedule(lastMs: now - 24 * hour),
       ]) {
         final n = next(s, now);
-        expect(n.atMs! - now, inInclusiveRange(lo.inMilliseconds, hi.inMilliseconds),
-            reason: 'overdue: a catch-up between the bounds, never at start');
+        expect(
+          n.atMs! - now,
+          inInclusiveRange(lo.inMilliseconds, hi.inMilliseconds),
+          reason: 'overdue: a catch-up between the bounds, never at start',
+        );
       }
       // A refresh an hour ago: the next is in the next window it has not had.
       final last = now - hour;
       final n = next(KtRefreshSchedule(lastMs: last), now);
       expect(n.atMs! - now, greaterThanOrEqualTo(lo.inMilliseconds));
       final w = every.inMilliseconds;
-      expect(n.atMs! ~/ w, greaterThan(last ~/ w),
-          reason: 'never a second refresh in the window that had one');
+      expect(
+        n.atMs! ~/ w,
+        greaterThan(last ~/ w),
+        reason: 'never a second refresh in the window that had one',
+      );
       expect(n.window, n.atMs! ~/ w);
       // A restart before that moment keeps it.
       final again = next(n, now + 5 * 60 * 1000);
@@ -1207,9 +1422,13 @@ void main() {
     final d17 = KtDecoys(key: Uint8List(32), pool: []);
     expect(d17.plan(distinct, 9, random: seededBytes(17)), hasLength(32));
     // At k = 3 there are eight buckets: all of them, no more.
-    expect(KtDecoys(key: Uint8List(32), pool: []).plan(labels.take(2), 3,
-            random: seededBytes(3)),
-        hasLength(8));
+    expect(
+      KtDecoys(
+        key: Uint8List(32),
+        pool: [],
+      ).plan(labels.take(2), 3, random: seededBytes(3)),
+      hasLength(8),
+    );
 
     // Stable: the same contacts give the same buckets, through a JSON round
     // trip as the vault keeps them.
@@ -1227,17 +1446,37 @@ void main() {
     for (final q in first) {
       final p = ktParseBucketPrefix(q.prefix, 9)!;
       final hasChild = up.contains(ktBucketPrefix(p, 10)) ||
-          up.contains(ktBucketPrefix(
-              Uint8List.fromList(p)..[1] |= 0x40, 10)); // bit 9 set
+          up.contains(
+            ktBucketPrefix(Uint8List.fromList(p)..[1] |= 0x40, 10),
+          ); // bit 9 set
       expect(hasChild, isTrue, reason: '$q has a descendant asked at k = 10');
     }
     expect(finer.length % 16, 0);
     // Not a set of decoys: refused, as a backup that is not one is.
     expect(KtDecoys.parse('{}'), isNull);
-    expect(KtDecoys.parse(jsonEncode({'key': b64(Uint8List(32)), 'd': ['AAAA'], 'p': []})),
-        isNull, reason: 'a decoy is 32 bytes');
-    expect(KtDecoys.parse(jsonEncode({'key': b64(Uint8List(32)), 'd': [], 'k': 9, 'p': ['zz']})),
-        isNull, reason: 'a prefix is hex of its length');
+    expect(
+      KtDecoys.parse(
+        jsonEncode({
+          'key': b64(Uint8List(32)),
+          'd': ['AAAA'],
+          'p': [],
+        }),
+      ),
+      isNull,
+      reason: 'a decoy is 32 bytes',
+    );
+    expect(
+      KtDecoys.parse(
+        jsonEncode({
+          'key': b64(Uint8List(32)),
+          'd': [],
+          'k': 9,
+          'p': ['zz'],
+        }),
+      ),
+      isNull,
+      reason: 'a prefix is hex of its length',
+    );
     // And k: the recommendation, never finer than the signed size allows,
     // never finer than the ceiling the client's own counts set.
     expect(ktRefreshBits(recommended: 9, headSize: 22094, ceiling: 24), 9);
@@ -1258,17 +1497,18 @@ void main() {
         prefixes.add(ktBucketPrefix(seededBytes(5000 + i)(32), k));
       }
       final d = KtDecoys(
-          key: Uint8List(32),
-          pool: [],
-          bits: k,
-          asked: prefixes.toList()..sort(),
-          ceiling: ceiling);
+        key: Uint8List(32),
+        pool: [],
+        bits: k,
+        asked: prefixes.toList()..sort(),
+        ceiling: ceiling,
+      );
       d.observe([
         for (final p in prefixes)
           KtVerifiedBucket(KtBucketQuery.parse(p, k), [
             for (var i = 0; i < n; i++)
-              KtBucketLeaf(label: Uint8List(32), index: i, version: 1)
-          ])
+              KtBucketLeaf(label: Uint8List(32), index: i, version: 1),
+          ]),
       ], const []);
       return d;
     }
@@ -1300,8 +1540,12 @@ void main() {
     final seen = {for (var i = 0; i < 590; i++) i * 3};
     final unseen = [for (var i = 590; i < 600; i++) i * 3];
     // Ten new, none needed: the ten, made up to sixteen from the rest.
-    final quiet =
-        ktEntriesToFetch(needed: {}, leaves: leaves, seen: seen, key: key);
+    final quiet = ktEntriesToFetch(
+      needed: {},
+      leaves: leaves,
+      seen: seen,
+      key: key,
+    );
     expect(quiet, hasLength(16));
     expect(quiet, containsAll(unseen));
     expect(leaves.containsAll(quiet), isTrue);
@@ -1312,40 +1556,57 @@ void main() {
       {590 * 3},
       {591 * 3, 599 * 3},
     ]) {
-      expect(ktEntriesToFetch(needed: n, leaves: leaves, seen: seen, key: key),
-          quiet);
+      expect(
+        ktEntriesToFetch(needed: n, leaves: leaves, seen: seen, key: key),
+        quiet,
+      );
     }
     // One new entry alone, needed: still sixteen.
     final one = {...seen, 590 * 3};
     expect(
-        ktEntriesToFetch(needed: {590 * 3}, leaves: one, seen: seen, key: key),
-        hasLength(16));
+      ktEntriesToFetch(needed: {590 * 3}, leaves: one, seen: seen, key: key),
+      hasLength(16),
+    );
     // Nothing new, nothing needed: nothing.
-    expect(ktEntriesToFetch(needed: {}, leaves: seen, seen: seen, key: key),
-        isEmpty);
+    expect(
+      ktEntriesToFetch(needed: {}, leaves: seen, seen: seen, key: key),
+      isEmpty,
+    );
     // A needed entry the client had seen, not among the sixteen: every entry
     // in the asked buckets.
     final old = seen.firstWhere((i) => !quiet.contains(i));
-    expect(ktEntriesToFetch(needed: {old}, leaves: leaves, seen: seen, key: key),
-        leaves.toList()..sort());
+    expect(
+      ktEntriesToFetch(needed: {old}, leaves: leaves, seen: seen, key: key),
+      leaves.toList()..sort(),
+    );
     // No last refresh: every entry in the asked buckets, needed or not, the
     // same for any install.
-    for (final n in [<int>{}, {9}, {9, 1500}]) {
-      expect(ktEntriesToFetch(needed: n, leaves: leaves, seen: null, key: key),
-          leaves.toList()..sort());
+    for (final n in [
+      <int>{},
+      {9},
+      {9, 1500},
+    ]) {
+      expect(
+        ktEntriesToFetch(needed: n, leaves: leaves, seen: null, key: key),
+        leaves.toList()..sort(),
+      );
     }
     // Past the cap: the needed ones and a sample, the cap in all, the same
     // when asked again for the same entries.
     final big = {for (var i = 0; i < 3000; i++) i};
     final capped = ktEntriesToFetch(
-        needed: {5, 2999}, leaves: big, seen: <int>{}, key: key);
+      needed: {5, 2999},
+      leaves: big,
+      seen: <int>{},
+      key: key,
+    );
     expect(capped, hasLength(ktMaxEntries));
     expect(capped, containsAll([5, 2999]));
     expect(capped, orderedEquals([...capped]..sort()));
     expect(
-        ktEntriesToFetch(
-            needed: {5, 2999}, leaves: big, seen: <int>{}, key: key),
-        capped);
+      ktEntriesToFetch(needed: {5, 2999}, leaves: big, seen: <int>{}, key: key),
+      capped,
+    );
     // Two fetches past the cap that need one entry each — a contact added
     // in a bucket already asked, twice — draw samples that have nothing to
     // do with each other, so the difference of the two never comes down to
@@ -1357,60 +1618,88 @@ void main() {
       final x = rnd.nextInt(3000), y = rnd.nextInt(3000);
       if (x == y) continue;
       final fx = ktEntriesToFetch(
-              needed: {x}, leaves: big, seen: big, key: key)
-          .toSet();
+        needed: {x},
+        leaves: big,
+        seen: big,
+        key: key,
+      ).toSet();
       final fy = ktEntriesToFetch(
-              needed: {y}, leaves: big, seen: big, key: key)
-          .toSet();
+        needed: {y},
+        leaves: big,
+        seen: big,
+        key: key,
+      ).toSet();
       expect(fx, contains(x));
       final onlyX = fx.difference(fy);
       if (onlyX.length == 1 && onlyX.single == x) singled++;
       shared += fx.intersection(fy).length;
     }
     expect(singled, 0, reason: 'no difference names the entry it was for');
-    expect(shared / 100, lessThan(ktMaxEntries * 0.5),
-        reason: 'two samples share what chance gives — a third of the cap '
-            'when it is a third of the entries — not all but one');
+    expect(
+      shared / 100,
+      lessThan(ktMaxEntries * 0.5),
+      reason: 'two samples share what chance gives — a third of the cap '
+          'when it is a third of the entries — not all but one',
+    );
   });
 
   test(
-      '14. a scheduled refresh the app slept through is not run when it wakes, '
-      'but caught up a moment later', () async {
-    final dir = await Directory.systemTemp.createTemp('z_ktp_sleep14');
-    temps.add(dir);
-    final vault = await Vault.open(rootOverride: dir);
-    addTearDown(() => vault.db.close());
-    var slept = 0;
-    final f = _CountingFetcher();
-    final kt = KeyTransparency(
-      vault: vault,
-      host: _NoHost(),
-      fetcher: f,
-      config: KtConfig(logUrl: 'http://127.0.0.1:1', logPubB64: b64(Uint8List(32))),
-      now: () => DateTime.now().millisecondsSinceEpoch + slept,
-    );
-    addTearDown(kt.dispose);
-    kt.catchUpMin = const Duration(milliseconds: 300);
-    kt.catchUpMax = const Duration(milliseconds: 400);
-    kt.start();
-    await waitUntil(() => kt.nextRefreshMs != null, what: 'a refresh planned');
-    final first = kt.nextRefreshMs!;
-    // The phone suspends the app for an hour before that moment; the timer
-    // fires the moment the app is back.
-    slept = 3600 * 1000;
-    await waitUntil(() => kt.nextRefreshMs != first,
-        what: 'the moment drawn again');
-    final woke = kt.now();
-    final second = kt.nextRefreshMs!;
-    expect(f.asked, isEmpty,
-        reason: 'nothing asked at the moment the app came back');
-    expect(second - first, greaterThanOrEqualTo(3600 * 1000),
-        reason: 'a new moment, from when it woke');
-    expect(second - woke, lessThanOrEqualTo(kt.catchUpMax.inMilliseconds),
-        reason: 'and a catch-up, not a moment later in the window');
-    await waitUntil(() => f.asked.isNotEmpty, what: 'the catch-up run');
-    kt.scheduled = false;
-  });
+    '14. a scheduled refresh the app slept through is not run when it wakes, '
+    'but caught up a moment later',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('z_ktp_sleep14');
+      temps.add(dir);
+      final vault = await Vault.open(rootOverride: dir);
+      addTearDown(() => vault.db.close());
+      var slept = 0;
+      final f = _CountingFetcher();
+      final kt = KeyTransparency(
+        vault: vault,
+        host: _NoHost(),
+        fetcher: f,
+        config: KtConfig(
+          logUrl: 'http://127.0.0.1:1',
+          logPubB64: b64(Uint8List(32)),
+        ),
+        now: () => DateTime.now().millisecondsSinceEpoch + slept,
+      );
+      addTearDown(kt.dispose);
+      kt.catchUpMin = const Duration(milliseconds: 300);
+      kt.catchUpMax = const Duration(milliseconds: 400);
+      kt.start();
+      await waitUntil(
+        () => kt.nextRefreshMs != null,
+        what: 'a refresh planned',
+      );
+      final first = kt.nextRefreshMs!;
+      // The phone suspends the app for an hour before that moment; the timer
+      // fires the moment the app is back.
+      slept = 3600 * 1000;
+      await waitUntil(
+        () => kt.nextRefreshMs != first,
+        what: 'the moment drawn again',
+      );
+      final woke = kt.now();
+      final second = kt.nextRefreshMs!;
+      expect(
+        f.asked,
+        isEmpty,
+        reason: 'nothing asked at the moment the app came back',
+      );
+      expect(
+        second - first,
+        greaterThanOrEqualTo(3600 * 1000),
+        reason: 'a new moment, from when it woke',
+      );
+      expect(
+        second - woke,
+        lessThanOrEqualTo(kt.catchUpMax.inMilliseconds),
+        reason: 'and a catch-up, not a moment later in the window',
+      );
+      await waitUntil(() => f.asked.isNotEmpty, what: 'the catch-up run');
+      kt.scheduled = false;
+    },
+  );
 
   test(
       '15. the contact screen\'s refresh fetches every new entry among no '
@@ -1433,8 +1722,10 @@ void main() {
     await linkLaptop(bo);
     await heldVersion(amy, bo.myRid, 2);
     final boLabel = await labelBytes(bo);
-    await waitUntil(() async => (await logLatest(boLabel))?.$2 == 2,
-        what: 'the log holding Bo\'s v2');
+    await waitUntil(
+      () async => (await logLatest(boLabel))?.$2 == 2,
+      what: 'the log holding Bo\'s v2',
+    );
     final boNew = (await logLatest(boLabel))!.$1;
     amyLog.seen.clear();
     // What ContactInfoScreen.initState runs when Amy opens Bo's screen.
@@ -1444,12 +1735,21 @@ void main() {
     expect(fresh, contains(boNew));
     final fetched = amyLog.entriesPosts.expand((e) => e.indexes).toList();
     expect(fetched, contains(boNew));
-    expect(fetched.toSet().containsAll(fresh), isTrue,
-        reason: 'every entry new in the asked buckets: $fresh');
-    expect(fetched.length, greaterThanOrEqualTo(16),
-        reason: 'never fewer than sixteen: $fetched');
-    expect(now.containsAll(fetched), isTrue,
-        reason: 'all of them from the buckets asked');
+    expect(
+      fetched.toSet().containsAll(fresh),
+      isTrue,
+      reason: 'every entry new in the asked buckets: $fresh',
+    );
+    expect(
+      fetched.length,
+      greaterThanOrEqualTo(16),
+      reason: 'never fewer than sixteen: $fetched',
+    );
+    expect(
+      now.containsAll(fetched),
+      isTrue,
+      reason: 'all of them from the buckets asked',
+    );
     expect(amy.kt.statusOf(bo.myRid)?.logVersion, 2);
     expect(amy.kt.statusOf(bo.myRid)?.state, KtContactState.confirmed);
   });
@@ -1468,13 +1768,16 @@ void main() {
       contacts.add(peer);
     }
     final theirs = <int>{
-      for (final c in contacts) (await logLatest(await labelBytes(c)))!.$1
+      for (final c in contacts) (await logLatest(await labelBytes(c)))!.$1,
     };
     await rae.kt.check(); // the first refresh of this install
     final asked = raeLog.bucketPosts.last.buckets;
     final f0 = raeLog.entriesPosts.expand((e) => e.indexes).toSet();
-    expect(f0, raeLog.leavesAnswered(),
-        reason: 'with no last refresh, every entry in the asked buckets');
+    expect(
+      f0,
+      raeLog.leavesAnswered(),
+      reason: 'with no last refresh, every entry in the asked buckets',
+    );
     await rae.kt.check();
     for (final c in contacts) {
       expect(rae.kt.statusOf(c.myRid)?.state, KtContactState.confirmed);
@@ -1494,25 +1797,37 @@ void main() {
     temps.add(dir2);
     final restored = await Vault.open(rootOverride: dir2);
     await Restore.run(
-        vault: restored,
-        file: file,
-        secret: await code.format(),
-        kind: (await Restore.identify(file)).kind,
-        serverUrl: 'ws://127.0.0.1:$relayPort');
+      vault: restored,
+      file: file,
+      secret: await code.format(),
+      kind: (await Restore.identify(file)).kind,
+      serverUrl: 'ws://127.0.0.1:$relayPort',
+    );
     await restored.db.close();
     final (rae2, rae2Log) = await start('rae16', dir: dir2);
     await rae2.kt.check();
-    expect(rae2Log.seen.where((r) => r.method == 'GET' && r.path == '/kt/v1/bucket'),
-        isEmpty,
-        reason: 'the ceiling came with the backup: nothing counted again');
-    expect(rae2Log.bucketPosts.single.buckets, asked,
-        reason: 'the decoys came with it too');
+    expect(
+      rae2Log.seen.where((r) => r.method == 'GET' && r.path == '/kt/v1/bucket'),
+      isEmpty,
+      reason: 'the ceiling came with the backup: nothing counted again',
+    );
+    expect(
+      rae2Log.bucketPosts.single.buckets,
+      asked,
+      reason: 'the decoys came with it too',
+    );
     final fr = rae2Log.entriesPosts.expand((e) => e.indexes).toSet();
-    expect(fr, rae2Log.leavesAnswered(),
-        reason: 'every entry in the asked buckets, as the first refresh had');
+    expect(
+      fr,
+      rae2Log.leavesAnswered(),
+      reason: 'every entry in the asked buckets, as the first refresh had',
+    );
     expect(fr.containsAll(theirs), isTrue);
-    expect(f0.difference(fr).intersection(theirs), isEmpty,
-        reason: 'set side by side, the two fetches name no contact');
+    expect(
+      f0.difference(fr).intersection(theirs),
+      isEmpty,
+      reason: 'set side by side, the two fetches name no contact',
+    );
     for (final c in contacts) {
       expect(rae2.kt.statusOf(c.myRid)?.state, KtContactState.confirmed);
     }
@@ -1533,18 +1848,24 @@ void main() {
     final clock = base + 3600 * 1000;
     final real0 = DateTime.now().millisecondsSinceEpoch;
     await vault.kvPut(
-        'kt_refresh',
-        jsonEncode(KtRefreshSchedule(
-                lastMs: base - 3 * 3600 * 1000,
-                window: base ~/ w,
-                atMs: base + 10 * 60 * 1000)
-            .toJson()));
+      'kt_refresh',
+      jsonEncode(
+        KtRefreshSchedule(
+          lastMs: base - 3 * 3600 * 1000,
+          window: base ~/ w,
+          atMs: base + 10 * 60 * 1000,
+        ).toJson(),
+      ),
+    );
     final f = _CountingFetcher();
     final kt = KeyTransparency(
       vault: vault,
       host: _NoHost(),
       fetcher: f,
-      config: KtConfig(logUrl: 'http://127.0.0.1:1', logPubB64: b64(Uint8List(32))),
+      config: KtConfig(
+        logUrl: 'http://127.0.0.1:1',
+        logPubB64: b64(Uint8List(32)),
+      ),
       now: () => clock + DateTime.now().millisecondsSinceEpoch - real0,
     );
     addTearDown(kt.dispose);
@@ -1557,9 +1878,12 @@ void main() {
     kt.scheduled = false;
     expect(f.asked, isEmpty, reason: 'nothing at the instant it started');
     expect(at, greaterThanOrEqualTo(kt.catchUpMin.inMilliseconds));
-    expect(at, lessThanOrEqualTo(kt.catchUpMax.inMilliseconds + 1000),
-        reason: 'the owed refresh within catchUpMax of start, not later in '
-            'the window: ${at ~/ 1000} s');
+    expect(
+      at,
+      lessThanOrEqualTo(kt.catchUpMax.inMilliseconds + 1000),
+      reason: 'the owed refresh within catchUpMax of start, not later in '
+          'the window: ${at ~/ 1000} s',
+    );
   });
 
   test(
@@ -1580,7 +1904,10 @@ void main() {
       vault: vault,
       host: _NoHost(),
       fetcher: _CountingFetcher(),
-      config: KtConfig(logUrl: 'http://127.0.0.1:1', logPubB64: b64(Uint8List(32))),
+      config: KtConfig(
+        logUrl: 'http://127.0.0.1:1',
+        logPubB64: b64(Uint8List(32)),
+      ),
     );
     addTearDown(kt.dispose);
     const day = 24 * 3600 * 1000;
@@ -1589,24 +1916,28 @@ void main() {
     final start0 = 1791000000000;
     var plan = const KtRefreshSchedule();
     KtRefreshSchedule next(KtRefreshSchedule s, int at) => s.next(
-        nowMs: at,
-        every: kt.checkEvery,
-        catchUpMin: kt.catchUpMin,
-        catchUpMax: kt.catchUpMax,
-        random: rnd);
+          nowMs: at,
+          every: kt.checkEvery,
+          catchUpMin: kt.catchUpMin,
+          catchUpMax: kt.catchUpMax,
+          random: rnd,
+        );
     final refreshes = <int>[];
     for (var d = 0; d < days; d++) {
       final opens = [
         for (var s = 0; s < 12; s++)
-          start0 + d * day + 8 * 3600000 + rnd.nextInt(15 * 3600000)
+          start0 + d * day + 8 * 3600000 + rnd.nextInt(15 * 3600000),
       ]..sort();
       for (final open in opens) {
         final close = open + 30 * 1000;
         plan = next(plan, open);
         while (plan.atMs! <= close) {
           final at = plan.atMs!;
-          expect(at - open, greaterThanOrEqualTo(kt.catchUpMin.inMilliseconds),
-              reason: 'never as the app comes to the front');
+          expect(
+            at - open,
+            greaterThanOrEqualTo(kt.catchUpMin.inMilliseconds),
+            reason: 'never as the app comes to the front',
+          );
           refreshes.add(at);
           plan = next(plan.withLast(at), at);
         }
@@ -1618,10 +1949,15 @@ void main() {
     }
     // Printed for the record: what "about four times a day" comes to here.
     // ignore: avoid_print
-    print('criterion 18: ${refreshes.length} refreshes in $days days '
-        '(${(refreshes.length / days).toStringAsFixed(2)} a day), longest gap '
-        '${(gap / 3600000).toStringAsFixed(1)} h');
-    expect(refreshes.length / days, greaterThanOrEqualTo(2),
-        reason: 'at least two a day from twelve half-minute visits');
+    print(
+      'criterion 18: ${refreshes.length} refreshes in $days days '
+      '(${(refreshes.length / days).toStringAsFixed(2)} a day), longest gap '
+      '${(gap / 3600000).toStringAsFixed(1)} h',
+    );
+    expect(
+      refreshes.length / days,
+      greaterThanOrEqualTo(2),
+      reason: 'at least two a day from twelve half-minute visits',
+    );
   });
 }

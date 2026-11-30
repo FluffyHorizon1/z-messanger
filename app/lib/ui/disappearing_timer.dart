@@ -35,15 +35,18 @@ Future<void> pickDisappearingTimer(BuildContext context, String rid) async {
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Text(l.disappearingMessages,
-                style: const TextStyle(fontWeight: FontWeight.w700)),
+            child: Text(
+              l.disappearingMessages,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
           if (group != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(l.grpTtlOldBuild,
-                  style: TextStyle(
-                      fontSize: 12, color: context.z.textSecondary)),
+              child: Text(
+                l.grpTtlOldBuild,
+                style: TextStyle(fontSize: 12, color: context.z.textSecondary),
+              ),
             ),
           for (final (sec, label) in options)
             ListTile(

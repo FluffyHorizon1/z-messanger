@@ -65,29 +65,31 @@ void main() {
     await v.db.close();
   });
 
-  test('kvScan returns one family, and a prefix underscore is literal',
-      () async {
-    final v = await open();
-    await v.kvPut('cdev_a', 'A', sensitive: false);
-    await v.kvPut('cdev_b', 'B', sensitive: false);
-    await v.kvPut('cdev_pq_a', 'PQ', sensitive: false);
-    // 'X' where the prefix has '_': a LIKE wildcard would have matched it.
-    // Sealed, because it is not a key `Vault.plainKeys` allows in the clear
-    // and the escape it is here to prove works the same in either class.
-    await v.kvPut('cdevXa', 'not this one');
-    await v.kvPut('other_a', 'no');
-    await v.kvPut('cdev_sealed', 'S'); // sealed rows come back unsealed too
-    final scan = await v.kvScan('cdev_');
-    expect(scan, {
-      'cdev_a': 'A',
-      'cdev_b': 'B',
-      'cdev_pq_a': 'PQ',
-      'cdev_sealed': 'S',
-    });
-    expect(await v.kvScanMany(['cdev_', 'other_']), hasLength(5));
-    expect(await v.kvScan('nothing_'), isEmpty);
-    await v.db.close();
-  });
+  test(
+    'kvScan returns one family, and a prefix underscore is literal',
+    () async {
+      final v = await open();
+      await v.kvPut('cdev_a', 'A', sensitive: false);
+      await v.kvPut('cdev_b', 'B', sensitive: false);
+      await v.kvPut('cdev_pq_a', 'PQ', sensitive: false);
+      // 'X' where the prefix has '_': a LIKE wildcard would have matched it.
+      // Sealed, because it is not a key `Vault.plainKeys` allows in the clear
+      // and the escape it is here to prove works the same in either class.
+      await v.kvPut('cdevXa', 'not this one');
+      await v.kvPut('other_a', 'no');
+      await v.kvPut('cdev_sealed', 'S'); // sealed rows come back unsealed too
+      final scan = await v.kvScan('cdev_');
+      expect(scan, {
+        'cdev_a': 'A',
+        'cdev_b': 'B',
+        'cdev_pq_a': 'PQ',
+        'cdev_sealed': 'S',
+      });
+      expect(await v.kvScanMany(['cdev_', 'other_']), hasLength(5));
+      expect(await v.kvScan('nothing_'), isEmpty);
+      await v.db.close();
+    },
+  );
 
   test('kvGetMany reads several keys at one moment', () async {
     final v = await open();
@@ -99,14 +101,20 @@ void main() {
     await v.kvPut('twin', 'sealed');
     await v.db.insert('kv', {'k': 'p:twin', 'v': 'plain'});
     expect(
-        await v.kvGetMany(
-            ['own_list_v', 'own_list_h', 'sealed_one', 'twin', 'absent']),
-        {
-          'own_list_v': '1',
-          'own_list_h': 'h1',
-          'sealed_one': 's1',
-          'twin': 'sealed',
-        });
+      await v.kvGetMany([
+        'own_list_v',
+        'own_list_h',
+        'sealed_one',
+        'twin',
+        'absent',
+      ]),
+      {
+        'own_list_v': '1',
+        'own_list_h': 'h1',
+        'sealed_one': 's1',
+        'twin': 'sealed',
+      },
+    );
     expect(await v.kvGetMany(const []), isEmpty);
 
     // Asked for between the two writes of one transaction, it waits for the
@@ -119,8 +127,11 @@ void main() {
       await v.kvPut('own_list_h', 'h2', sensitive: false, txn: txn);
     });
     expect(await read, {'own_list_v': '2', 'own_list_h': 'h2'});
-    expect((await v.db.query('kv', where: "k LIKE 'p:own_list_%'")).length, 2,
-        reason: 'written in the plain class, as kvPut writes them');
+    expect(
+      (await v.db.query('kv', where: "k LIKE 'p:own_list_%'")).length,
+      2,
+      reason: 'written in the plain class, as kvPut writes them',
+    );
     await v.db.close();
   });
 
@@ -132,16 +143,17 @@ void main() {
     final identity = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(identity.toJson()));
     var svc = await ChatService.init(
-        vault: vault,
-        identity: identity,
-        displayName: 'me',
-        transport:
-            Transport(identity: identity, serverUrl: 'ws://127.0.0.1:1'));
+      vault: vault,
+      identity: identity,
+      displayName: 'me',
+      transport: Transport(identity: identity, serverUrl: 'ws://127.0.0.1:1'),
+    );
     final chats = <String>[];
     for (var i = 0; i < 4; i++) {
       final peer = await ZIdentity.generate();
-      final c = await svc
-          .addContactFromCode((await peer.bundle(displayName: 'p$i')).encode());
+      final c = await svc.addContactFromCode(
+        (await peer.bundle(displayName: 'p$i')).encode(),
+      );
       chats.add(c.rid);
     }
     final batch = vault.db.batch();
@@ -163,10 +175,16 @@ void main() {
     await batch.commit(noResult: true);
     // chats[0]: never opened. [1]: opened half way. [2]: opened after
     // everything. [3]: opened before anything.
-    await vault.kvPut('last_open_${chats[1]}', '${1000 + 20 + 10}',
-        sensitive: false);
-    await vault.kvPut('last_open_${chats[2]}', '${1000 + 60}',
-        sensitive: false);
+    await vault.kvPut(
+      'last_open_${chats[1]}',
+      '${1000 + 20 + 10}',
+      sensitive: false,
+    );
+    await vault.kvPut(
+      'last_open_${chats[2]}',
+      '${1000 + 60}',
+      sensitive: false,
+    );
     await vault.kvPut('last_open_${chats[3]}', '1', sensitive: false);
 
     // Cold start: the counts are computed by the service's single query.
@@ -175,24 +193,28 @@ void main() {
     await vault.db.close();
     vault = await Vault.open(rootOverride: dir);
     svc = await ChatService.init(
-        vault: vault,
-        identity: identity,
-        displayName: 'me',
-        transport:
-            Transport(identity: identity, serverUrl: 'ws://127.0.0.1:1'));
+      vault: vault,
+      identity: identity,
+      displayName: 'me',
+      transport: Transport(identity: identity, serverUrl: 'ws://127.0.0.1:1'),
+    );
 
     for (final rid in chats) {
       final lastOpen =
           int.tryParse(await vault.kvGet('last_open_$rid') ?? '0') ?? 0;
       final perChat = (await vault.db.rawQuery(
-              'SELECT COUNT(*) AS n FROM messages WHERE rid = ? AND '
-              'outgoing = 0 AND ts_ms > ? AND kind != ?',
-              [rid, lastOpen, 'system']))
+        'SELECT COUNT(*) AS n FROM messages WHERE rid = ? AND '
+        'outgoing = 0 AND ts_ms > ? AND kind != ?',
+        [rid, lastOpen, 'system'],
+      ))
           .first['n'] as int;
       expect(svc.unread[rid], perChat, reason: rid);
     }
-    expect(svc.unread[chats[0]], 14,
-        reason: 'never opened: every inbound non-system message');
+    expect(
+      svc.unread[chats[0]],
+      14,
+      reason: 'never opened: every inbound non-system message',
+    );
     expect(svc.unread[chats[2]], 0, reason: 'opened after everything');
     svc.dispose();
     await svc.transport.stop();

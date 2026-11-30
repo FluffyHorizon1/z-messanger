@@ -93,10 +93,11 @@ class ScreenSecurity {
   bool? _told;
 
   bool get _wanted => screenSecureFor(
-      platform: _platform ?? defaultTargetPlatform,
-      vaultOpen: _vaultOpen,
-      setting: prefs.screenSecurity,
-      passphraseShown: _passphraseShown);
+        platform: _platform ?? defaultTargetPlatform,
+        vaultOpen: _vaultOpen,
+        setting: prefs.screenSecurity,
+        passphraseShown: _passphraseShown,
+      );
 
   /// The vault is open: from here on the window is kept from capture
   /// (unless the setting is off). Awaited before anything from the vault is

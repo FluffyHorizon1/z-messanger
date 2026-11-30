@@ -17,7 +17,7 @@ import 'package:z_protocol/z_protocol.dart';
 final List<Uint8List> _smallOrderX = () {
   Uint8List hex(String s) => Uint8List.fromList([
         for (var i = 0; i < s.length; i += 2)
-          int.parse(s.substring(i, i + 2), radix: 16)
+          int.parse(s.substring(i, i + 2), radix: 16),
       ]);
   final canonical = [
     '0000000000000000000000000000000000000000000000000000000000000000',
@@ -46,22 +46,33 @@ void main() {
       final edSeed = randomBytes(32);
       me = await ZIdentity.fromSeeds(edSeed: edSeed, xSeed: randomBytes(32));
       pq = await HybridKeyPair.fromSeeds(
-          edSeed: edSeed, mlSeed: randomBytes(32));
-      code = await ContactBundleV3.forIdentity(me, pq.publicKey,
-          displayName: 'Finn');
+        edSeed: edSeed,
+        mlSeed: randomBytes(32),
+      );
+      code = await ContactBundleV3.forIdentity(
+        me,
+        pq.publicKey,
+        displayName: 'Finn',
+      );
     });
 
     test('it fits in a QR, which is the entire point', () {
       final s = code.encode();
-      expect(s, startsWith('zc1.'),
-          reason: 'the emitted code is a v1 code carrying one extra member, '
-              'so every build already in the field can still read it');
+      expect(
+        s,
+        startsWith('zc1.'),
+        reason: 'the emitted code is a v1 code carrying one extra member, '
+            'so every build already in the field can still read it',
+      );
       // A comfortable QR is a few hundred bytes; the key this commits to is
       // 1952 on its own, and a full hybrid account code would be ~7.4 KB.
       // ADR 0027's signature over the commitment is 64 bytes more, ~130
       // characters once encoded: 500 for this code, from 370.
-      expect(s.length, lessThan(520),
-          reason: 'encoded v3 code must stay scannable');
+      expect(
+        s.length,
+        lessThan(520),
+        reason: 'encoded v3 code must stay scannable',
+      );
       expect(code.pqCommit.length, 32);
     });
 
@@ -83,16 +94,26 @@ void main() {
       // A different post-quantum key under the same classical identity — the
       // substitution the commitment exists to catch.
       final other = await HybridKeyPair.fromSeeds(
-          edSeed: me.edSeed, mlSeed: randomBytes(32));
-      expect(await code.acceptsPqKey(other.publicKey), isFalse,
-          reason: 'a substituted ML-DSA key must not be accepted');
+        edSeed: me.edSeed,
+        mlSeed: randomBytes(32),
+      );
+      expect(
+        await code.acceptsPqKey(other.publicKey),
+        isFalse,
+        reason: 'a substituted ML-DSA key must not be accepted',
+      );
 
       // The right post-quantum key under a different classical identity.
       final stranger = await HybridKeyPair.generate();
       final mixed = HybridPublicKey(
-          edPub: stranger.publicKey.edPub, mlPub: pq.publicKey.mlPub);
-      expect(await code.acceptsPqKey(mixed), isFalse,
-          reason: 'the halves must belong to the same identity');
+        edPub: stranger.publicKey.edPub,
+        mlPub: pq.publicKey.mlPub,
+      );
+      expect(
+        await code.acceptsPqKey(mixed),
+        isFalse,
+        reason: 'the halves must belong to the same identity',
+      );
     });
 
     test(
@@ -101,22 +122,27 @@ void main() {
       String bend(String c) {
         final j = jsonDecode(utf8.decode(unb64url(c.substring(4))))
             as Map<String, Object?>;
-        final bent = Uint8List.fromList(unb64(j['pqc'] as String))
-          ..[0] ^= 0x01;
+        final bent = Uint8List.fromList(unb64(j['pqc'] as String))..[0] ^= 0x01;
         j['pqc'] = b64(bent);
         return 'zc1.${b64url(utf8.encode(jsonEncode(j)))}';
       }
 
       // ADR 0027: the code signs its commitment, so altering it is caught
       // at decode like any other tampering.
-      expect(() => ContactBundleV3.decode(bend(code.encode())),
-          throwsFormatException);
+      expect(
+        () => ContactBundleV3.decode(bend(code.encode())),
+        throwsFormatException,
+      );
       // A code from before ADR 0027 carries no such signature — the binding
       // signature covers the X25519 key, not the commitment — so it still
       // decodes, and then no key on earth satisfies it, which is the correct
       // failure: refuse the identity rather than fall back to classical.
-      final unsigned = await ContactBundleV3.forIdentity(me, pq.publicKey,
-          displayName: 'Finn', signCommitment: false);
+      final unsigned = await ContactBundleV3.forIdentity(
+        me,
+        pq.publicKey,
+        displayName: 'Finn',
+        signCommitment: false,
+      );
       final parsed = await ContactBundleV3.decode(bend(unsigned.encode()));
       expect(parsed.commitSigned, isFalse);
       expect(await parsed.acceptsPqKey(pq.publicKey), isFalse);
@@ -127,9 +153,10 @@ void main() {
           as Map<String, Object?>;
       j['x'] = b64((await ZIdentity.generate()).xPub);
       expect(
-          () => ContactBundleV3.decode(
-              'zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
-          throwsFormatException);
+        () =>
+            ContactBundleV3.decode('zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
+        throwsFormatException,
+      );
     });
 
     test('a v3 code with no commitment is refused, not downgraded', () async {
@@ -140,38 +167,49 @@ void main() {
       j['v'] = 3;
       j.remove('pqc');
       expect(
-          () => ContactBundleV3.decode(
-              'zc3.${b64url(utf8.encode(jsonEncode(j)))}'),
-          throwsFormatException);
+        () =>
+            ContactBundleV3.decode('zc3.${b64url(utf8.encode(jsonEncode(j)))}'),
+        throwsFormatException,
+      );
     });
 
-    test('a client already in the field can still read the emitted code',
-        () async {
-      // The whole reason the commitment rides in a v1 code rather than behind
-      // a zc3. prefix. PROTOCOL §14: a new optional member is compatible
-      // evolution; a new prefix is a flag day, and every build in the field
-      // rejects zc3. outright.
-      final emitted = code.encode();
-      final old = await ContactBundle.decode(emitted); // the v1 decoder
-      expect(old.edPub, me.edPub);
-      expect(old.xPub, me.xPub);
-      expect(old.displayName, 'Finn');
-      expect(await old.verify(), isTrue);
+    test(
+      'a client already in the field can still read the emitted code',
+      () async {
+        // The whole reason the commitment rides in a v1 code rather than behind
+        // a zc3. prefix. PROTOCOL §14: a new optional member is compatible
+        // evolution; a new prefix is a flag day, and every build in the field
+        // rejects zc3. outright.
+        final emitted = code.encode();
+        final old = await ContactBundle.decode(emitted); // the v1 decoder
+        expect(old.edPub, me.edPub);
+        expect(old.xPub, me.xPub);
+        expect(old.displayName, 'Finn');
+        expect(await old.verify(), isTrue);
 
-      // …while the strict form is not readable by that decoder at all.
-      expect(() => ContactBundle.decode(code.encodeStrict()),
-          throwsFormatException);
-      // Both forms carry the same commitment to a v3 client.
-      expect((await ContactBundleV3.decode(code.encodeStrict())).pqCommit,
-          (await ContactBundleV3.decode(emitted)).pqCommit);
-    });
+        // …while the strict form is not readable by that decoder at all.
+        expect(
+          () => ContactBundle.decode(code.encodeStrict()),
+          throwsFormatException,
+        );
+        // Both forms carry the same commitment to a v3 client.
+        expect(
+          (await ContactBundleV3.decode(code.encodeStrict())).pqCommit,
+          (await ContactBundleV3.decode(emitted)).pqCommit,
+        );
+      },
+    );
 
-    test('a hybrid key that is not this identity cannot be committed to',
-        () async {
-      final stranger = await HybridKeyPair.generate();
-      expect(() => ContactBundleV3.forIdentity(me, stranger.publicKey),
-          throwsFormatException);
-    });
+    test(
+      'a hybrid key that is not this identity cannot be committed to',
+      () async {
+        final stranger = await HybridKeyPair.generate();
+        expect(
+          () => ContactBundleV3.forIdentity(me, stranger.publicKey),
+          throwsFormatException,
+        );
+      },
+    );
   });
 
   group('an account-anchored code (18.7)', () {
@@ -190,16 +228,21 @@ void main() {
 
     setUpAll(() async {
       final rootSeed = randomBytes(32);
-      root =
-          await ZIdentity.fromSeeds(edSeed: rootSeed, xSeed: randomBytes(32));
+      root = await ZIdentity.fromSeeds(
+        edSeed: rootSeed,
+        xSeed: randomBytes(32),
+      );
       accountPq = await HybridKeyPair.fromSeeds(
-          edSeed: rootSeed, mlSeed: randomBytes(32));
+        edSeed: rootSeed,
+        mlSeed: randomBytes(32),
+      );
       account = await AccountIdentity.fromV1(root);
       laptop = await ZIdentity.generate();
       laptopCert = await account.signDeviceCert(
-          deviceEdPub: laptop.edPub,
-          deviceXPub: laptop.xPub,
-          deviceId: 'laptop');
+        deviceEdPub: laptop.edPub,
+        deviceXPub: laptop.xPub,
+        deviceId: 'laptop',
+      );
     });
 
     Future<ContactBundleV3> laptopCode() => ContactBundleV3.forIdentity(
@@ -210,35 +253,47 @@ void main() {
           cert: laptopCert,
         );
 
-    test('scanning a linked device yields the person, not the device',
-        () async {
-      final scanned = await scanContactCode((await laptopCode()).encode());
-      // The session still opens with the device that is actually reachable…
-      expect(scanned.classical.edPub, laptop.edPub);
-      expect(scanned.classical.xPub, laptop.xPub);
-      // …but the identity a human confirms is the account.
-      expect(scanned.accountEdPub, root.edPub);
-      expect(scanned.deviceCert!.deviceId, 'laptop');
-      expect(scanned.assurance, IdentityAssurance.pendingPostQuantum);
-    });
+    test(
+      'scanning a linked device yields the person, not the device',
+      () async {
+        final scanned = await scanContactCode((await laptopCode()).encode());
+        // The session still opens with the device that is actually reachable…
+        expect(scanned.classical.edPub, laptop.edPub);
+        expect(scanned.classical.xPub, laptop.xPub);
+        // …but the identity a human confirms is the account.
+        expect(scanned.accountEdPub, root.edPub);
+        expect(scanned.deviceCert!.deviceId, 'laptop');
+        expect(scanned.assurance, IdentityAssurance.pendingPostQuantum);
+      },
+    );
 
-    test('so the safety number is the same whichever device was scanned',
-        () async {
-      // The property the whole change exists for. Two people who verified on
-      // one pairing must not read different numbers because one of them
-      // happened to scan a laptop.
-      final other = await ZIdentity.generate();
-      final viaLaptop = await scanContactCode((await laptopCode()).encode());
-      final viaRoot = await scanContactCode(
-          (await ContactBundleV3.forIdentity(root, accountPq.publicKey))
-              .encode());
-      expect(await safetyNumber(other.edPub, viaLaptop.accountEdPub),
-          await safetyNumber(other.edPub, viaRoot.accountEdPub));
-      // And it is NOT the number the laptop's own key would have produced,
-      // which is what an unfixed client shows.
-      expect(await safetyNumber(other.edPub, viaLaptop.accountEdPub),
-          isNot(await safetyNumber(other.edPub, laptop.edPub)));
-    });
+    test(
+      'so the safety number is the same whichever device was scanned',
+      () async {
+        // The property the whole change exists for. Two people who verified on
+        // one pairing must not read different numbers because one of them
+        // happened to scan a laptop.
+        final other = await ZIdentity.generate();
+        final viaLaptop = await scanContactCode((await laptopCode()).encode());
+        final viaRoot = await scanContactCode(
+          (await ContactBundleV3.forIdentity(
+            root,
+            accountPq.publicKey,
+          ))
+              .encode(),
+        );
+        expect(
+          await safetyNumber(other.edPub, viaLaptop.accountEdPub),
+          await safetyNumber(other.edPub, viaRoot.accountEdPub),
+        );
+        // And it is NOT the number the laptop's own key would have produced,
+        // which is what an unfixed client shows.
+        expect(
+          await safetyNumber(other.edPub, viaLaptop.accountEdPub),
+          isNot(await safetyNumber(other.edPub, laptop.edPub)),
+        );
+      },
+    );
 
     test('the post-quantum commitment belongs to the account', () async {
       // Before 18.7 a linked device could not carry a commitment at all: the
@@ -253,9 +308,11 @@ void main() {
       final j = jsonDecode(utf8.decode(unb64url(good.substring(4))))
           as Map<String, Object?>;
       j.remove('cert');
-      expect(() => scanContactCode('zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
-          throwsFormatException,
-          reason: 'a claim without proof is an assertion');
+      expect(
+        () => scanContactCode('zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
+        throwsFormatException,
+        reason: 'a claim without proof is an assertion',
+      );
     });
 
     test("someone else's certificate does not make you them", () async {
@@ -269,73 +326,99 @@ void main() {
       j['ed'] = b64(attacker.edPub);
       j['x'] = b64(attacker.xPub);
       j['sig'] = b64(await attacker.bindingSignature()); // their own, valid
-      expect(() => scanContactCode('zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
-          throwsFormatException,
-          reason: 'the certificate must be FOR the device in the code');
+      expect(
+        () => scanContactCode('zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
+        throwsFormatException,
+        reason: 'the certificate must be FOR the device in the code',
+      );
     });
 
     test('a certificate signed by a different account is refused', () async {
       final stranger = await AccountIdentity.fromV1(await ZIdentity.generate());
       final forged = await stranger.signDeviceCert(
-          deviceEdPub: laptop.edPub,
-          deviceXPub: laptop.xPub,
-          deviceId: 'laptop');
-      // Built by hand: `forIdentity` refuses to assemble this at all.
-      expect(
-          () => ContactBundleV3.forIdentity(laptop, accountPq.publicKey,
-              accountEdPub: root.edPub, cert: forged),
-          throwsFormatException);
-      final j = jsonDecode(
-              utf8.decode(unb64url((await laptopCode()).encode().substring(4))))
-          as Map<String, Object?>;
-      j['cert'] = forged.toJson();
-      expect(() => scanContactCode('zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
-          throwsFormatException);
-    });
-
-    test('a legacy record cannot stand in for an account endorsement',
-        () async {
-      // The legacy rule is "the device key IS the account key" — exactly what
-      // an account-anchored code is not. Allowing one here would let a v1
-      // binding signature pass as an account's endorsement of a device it
-      // never signed for.
-      final j = jsonDecode(
-              utf8.decode(unb64url((await laptopCode()).encode().substring(4))))
-          as Map<String, Object?>;
-      j['cert'] = DeviceCertificate(
         deviceEdPub: laptop.edPub,
         deviceXPub: laptop.xPub,
-        deviceId: 'legacy-v1',
-        sig: await laptop.bindingSignature(),
-        legacy: true,
-      ).toJson();
-      expect(() => scanContactCode('zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
-          throwsFormatException);
-    });
-
-    test('stripping the anchor cannot silently reduce it to a device',
-        () async {
-      // `acct` without `pqc` must not fall through to the v1 decoder, which
-      // ignores members it does not know — that would turn the person back
-      // into the laptop without anything failing.
+        deviceId: 'laptop',
+      );
+      // Built by hand: `forIdentity` refuses to assemble this at all.
+      expect(
+        () => ContactBundleV3.forIdentity(
+          laptop,
+          accountPq.publicKey,
+          accountEdPub: root.edPub,
+          cert: forged,
+        ),
+        throwsFormatException,
+      );
       final j = jsonDecode(
-              utf8.decode(unb64url((await laptopCode()).encode().substring(4))))
-          as Map<String, Object?>;
-      j.remove('pqc');
-      expect(() => scanContactCode('zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
-          throwsFormatException);
+        utf8.decode(
+          unb64url((await laptopCode()).encode().substring(4)),
+        ),
+      ) as Map<String, Object?>;
+      j['cert'] = forged.toJson();
+      expect(
+        () => scanContactCode('zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
+        throwsFormatException,
+      );
     });
 
-    test('a client already in the field still reads it as the device',
-        () async {
-      // The compatibility bargain. An old client cannot learn the account —
-      // it has no idea `acct` exists — so it does what it does today and adds
-      // the device. That is not a regression; it is exactly the behaviour
-      // being replaced, and nothing about it breaks.
-      final old = await ContactBundle.decode((await laptopCode()).encode());
-      expect(old.edPub, laptop.edPub);
-      expect(await old.verify(), isTrue);
-    });
+    test(
+      'a legacy record cannot stand in for an account endorsement',
+      () async {
+        // The legacy rule is "the device key IS the account key" — exactly what
+        // an account-anchored code is not. Allowing one here would let a v1
+        // binding signature pass as an account's endorsement of a device it
+        // never signed for.
+        final j = jsonDecode(
+          utf8.decode(
+            unb64url((await laptopCode()).encode().substring(4)),
+          ),
+        ) as Map<String, Object?>;
+        j['cert'] = DeviceCertificate(
+          deviceEdPub: laptop.edPub,
+          deviceXPub: laptop.xPub,
+          deviceId: 'legacy-v1',
+          sig: await laptop.bindingSignature(),
+          legacy: true,
+        ).toJson();
+        expect(
+          () => scanContactCode('zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
+          throwsFormatException,
+        );
+      },
+    );
+
+    test(
+      'stripping the anchor cannot silently reduce it to a device',
+      () async {
+        // `acct` without `pqc` must not fall through to the v1 decoder, which
+        // ignores members it does not know — that would turn the person back
+        // into the laptop without anything failing.
+        final j = jsonDecode(
+          utf8.decode(
+            unb64url((await laptopCode()).encode().substring(4)),
+          ),
+        ) as Map<String, Object?>;
+        j.remove('pqc');
+        expect(
+          () => scanContactCode('zc1.${b64url(utf8.encode(jsonEncode(j)))}'),
+          throwsFormatException,
+        );
+      },
+    );
+
+    test(
+      'a client already in the field still reads it as the device',
+      () async {
+        // The compatibility bargain. An old client cannot learn the account —
+        // it has no idea `acct` exists — so it does what it does today and adds
+        // the device. That is not a regression; it is exactly the behaviour
+        // being replaced, and nothing about it breaks.
+        final old = await ContactBundle.decode((await laptopCode()).encode());
+        expect(old.edPub, laptop.edPub);
+        expect(await old.verify(), isTrue);
+      },
+    );
 
     test('a root device does not pay for what it does not need', () async {
       // Account and device are the same identity there, so saying so twice
@@ -356,23 +439,38 @@ void main() {
         'v1 reports classical, v3 reports pending, and the difference is '
         'visible to the caller', () async {
       final edSeed = randomBytes(32);
-      final id =
-          await ZIdentity.fromSeeds(edSeed: edSeed, xSeed: randomBytes(32));
+      final id = await ZIdentity.fromSeeds(
+        edSeed: edSeed,
+        xSeed: randomBytes(32),
+      );
       final pq = await HybridKeyPair.fromSeeds(
-          edSeed: edSeed, mlSeed: randomBytes(32));
+        edSeed: edSeed,
+        mlSeed: randomBytes(32),
+      );
 
-      final v1 =
-          await scanContactCode((await id.bundle(displayName: 'Old')).encode());
+      final v1 = await scanContactCode(
+        (await id.bundle(displayName: 'Old')).encode(),
+      );
       expect(v1.assurance, IdentityAssurance.classical);
-      expect(v1.v3, isNull,
-          reason: 'nothing post-quantum was promised, so nothing is pending');
+      expect(
+        v1.v3,
+        isNull,
+        reason: 'nothing post-quantum was promised, so nothing is pending',
+      );
 
-      final v3 = await scanContactCode((await ContactBundleV3.forIdentity(
-              id, pq.publicKey,
-              displayName: 'New'))
-          .encode());
-      expect(v3.assurance, IdentityAssurance.pendingPostQuantum,
-          reason: 'the key is committed to but has not arrived yet');
+      final v3 = await scanContactCode(
+        (await ContactBundleV3.forIdentity(
+          id,
+          pq.publicKey,
+          displayName: 'New',
+        ))
+            .encode(),
+      );
+      expect(
+        v3.assurance,
+        IdentityAssurance.pendingPostQuantum,
+        reason: 'the key is committed to but has not arrived yet',
+      );
       expect(v3.v3, isNotNull);
       expect(await v3.classical.routingId(), await id.routingId());
 
@@ -394,14 +492,22 @@ void main() {
       // (§8), so the person who wrote the code cannot make it safe for the
       // people who will write to them by signing it.
       final edSeed = randomBytes(32);
-      final id =
-          await ZIdentity.fromSeeds(edSeed: edSeed, xSeed: randomBytes(32));
+      final id = await ZIdentity.fromSeeds(
+        edSeed: edSeed,
+        xSeed: randomBytes(32),
+      );
       final pq = await HybridKeyPair.fromSeeds(
-          edSeed: edSeed, mlSeed: randomBytes(32));
+        edSeed: edSeed,
+        mlSeed: randomBytes(32),
+      );
       final ed = await Ed25519().newKeyPairFromSeed(edSeed);
-      Future<Uint8List> bind(Uint8List x) async => Uint8List.fromList((await Ed25519()
-              .sign([...utf8.encode(bindContext), ...x], keyPair: ed))
-          .bytes);
+      Future<Uint8List> bind(Uint8List x) async => Uint8List.fromList(
+            (await Ed25519().sign([
+              ...utf8.encode(bindContext),
+              ...x,
+            ], keyPair: ed))
+                .bytes,
+          );
       // The code with `x` replaced and the binding signature made over the
       // replacement by the code's own key: everything else about it holds.
       Future<String> withX(String code, Uint8List x) async {
@@ -413,8 +519,11 @@ void main() {
       }
 
       final v1 = (await id.bundle(displayName: 'Mal')).encode();
-      final v3 = (await ContactBundleV3.forIdentity(id, pq.publicKey,
-              displayName: 'Mal'))
+      final v3 = (await ContactBundleV3.forIdentity(
+        id,
+        pq.publicKey,
+        displayName: 'Mal',
+      ))
           .encode();
       // The control: a strong key put in the same way is read, so what
       // refuses the rest is the key and nothing else about the edit.
@@ -426,15 +535,24 @@ void main() {
       for (final weak in _smallOrderX) {
         for (final code in [v1, v3]) {
           await expectLater(
-              scanContactCode(await withX(code, weak)),
-              throwsA(isA<FormatException>().having((e) => e.message,
-                  'message', contains('not a strong X25519 key'))),
-              reason: '${code.substring(0, 4)} ${b64(weak)}');
+            scanContactCode(await withX(code, weak)),
+            throwsA(
+              isA<FormatException>().having(
+                (e) => e.message,
+                'message',
+                contains('not a strong X25519 key'),
+              ),
+            ),
+            reason: '${code.substring(0, 4)} ${b64(weak)}',
+          );
         }
         // The doors that hold a bundle rather than a code — a request, a
         // restored backup, a group's member list — verify it, and it fails.
         final bundle = ContactBundle(
-            edPub: id.edPub, xPub: weak, bindingSig: await bind(weak));
+          edPub: id.edPub,
+          xPub: weak,
+          bindingSig: await bind(weak),
+        );
         expect(await bundle.verify(), isFalse, reason: b64(weak));
       }
     });
@@ -445,10 +563,14 @@ void main() {
   group('the in-band delivery', () {
     test('a pqid message carries the key the commitment expects', () async {
       final edSeed = randomBytes(32);
-      final id =
-          await ZIdentity.fromSeeds(edSeed: edSeed, xSeed: randomBytes(32));
+      final id = await ZIdentity.fromSeeds(
+        edSeed: edSeed,
+        xSeed: randomBytes(32),
+      );
       final pq = await HybridKeyPair.fromSeeds(
-          edSeed: edSeed, mlSeed: randomBytes(32));
+        edSeed: edSeed,
+        mlSeed: randomBytes(32),
+      );
       final code = await ContactBundleV3.forIdentity(id, pq.publicKey);
 
       final inner = InnerMessage.pqIdentity('m1', 1, pq.publicKey.mlPub);
@@ -457,17 +579,25 @@ void main() {
       expect(wire.data['alg'], 'ML-DSA-65');
 
       final delivered = HybridPublicKey(
-          edPub: id.edPub, mlPub: unb64(wire.data['pk'] as String));
+        edPub: id.edPub,
+        mlPub: unb64(wire.data['pk'] as String),
+      );
       expect(await code.acceptsPqKey(delivered), isTrue);
 
       // And the same message carrying somebody else's key does not pass.
       final impostor = await HybridKeyPair.generate();
       final forged = InnerMessage.fromBytes(
-          InnerMessage.pqIdentity('m2', 2, impostor.publicKey.mlPub).toBytes());
+        InnerMessage.pqIdentity('m2', 2, impostor.publicKey.mlPub).toBytes(),
+      );
       expect(
-          await code.acceptsPqKey(HybridPublicKey(
-              edPub: id.edPub, mlPub: unb64(forged.data['pk'] as String))),
-          isFalse);
+        await code.acceptsPqKey(
+          HybridPublicKey(
+            edPub: id.edPub,
+            mlPub: unb64(forged.data['pk'] as String),
+          ),
+        ),
+        isFalse,
+      );
     });
   });
 }
@@ -488,18 +618,28 @@ void _deviceListSignatureAndSafetyNumber() {
       devices = [account.deviceCert];
       for (final name in ['laptop', 'tablet']) {
         final d = await ZIdentity.generate();
-        devices.add(await account.signDeviceCert(
-            deviceEdPub: d.edPub, deviceXPub: d.xPub, deviceId: name));
+        devices.add(
+          await account.signDeviceCert(
+            deviceEdPub: d.edPub,
+            deviceXPub: d.xPub,
+            deviceId: name,
+          ),
+        );
       }
       list = await account.signDeviceList(devices, 3);
     });
 
     test('it covers the same bytes the classical signature does', () async {
-      final s =
-          await HybridDeviceListSignature.sign(accountKey: pq, list: list);
+      final s = await HybridDeviceListSignature.sign(
+        accountKey: pq,
+        list: list,
+      );
       expect(await s.verifies(list, pq.publicKey.mlPub), isTrue);
-      expect(await list.verify(), isTrue,
-          reason: 'and the list itself is untouched');
+      expect(
+        await list.verify(),
+        isTrue,
+        reason: 'and the list itself is untouched',
+      );
     });
 
     test(
@@ -513,68 +653,95 @@ void _deviceListSignatureAndSafetyNumber() {
       // pass and the honest device would be silently excluded.
       final subset = devices.sublist(0, 2);
       final excluded = await account.signDeviceList(subset, 3);
-      expect(await excluded.verify(), isTrue,
-          reason: 'classically it is a perfectly good list');
+      expect(
+        await excluded.verify(),
+        isTrue,
+        reason: 'classically it is a perfectly good list',
+      );
       for (final d in subset) {
-        expect(await d.verify(account.accountEdPub), isTrue,
-            reason: 'and every certificate in it is genuine');
+        expect(
+          await d.verify(account.accountEdPub),
+          isTrue,
+          reason: 'and every certificate in it is genuine',
+        );
       }
       // But the account never signed THIS SET post-quantum.
-      final s =
-          await HybridDeviceListSignature.sign(accountKey: pq, list: list);
+      final s = await HybridDeviceListSignature.sign(
+        accountKey: pq,
+        list: list,
+      );
       expect(await s.verifies(excluded, pq.publicKey.mlPub), isFalse);
     });
 
     test('a rollback to an earlier version breaks it too', () async {
       final older = await account.signDeviceList(devices, 2);
-      final s =
-          await HybridDeviceListSignature.sign(accountKey: pq, list: list);
+      final s = await HybridDeviceListSignature.sign(
+        accountKey: pq,
+        list: list,
+      );
       expect(await s.verifies(older, pq.publicKey.mlPub), isFalse);
       // And a signature genuinely made at v2 does not pass for v3, so an old
       // one cannot be replayed onto the current set.
-      final old =
-          await HybridDeviceListSignature.sign(accountKey: pq, list: older);
+      final old = await HybridDeviceListSignature.sign(
+        accountKey: pq,
+        list: older,
+      );
       expect(await old.verifies(list, pq.publicKey.mlPub), isFalse);
     });
 
     test('another account cannot sign for this one', () async {
       final stranger = await HybridKeyPair.generate();
       expect(
-          () =>
-              HybridDeviceListSignature.sign(accountKey: stranger, list: list),
-          throwsA(isA<HybridFormatException>()));
+        () => HybridDeviceListSignature.sign(accountKey: stranger, list: list),
+        throwsA(isA<HybridFormatException>()),
+      );
       // Nor does a genuine signature of theirs verify against this list.
-      final s =
-          await HybridDeviceListSignature.sign(accountKey: pq, list: list);
+      final s = await HybridDeviceListSignature.sign(
+        accountKey: pq,
+        list: list,
+      );
       expect(await s.verifies(list, stranger.publicKey.mlPub), isFalse);
     });
 
     test('a bent signature is refused, not merely unequal', () async {
-      final s =
-          await HybridDeviceListSignature.sign(accountKey: pq, list: list);
+      final s = await HybridDeviceListSignature.sign(
+        accountKey: pq,
+        list: list,
+      );
       final bent = Uint8List.fromList(s.mlSig)..[0] ^= 0x01;
       final tampered = HybridDeviceListSignature(
-          accountEdPub: s.accountEdPub, version: s.version, mlSig: bent);
+        accountEdPub: s.accountEdPub,
+        version: s.version,
+        mlSig: bent,
+      );
       expect(await tampered.verifies(list, pq.publicKey.mlPub), isFalse);
     });
 
     test('a truncated signature does not parse at all', () async {
-      final s =
-          await HybridDeviceListSignature.sign(accountKey: pq, list: list);
+      final s = await HybridDeviceListSignature.sign(
+        accountKey: pq,
+        list: list,
+      );
       final j = s.toJson();
       j['mlsig'] = b64(Uint8List.fromList(s.mlSig.sublist(0, 100)));
-      expect(() => HybridDeviceListSignature.fromJson(j),
-          throwsA(isA<HybridFormatException>()),
-          reason: 'a short signature must never reach a verifier that could '
-              'return false and be retried');
+      expect(
+        () => HybridDeviceListSignature.fromJson(j),
+        throwsA(isA<HybridFormatException>()),
+        reason: 'a short signature must never reach a verifier that could '
+            'return false and be retried',
+      );
       j.remove('mlsig');
-      expect(() => HybridDeviceListSignature.fromJson(j),
-          throwsA(isA<HybridFormatException>()));
+      expect(
+        () => HybridDeviceListSignature.fromJson(j),
+        throwsA(isA<HybridFormatException>()),
+      );
     });
 
     test('it round-trips through JSON', () async {
-      final s =
-          await HybridDeviceListSignature.sign(accountKey: pq, list: list);
+      final s = await HybridDeviceListSignature.sign(
+        accountKey: pq,
+        list: list,
+      );
       final back = HybridDeviceListSignature.fromJson(s.toJson());
       expect(back.version, s.version);
       expect(back.accountEdPub, s.accountEdPub);
@@ -587,8 +754,10 @@ void _deviceListSignatureAndSafetyNumber() {
       // envelope it travels in cannot leak a device count.
       final one = await account.signDeviceList([devices.first], 3);
       final a = await HybridDeviceListSignature.sign(accountKey: pq, list: one);
-      final b =
-          await HybridDeviceListSignature.sign(accountKey: pq, list: list);
+      final b = await HybridDeviceListSignature.sign(
+        accountKey: pq,
+        list: list,
+      );
       expect(jsonEncode(a.toJson()).length, jsonEncode(b.toJson()).length);
     });
   });
@@ -613,8 +782,9 @@ void _deviceListSignatureAndSafetyNumber() {
       // It depends on the post-quantum halves, which is the entire point: a
       // substituted ML-DSA key changes the number two people read aloud.
       final bPqSwapped = HybridPublicKey(
-          edPub: b.publicKey.edPub,
-          mlPub: (await HybridKeyPair.generate()).publicKey.mlPub);
+        edPub: b.publicKey.edPub,
+        mlPub: (await HybridKeyPair.generate()).publicKey.mlPub,
+      );
       expect(await safetyNumberV3(a.publicKey, bPqSwapped), isNot(ab));
 
       // …and on the classical halves too.
@@ -644,18 +814,24 @@ void _deviceListSignatureAndSafetyNumber() {
       final lo = less ? a.edPub : b.edPub;
       final hi = less ? b.edPub : a.edPub;
       expect(
-          await safetyNumber(a.edPub, b.edPub),
-          await safetyNumberFromMaterial(Uint8List.fromList([...lo, ...hi]),
-              context: safetyContext));
+        await safetyNumber(a.edPub, b.edPub),
+        await safetyNumberFromMaterial(
+          Uint8List.fromList([...lo, ...hi]),
+          context: safetyContext,
+        ),
+      );
       // Pinned against a fixed pair too, so the ordering rule cannot drift in
       // both places at once.
       final x = Uint8List.fromList([1, 2, ...List.filled(30, 0)]);
       final y = Uint8List.fromList([1, 3, ...List.filled(30, 0)]);
       expect(
-          await safetyNumber(y, x),
-          await safetyNumberFromMaterial(Uint8List.fromList([...x, ...y]),
-              context: safetyContext),
-          reason: 'ordered by the first byte that differs, not the first byte');
+        await safetyNumber(y, x),
+        await safetyNumberFromMaterial(
+          Uint8List.fromList([...x, ...y]),
+          context: safetyContext,
+        ),
+        reason: 'ordered by the first byte that differs, not the first byte',
+      );
     });
   });
 }

@@ -81,8 +81,9 @@ Future<int> _freePort() async {
 Future<void> _healthy(int port) async {
   for (var i = 0; i < 100; i++) {
     try {
-      final res = await (await HttpClient()
-              .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+      final res = await (await HttpClient().getUrl(
+        Uri.parse('http://127.0.0.1:$port/health'),
+      ))
           .close();
       await res.drain<void>();
       if (res.statusCode == 200) return;
@@ -97,8 +98,10 @@ Future<void> _healthy(int port) async {
 // suite is about the owner's alarms, and counts what a device sends a
 // contact, so its devices answer within 300 ms, as every device did before
 // phase 41 — a receipt from the setup would otherwise land inside a count.
-const promptReceipts =
-    ReceiptTiming(floor: Duration.zero, ceiling: Duration(milliseconds: 300));
+const promptReceipts = ReceiptTiming(
+  floor: Duration.zero,
+  ceiling: Duration(milliseconds: 300),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -110,8 +113,9 @@ void main() {
   late Process log;
   late int logPort;
   late Uint8List logPub;
-  final logSeed =
-      Uint8List.fromList(List<int>.generate(32, (i) => (i * 5 + 17) & 0xff));
+  final logSeed = Uint8List.fromList(
+    List<int>.generate(32, (i) => (i * 5 + 17) & 0xff),
+  );
   final dirs = <String, Directory>{};
   final live = <ChatService>[];
 
@@ -145,21 +149,24 @@ void main() {
   setUpAll(() async {
     HttpOverrides.global = null;
     logPort = await _freePort();
-    log = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}kt',
-        environment: {
-          'KT_SEED': [
-            for (final b in logSeed) b.toRadixString(16).padLeft(2, '0')
-          ].join(),
-          'KT_EPHEMERAL': '1',
-          'KT_PORT': '$logPort',
-          // One log serves the whole file; its publish gates are not what
-          // this file checks.
-          'PUBLISH_PER_MIN': '1000000',
-          'PUBLISH_PER_MIN_TOTAL': '1000000',
-          'PUBLISH_PER_ACCT_PER_DAY': '1000000',
-          'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
-        });
+    log = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}kt',
+      environment: {
+        'KT_SEED': [
+          for (final b in logSeed) b.toRadixString(16).padLeft(2, '0'),
+        ].join(),
+        'KT_EPHEMERAL': '1',
+        'KT_PORT': '$logPort',
+        // One log serves the whole file; its publish gates are not what
+        // this file checks.
+        'PUBLISH_PER_MIN': '1000000',
+        'PUBLISH_PER_MIN_TOTAL': '1000000',
+        'PUBLISH_PER_ACCT_PER_DAY': '1000000',
+        'PUBLISH_NEW_ACCOUNTS_PER_MIN': '1000000',
+      },
+    );
     log.stdout.drain<void>();
     log.stderr.drain<void>();
     await _healthy(logPort);
@@ -171,13 +178,16 @@ void main() {
   // test's traffic has all been read.
   setUp(() async {
     relayPort = await _freePort();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: '$root${Platform.pathSeparator}server',
-        environment: {
-          'PORT': '$relayPort',
-          'LOG_LEVEL': 'silent',
-          'METRICS_TOKEN': 'z-apptest-metrics',
-        });
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '$root${Platform.pathSeparator}server',
+      environment: {
+        'PORT': '$relayPort',
+        'LOG_LEVEL': 'silent',
+        'METRICS_TOKEN': 'z-apptest-metrics',
+      },
+    );
     await _healthy(relayPort);
   });
 
@@ -211,8 +221,9 @@ void main() {
   /// [name]'s client: a new account the first time, the same vault after
   /// [stop].
   Future<ChatService> start(String name, {Duration? devlistGrace}) async {
-    final dir =
-        dirs[name] ??= await Directory.systemTemp.createTemp('z_alarm_$name');
+    final dir = dirs[name] ??= await Directory.systemTemp.createTemp(
+      'z_alarm_$name',
+    );
     final vault = await Vault.open(rootOverride: dir);
     final stored = await vault.kvGet('identity');
     final ZIdentity id;
@@ -221,49 +232,55 @@ void main() {
       await vault.kvPut('identity', jsonEncode(id.toJson()));
     } else {
       id = await ZIdentity.fromJson(
-          (jsonDecode(stored) as Map).cast<String, Object?>());
+        (jsonDecode(stored) as Map).cast<String, Object?>(),
+      );
     }
     final ready = Completer<ChatService>();
     ChatService? made;
-    runZonedGuarded(() async {
-      try {
-        final svc = await ChatService.init(
-          vault: vault,
-          identity: id,
-          displayName: name,
-          transport:
-              Transport(identity: id, serverUrl: 'ws://127.0.0.1:$relayPort'),
-          ktConfig: ktConfig(),
-          // These cases forge the account's lists by hand, at versions and
-          // in the shape they name: stage 1's, dual-signed. The account is
-          // kept there — ADR 0029's kill switch thrown — so that the move
-          // it would make by itself once every reader here has said it can
-          // read a v2-only list does not take a version or a shape from
-          // under them. What an alarm judges, a list that verifies under the
-          // account's key, does not depend on the shape:
-          // devlist_capability_test.dart 10 raises one after the move.
-          signDevlistV2Only: false,
-          receiptTiming: promptReceipts,
-        );
-        made = svc;
-        svc.devlistGrace = devlistGrace ?? grace;
-        // The log is checked when the test says so.
-        svc.kt.scheduled = false;
-        live.add(svc);
-        ready.complete(svc);
-      } catch (e, st) {
-        ready.completeError(e, st);
-      }
-    }, (e, st) {
-      final svc = made;
-      if (svc != null &&
-          stopped.contains(svc) &&
-          e is DatabaseException &&
-          e.isDatabaseClosedError()) {
-        return;
-      }
-      strays.add('$name: $e\n$st');
-    });
+    runZonedGuarded(
+      () async {
+        try {
+          final svc = await ChatService.init(
+            vault: vault,
+            identity: id,
+            displayName: name,
+            transport: Transport(
+              identity: id,
+              serverUrl: 'ws://127.0.0.1:$relayPort',
+            ),
+            ktConfig: ktConfig(),
+            // These cases forge the account's lists by hand, at versions and
+            // in the shape they name: stage 1's, dual-signed. The account is
+            // kept there — ADR 0029's kill switch thrown — so that the move
+            // it would make by itself once every reader here has said it can
+            // read a v2-only list does not take a version or a shape from
+            // under them. What an alarm judges, a list that verifies under the
+            // account's key, does not depend on the shape:
+            // devlist_capability_test.dart 10 raises one after the move.
+            signDevlistV2Only: false,
+            receiptTiming: promptReceipts,
+          );
+          made = svc;
+          svc.devlistGrace = devlistGrace ?? grace;
+          // The log is checked when the test says so.
+          svc.kt.scheduled = false;
+          live.add(svc);
+          ready.complete(svc);
+        } catch (e, st) {
+          ready.completeError(e, st);
+        }
+      },
+      (e, st) {
+        final svc = made;
+        if (svc != null &&
+            stopped.contains(svc) &&
+            e is DatabaseException &&
+            e.isDatabaseClosedError()) {
+          return;
+        }
+        strays.add('$name: $e\n$st');
+      },
+    );
     return ready.future;
   }
 
@@ -278,9 +295,11 @@ void main() {
     await svc.vault.db.close();
   }
 
-  Future<void> waitUntil(FutureOr<bool> Function() cond,
-      {required String what,
-      Duration timeout = const Duration(seconds: 60)}) async {
+  Future<void> waitUntil(
+    FutureOr<bool> Function() cond, {
+    required String what,
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!await cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -300,7 +319,9 @@ void main() {
   /// How many inner messages [svc] has read from [from]'s primary device.
   Future<int> readFrom(ChatService svc, String from) async {
     final rows = await svc.vault.db.rawQuery(
-        'SELECT COUNT(*) AS n FROM inbox_dedupe WHERE from_rid = ?', [from]);
+      'SELECT COUNT(*) AS n FROM inbox_dedupe WHERE from_rid = ?',
+      [from],
+    );
     return (rows.first['n'] as num).toInt();
   }
 
@@ -310,16 +331,20 @@ void main() {
   /// above. Absent means the scrape failed (a wrong token is a 401), not that
   /// the relay is empty: that fails loudly rather than reading as settled.
   Future<int> relayUnacked() async {
-    final req = await HttpClient()
-        .getUrl(Uri.parse('http://127.0.0.1:$relayPort/metrics'));
+    final req = await HttpClient().getUrl(
+      Uri.parse('http://127.0.0.1:$relayPort/metrics'),
+    );
     req.headers.set('authorization', 'Bearer z-apptest-metrics');
     final res = await req.close();
     final body = await res.transform(utf8.decoder).join();
-    final m = RegExp(r'^z_queued_envelopes (\d+)$', multiLine: true)
-        .firstMatch(body);
+    final m = RegExp(
+      r'^z_queued_envelopes (\d+)$',
+      multiLine: true,
+    ).firstMatch(body);
     if (m == null) {
       throw StateError(
-          'no z_queued_envelopes on /metrics (HTTP ${res.statusCode})');
+        'no z_queued_envelopes on /metrics (HTTP ${res.statusCode})',
+      );
     }
     return int.parse(m.group(1)!);
   }
@@ -372,19 +397,26 @@ void main() {
   /// A device of [root]'s account, enrolled and started but on no list yet:
   /// what a device is between pairing and its root's list reaching it.
   Future<({ChatService svc, DeviceCertificate cert})> joining(
-      ChatService root, String name,
-      {Duration? devlistGrace}) async {
+    ChatService root,
+    String name, {
+    Duration? devlistGrace,
+  }) async {
     final account = await root.accountIdentity();
     final devId = await ZIdentity.generate();
     final cert = await account.signDeviceCert(
-        deviceEdPub: devId.edPub, deviceXPub: devId.xPub, deviceId: name);
-    final dir =
-        dirs[name] = await Directory.systemTemp.createTemp('z_alarm_$name');
+      deviceEdPub: devId.edPub,
+      deviceXPub: devId.xPub,
+      deviceId: name,
+    );
+    final dir = dirs[name] = await Directory.systemTemp.createTemp(
+      'z_alarm_$name',
+    );
     final vault = await Vault.open(rootOverride: dir);
     await vault.kvPut('identity', jsonEncode(devId.toJson()));
     await vault.kvPut(
-        'account',
-        jsonEncode((await AccountIdentity.fromEnrollment(
+      'account',
+      jsonEncode(
+        (await AccountIdentity.fromEnrollment(
           accountEdPub: account.accountEdPub,
           accountMlPub: await root.pqAccountPublic(),
           deviceEdSeed: devId.edSeed,
@@ -392,27 +424,37 @@ void main() {
           deviceId: name,
           deviceCert: cert,
         ))
-            .toJson()));
-    await vault.kvPut('my_devices', jsonEncode([account.deviceCert.toJson()]),
-        sensitive: false);
+            .toJson(),
+      ),
+    );
+    await vault.kvPut(
+      'my_devices',
+      jsonEncode([account.deviceCert.toJson()]),
+      sensitive: false,
+    );
     await vault.db.close();
     final svc = await start(name, devlistGrace: devlistGrace);
-    await waitUntil(() => linked(svc) && linked(root),
-        what: '$name and its root connected');
+    await waitUntil(
+      () => linked(svc) && linked(root),
+      what: '$name and its root connected',
+    );
     return (svc: svc, cert: cert);
   }
 
   Future<({ChatService svc, DeviceCertificate cert})> link(
-      ChatService root, String name,
-      {Duration? devlistGrace}) async {
+    ChatService root,
+    String name, {
+    Duration? devlistGrace,
+  }) async {
     final d = await joining(root, name, devlistGrace: devlistGrace);
     final before = await root.ownDeviceListVersion();
     // As the app's pairing links one (`hostDeviceLink`): the version waits for
     // the device's proof of possession before it goes to the log (ADR 0022).
     await root.addMyDevice(d.cert, awaitProof: true);
     await waitUntil(
-        () async => await d.svc.ownDeviceListVersion() == before + 1,
-        what: '$name learned the list that adds it');
+      () async => await d.svc.ownDeviceListVersion() == before + 1,
+      what: '$name learned the list that adds it',
+    );
     return d;
   }
 
@@ -420,8 +462,11 @@ void main() {
   /// client — enough to sit in a list. [drained]: its mailbox is read and
   /// emptied by a bare relay client, for a test that waits for the relay to
   /// hold nothing while a contact fans out to it.
-  Future<DeviceCertificate> paperDevice(ChatService root, String id,
-      {bool drained = false}) async {
+  Future<DeviceCertificate> paperDevice(
+    ChatService root,
+    String id, {
+    bool drained = false,
+  }) async {
     final x = await ZIdentity.generate();
     if (drained) {
       final t = Transport(identity: x, serverUrl: 'ws://127.0.0.1:$relayPort');
@@ -429,17 +474,23 @@ void main() {
       t.start();
       drains.add(t);
     }
-    return (await root.accountIdentity())
-        .signDeviceCert(deviceEdPub: x.edPub, deviceXPub: x.xPub, deviceId: id);
+    return (await root.accountIdentity()).signDeviceCert(
+      deviceEdPub: x.edPub,
+      deviceXPub: x.xPub,
+      deviceId: id,
+    );
   }
 
   /// [contact] and [account] (its root and any linked devices) know each
   /// other, and [contact] holds the account's current list and reaches every
   /// device on it. [settlePq]: and the two have finished exchanging their
   /// post-quantum keys, for a test that counts what one sends the other.
-  Future<void> befriend(ChatService contact, ChatService root,
-      List<ChatService> linkedDevices,
-      {bool settlePq = false}) async {
+  Future<void> befriend(
+    ChatService contact,
+    ChatService root,
+    List<ChatService> linkedDevices, {
+    bool settlePq = false,
+  }) async {
     await waitUntil(() => linked(contact), what: '${contact.displayName} up');
     await contact.addContactFromCode(await root.myContactCode());
     await root.addContactFromCode(await contact.myContactCode());
@@ -456,38 +507,45 @@ void main() {
     final want = await root.ownDeviceListVersion();
     await contact.sendText(root.myRid, 'hello from ${contact.displayName}');
     await waitUntil(
-        () async =>
-            await contact.heldContactListVersion(root.myRid) >= want &&
-            received(root, contact.myRid, 'hello from ${contact.displayName}'),
-        what: '${contact.displayName} holds the account at v$want');
+      () async =>
+          await contact.heldContactListVersion(root.myRid) >= want &&
+          received(root, contact.myRid, 'hello from ${contact.displayName}'),
+      what: '${contact.displayName} holds the account at v$want',
+    );
     final probe = 'reach ${contact.displayName}';
     await contact.sendText(root.myRid, probe);
     await waitUntil(
-        () => [root, ...linkedDevices]
-            .every((d) => received(d, contact.myRid, probe)),
-        what: "${contact.displayName}'s messages reach every device");
+      () => [
+        root,
+        ...linkedDevices,
+      ].every((d) => received(d, contact.myRid, probe)),
+      what: "${contact.displayName}'s messages reach every device",
+    );
     if (!settlePq) return;
     // The post-quantum exchange over: each side holds the other's key, so
     // nothing that exchange still owes is in flight when a test starts
     // counting what one side sends the other.
     await waitUntil(
-        () =>
-            [contact.contacts[root.myRid], root.contacts[contact.myRid]]
-                .every((c) => c != null &&
-                    (c.pqPub != null || c.pqCandidate != null)) &&
-            !contact.pqSendPending &&
-            !root.pqSendPending,
-        what: '${contact.displayName} and ${root.displayName} hold each '
-            "other's post-quantum key");
+      () =>
+          [contact.contacts[root.myRid], root.contacts[contact.myRid]].every(
+            (c) => c != null && (c.pqPub != null || c.pqCandidate != null),
+          ) &&
+          !contact.pqSendPending &&
+          !root.pqSendPending,
+      what: '${contact.displayName} and ${root.displayName} hold each '
+          "other's post-quantum key",
+    );
   }
 
   /// What the log serves as [svc]'s account's latest entry: (version, fp).
   Future<(int, String)?> logLatest(ChatService svc) async {
     final label = await ktLabel((await svc.accountIdentity()).accountEdPub);
-    final hex =
-        [for (final b in label) b.toRadixString(16).padLeft(2, '0')].join();
+    final hex = [
+      for (final b in label) b.toRadixString(16).padLeft(2, '0'),
+    ].join();
     final res = await (await HttpClient().getUrl(
-            Uri.parse('http://127.0.0.1:$logPort/kt/v1/lookup/$hex')))
+      Uri.parse('http://127.0.0.1:$logPort/kt/v1/lookup/$hex'),
+    ))
         .close();
     final j = (jsonDecode(await res.transform(utf8.decoder).join()) as Map)
         .cast<String, Object?>();
@@ -498,16 +556,23 @@ void main() {
 
   /// Publish [list] to the log for its account, as whoever holds the
   /// account's seed can — [account] is that holder.
-  Future<int> publish(AccountIdentity account, SignedDeviceList list,
-      {List<int>? value}) async {
+  Future<int> publish(
+    AccountIdentity account,
+    SignedDeviceList list, {
+    List<int>? value,
+  }) async {
     final req = await ktPublishRequest(
-        accountEdSeed: account.accountEdSeed!,
-        version: list.version,
-        fp: await list.fingerprint(),
-        value: await ktSealValue(account.accountEdPub,
-            value ?? utf8.encode(jsonEncode(list.toJson()))));
+      accountEdSeed: account.accountEdSeed!,
+      version: list.version,
+      fp: await list.fingerprint(),
+      value: await ktSealValue(
+        account.accountEdPub,
+        value ?? utf8.encode(jsonEncode(list.toJson())),
+      ),
+    );
     final post = await (await HttpClient().postUrl(
-            Uri.parse('http://127.0.0.1:$logPort/kt/v1/publish'))
+      Uri.parse('http://127.0.0.1:$logPort/kt/v1/publish'),
+    )
           ..headers.contentType = ContentType.json
           ..write(jsonEncode(req)))
         .close();
@@ -536,7 +601,6 @@ void main() {
         ])
           k: await svc.vault.kvGet(k),
       };
-
 
   test(
       '1. a modified contact client: 50 rounds of bogus echoes, bare and '
@@ -570,14 +634,18 @@ void main() {
     Future<SignedDeviceList> forged(int version) async {
       final x = await ZIdentity.generate();
       final cert = await mAccount.signDeviceCert(
-          deviceEdPub: x.edPub, deviceXPub: x.xPub, deviceId: 'forged');
+        deviceEdPub: x.edPub,
+        deviceXPub: x.xPub,
+        deviceId: 'forged',
+      );
       final real = await mAccount.signDeviceList([cert], version);
       return SignedDeviceList(
-          accountEdPub: victimAcct,
-          version: version,
-          devices: real.devices,
-          sig: real.sig,
-          sig2: real.sig2);
+        accountEdPub: victimAcct,
+        version: version,
+        devices: real.devices,
+        sig: real.sig,
+        sig2: real.sig2,
+      );
     }
 
     // The victim's own genuine list from before the laptop was linked — the
@@ -594,10 +662,14 @@ void main() {
       // it sends — and anything it hands over when asked — carries it.
       final bogus = await forged(3 + i);
       await mallory.vault.kvPut(
-          'cdev_${phone.myRid}', jsonEncode(bogus.toJson()),
-          sensitive: false);
+        'cdev_${phone.myRid}',
+        jsonEncode(bogus.toJson()),
+        sensitive: false,
+      );
       await mallory.debugSendRawInner(
-          phone.myRid, InnerMessage.read(newMessageId(), now(), const []));
+        phone.myRid,
+        InnerMessage.read(newMessageId(), now(), const []),
+      );
       sent++;
 
       // The removal notice: bare, with a forged list, or with the victim's
@@ -609,15 +681,23 @@ void main() {
               ? genuineV1
               : null;
       await mallory.debugSendRawInner(
-          phone.myRid,
-          InnerMessage(kind: 'dlrm', mid: newMessageId(), ts: now(), data: {
+        phone.myRid,
+        InnerMessage(
+          kind: 'dlrm',
+          mid: newMessageId(),
+          ts: now(),
+          data: {
             'acct': b64(victimAcct),
             'v': noteList?.version ?? 200 + i,
-            'h': b64(noteList == null
-                ? Uint8List.fromList(List<int>.filled(16, i))
-                : await noteList.fingerprint()),
+            'h': b64(
+              noteList == null
+                  ? Uint8List.fromList(List<int>.filled(16, i))
+                  : await noteList.fingerprint(),
+            ),
             if (noteList != null) 'list': jsonEncode(noteList.toJson()),
-          }));
+          },
+        ),
+      );
       sent++;
 
       // And every fifth round, a list for the victim's account handed over
@@ -627,45 +707,66 @@ void main() {
       if (i % 5 == 4) {
         final unasked = i % 10 == 4 ? await forged(300 + i) : genuineV1;
         await mallory.debugSendRawInner(
-            phone.myRid,
-            InnerMessage(
-                kind: 'devlist',
-                mid: newMessageId(),
-                ts: now(),
-                data: {'list': jsonEncode(unasked.toJson())}));
+          phone.myRid,
+          InnerMessage(
+            kind: 'devlist',
+            mid: newMessageId(),
+            ts: now(),
+            data: {'list': jsonEncode(unasked.toJson())},
+          ),
+        );
         sent++;
       }
     }
 
     await waitUntil(
-        () async =>
-            await readFrom(phone, mallory.myRid) >= sent &&
-            await readFrom(laptop.svc, mallory.myRid) >= sent,
-        what: "both of the victim's devices read all $sent of Mallory's "
-            'messages');
-    await settle([phone, laptop.svc, mallory],
-        what: 'every message, question and answer handled');
+      () async =>
+          await readFrom(phone, mallory.myRid) >= sent &&
+          await readFrom(laptop.svc, mallory.myRid) >= sent,
+      what: "both of the victim's devices read all $sent of Mallory's "
+          'messages',
+    );
+    await settle([
+      phone,
+      laptop.svc,
+      mallory,
+    ], what: 'every message, question and answer handled');
 
     for (final d in [phone, laptop.svc]) {
-      expect(d.ownAccountAlert, isNull,
-          reason: '${d.displayName}: an echo with no list behind it is not '
-              'evidence of a list the account never issued');
-      expect(d.removedDeviceAlert, isNull,
-          reason: '${d.displayName}: a removal notice with nothing the '
-              'account signed behind it, at a version above its own, is not '
-              'evidence of a removal');
+      expect(
+        d.ownAccountAlert,
+        isNull,
+        reason: '${d.displayName}: an echo with no list behind it is not '
+            'evidence of a list the account never issued',
+      );
+      expect(
+        d.removedDeviceAlert,
+        isNull,
+        reason: '${d.displayName}: a removal notice with nothing the '
+            'account signed behind it, at a version above its own, is not '
+            'evidence of a removal',
+      );
       expect(d.kt.ownAlert, isNull, reason: d.displayName);
     }
-    expect(await alarmState(phone), phoneBefore,
-        reason: "the phone's alarm and device-list state are as they were");
-    expect(await alarmState(laptop.svc), laptopBefore,
-        reason: "the laptop's alarm and device-list state are as they were");
+    expect(
+      await alarmState(phone),
+      phoneBefore,
+      reason: "the phone's alarm and device-list state are as they were",
+    );
+    expect(
+      await alarmState(laptop.svc),
+      laptopBefore,
+      reason: "the laptop's alarm and device-list state are as they were",
+    );
     // The phone may ask Mallory for the list behind her echoes; fifty echoes
     // buy her a handful of questions, not fifty.
     final asked = await readFrom(mallory, phone.myRid) - askedBefore;
-    expect(asked, lessThanOrEqualTo(3),
-        reason: 'the question is rate-limited per contact (asked $asked '
-            'times)');
+    expect(
+      asked,
+      lessThanOrEqualTo(3),
+      reason: 'the question is rate-limited per contact (asked $asked '
+          'times)',
+    );
   });
 
   test(
@@ -682,56 +783,72 @@ void main() {
     // verifies under the account's key.
     final account = await phone.accountIdentity();
     final rogue = await paperDevice(phone, 'rogue');
-    final split = await account
-        .signDeviceList([...await phone.myFullDeviceList(), rogue], 3);
+    final split = await account.signDeviceList([
+      ...await phone.myFullDeviceList(),
+      rogue,
+    ], 3);
     expect(await carol.ktInstallFromLog(phone.myRid, split), isTrue);
     expect(await carol.heldContactListVersion(phone.myRid), 3);
 
     // Carol's next message carries her echo of it.
     await carol.sendText(phone.myRid, 'after the split');
-    await waitUntil(() => phone.ownAccountAlert != null,
-        what: "the root's alarm on a list it never signed");
+    await waitUntil(
+      () => phone.ownAccountAlert != null,
+      what: "the root's alarm on a list it never signed",
+    );
     expect(jsonDecode(phone.ownAccountAlert!)['k'], OwnAlertKind.unissued);
-    await waitUntil(() => laptop.svc.ownAccountAlert != null,
-        what: "the linked device's alarm on a list its root never sent it");
-    expect(
-        jsonDecode(laptop.svc.ownAccountAlert!)['k'], OwnAlertKind.unissued);
+    await waitUntil(
+      () => laptop.svc.ownAccountAlert != null,
+      what: "the linked device's alarm on a list its root never sent it",
+    );
+    expect(jsonDecode(laptop.svc.ownAccountAlert!)['k'], OwnAlertKind.unissued);
   });
 
   test(
-      '3a. a genuine removal by the root tells the removed device — from the '
-      'list a removal notice carries, and from the log where nobody tells it',
-      () async {
-    final phone = await start('phone3');
-    final laptop = await link(phone, 'laptop3');
-    final carol = await start('carol3');
-    await befriend(carol, phone, [laptop.svc]);
-    expect(laptop.svc.removedDeviceAlert, isNull);
+    '3a. a genuine removal by the root tells the removed device — from the '
+    'list a removal notice carries, and from the log where nobody tells it',
+    () async {
+      final phone = await start('phone3');
+      final laptop = await link(phone, 'laptop3');
+      final carol = await start('carol3');
+      await befriend(carol, phone, [laptop.svc]);
+      expect(laptop.svc.removedDeviceAlert, isNull);
 
-    await phone.removeMyDevice(laptop.cert); // version 3, without the laptop
-    await waitUntil(() => laptop.svc.removedDeviceAlert != null,
-        what: "carol's removal notice reaching the removed laptop");
-    final alert = jsonDecode(laptop.svc.removedDeviceAlert!) as Map;
-    expect(alert['k'], OwnAlertKind.removed);
-    expect(alert['v'], 3);
+      await phone.removeMyDevice(laptop.cert); // version 3, without the laptop
+      await waitUntil(
+        () => laptop.svc.removedDeviceAlert != null,
+        what: "carol's removal notice reaching the removed laptop",
+      );
+      final alert = jsonDecode(laptop.svc.removedDeviceAlert!) as Map;
+      expect(alert['k'], OwnAlertKind.removed);
+      expect(alert['v'], 3);
 
-    // An account no contact holds: nobody sends its removed device a notice,
-    // and the log's copy of the list is what tells it.
-    final phoneB = await start('phone3b');
-    final laptopB = await link(phoneB, 'laptop3b');
-    await phoneB.kt.check();
-    await phoneB.removeMyDevice(laptopB.cert);
-    expect(await phoneB.ownDeviceListVersion(), 3);
-    await waitUntil(() async => (await logLatest(phoneB))?.$1 == 3,
-        what: 'the log holds the list without the laptop');
-    expect(laptopB.svc.removedDeviceAlert, isNull,
-        reason: 'no contact, so no notice: nothing has told it yet');
-    await laptopB.svc.kt.check();
-    expect(laptopB.svc.removedDeviceAlert, isNotNull,
+      // An account no contact holds: nobody sends its removed device a notice,
+      // and the log's copy of the list is what tells it.
+      final phoneB = await start('phone3b');
+      final laptopB = await link(phoneB, 'laptop3b');
+      await phoneB.kt.check();
+      await phoneB.removeMyDevice(laptopB.cert);
+      expect(await phoneB.ownDeviceListVersion(), 3);
+      await waitUntil(
+        () async => (await logLatest(phoneB))?.$1 == 3,
+        what: 'the log holds the list without the laptop',
+      );
+      expect(
+        laptopB.svc.removedDeviceAlert,
+        isNull,
+        reason: 'no contact, so no notice: nothing has told it yet',
+      );
+      await laptopB.svc.kt.check();
+      expect(
+        laptopB.svc.removedDeviceAlert,
+        isNotNull,
         reason: "the log's list — signed by the account, omitting this "
-            'device, at a version above the one it holds — is the evidence');
-    expect(jsonDecode(laptopB.svc.removedDeviceAlert!)['v'], 3);
-  });
+            'device, at a version above the one it holds — is the evidence',
+      );
+      expect(jsonDecode(laptopB.svc.removedDeviceAlert!)['v'], 3);
+    },
+  );
 
   test(
       '3b. a device just linked is not told it was removed by the lists its '
@@ -739,8 +856,10 @@ void main() {
     final phone = await start('phone3c');
     final laptop = await link(phone, 'laptop3c');
     await phone.kt.check();
-    await waitUntil(() async => (await logLatest(phone))?.$1 == 2,
-        what: 'the log holds v2, the list that added the laptop');
+    await waitUntil(
+      () async => (await logLatest(phone))?.$1 == 2,
+      what: 'the log holds v2, the list that added the laptop',
+    );
 
     // A third device, enrolled and started before its root has added it.
     // Every list the account has signed omits it, the log's latest among
@@ -749,13 +868,18 @@ void main() {
     // run; this one runs after it.
     final tablet = await joining(phone, 'tablet3c');
     await tablet.svc.kt.check();
-    expect(tablet.svc.removedDeviceAlert, isNull,
-        reason: 'v2 is from before this device was linked: it holds no list '
-            'of its own that v2 could be above');
+    expect(
+      tablet.svc.removedDeviceAlert,
+      isNull,
+      reason: 'v2 is from before this device was linked: it holds no list '
+          'of its own that v2 could be above',
+    );
 
     await phone.addMyDevice(tablet.cert, awaitProof: true); // as pairing does
-    await waitUntil(() async => await tablet.svc.ownDeviceListVersion() == 3,
-        what: 'the tablet learned the list that adds it');
+    await waitUntil(
+      () async => await tablet.svc.ownDeviceListVersion() == 3,
+      what: 'the tablet learned the list that adds it',
+    );
     await tablet.svc.kt.check();
     expect(tablet.svc.removedDeviceAlert, isNull);
     expect(await tablet.svc.vault.kvGet('removed_alert'), isNull);
@@ -777,7 +901,7 @@ void main() {
     Future<SignedDeviceList> splitView(int version, String tag) async {
       final list = await account.signDeviceList([
         ...await phone.myFullDeviceList(),
-        await paperDevice(phone, tag, drained: true)
+        await paperDevice(phone, tag, drained: true),
       ], version);
       expect(await carol.ktInstallFromLog(phone.myRid, list), isTrue);
       return list;
@@ -787,24 +911,36 @@ void main() {
     /// and everything it set off.
     Future<void> carolEchoes(String what) async {
       await carol.debugSendRawInner(
-          phone.myRid,
-          InnerMessage.read(
-              newMessageId(), DateTime.now().millisecondsSinceEpoch, const []));
+        phone.myRid,
+        InnerMessage.read(
+          newMessageId(),
+          DateTime.now().millisecondsSinceEpoch,
+          const [],
+        ),
+      );
       await settle([phone, carol], what: what);
     }
 
     final first = await splitView(2, 'rogue-a');
     await carolEchoes('the first echo of the unissued v2');
-    expect(phone.ownAccountAlert, isNotNull,
-        reason: 'a list the account key signed and the root never did');
-    expect(await phone.vault.kvGet('own_alert_echo'),
-        '2|${b64(await first.fingerprint())}');
+    expect(
+      phone.ownAccountAlert,
+      isNotNull,
+      reason: 'a list the account key signed and the root never did',
+    );
+    expect(
+      await phone.vault.kvGet('own_alert_echo'),
+      '2|${b64(await first.fingerprint())}',
+    );
     await phone.acknowledgeOwnAccountAlert();
     expect(phone.ownAccountAlert, isNull);
 
     await carolEchoes('the same echo again');
-    expect(phone.ownAccountAlert, isNull,
-        reason: 'the same list, already dismissed, is not new evidence');
+    expect(
+      phone.ownAccountAlert,
+      isNull,
+      reason: 'the same list, already dismissed, is not new evidence',
+    );
 
     await stop(phone);
     phone = await start('phone4a', devlistGrace: Duration.zero);
@@ -812,21 +948,28 @@ void main() {
     await waitUntil(() => linked(phone), what: 'the phone back');
     expect(phone.ownAccountAlert, isNull);
     await carolEchoes('the same echo after a restart');
-    expect(phone.ownAccountAlert, isNull,
-        reason: 'the dismissal is on disk, not only in the service');
+    expect(
+      phone.ownAccountAlert,
+      isNull,
+      reason: 'the dismissal is on disk, not only in the service',
+    );
 
     final second = await splitView(3, 'rogue-b');
     await carolEchoes('the echo of a new unissued list, v3');
-    expect(phone.ownAccountAlert, isNotNull,
-        reason: 'new evidence raises the alarm again');
-    expect(await phone.vault.kvGet('own_alert_echo'),
-        '3|${b64(await second.fingerprint())}');
+    expect(
+      phone.ownAccountAlert,
+      isNotNull,
+      reason: 'new evidence raises the alarm again',
+    );
+    expect(
+      await phone.vault.kvGet('own_alert_echo'),
+      '3|${b64(await second.fingerprint())}',
+    );
   });
 
   test(
       '4b. a dismissed "this device was removed" stays dismissed for that '
-      'removal, across a restart, and a new removal raises it again',
-      () async {
+      'removal, across a restart, and a new removal raises it again', () async {
     final phone = await start('phone4b');
     track(phone);
     var laptop = await link(phone, 'laptop4b');
@@ -841,8 +984,10 @@ void main() {
     // Dave is away while the laptop is removed: his notice comes later.
     await dave.transport.stop();
     await phone.removeMyDevice(laptop.cert); // v3
-    await waitUntil(() => laptop.svc.removedDeviceAlert != null,
-        what: "carol's notice of the removal at v3");
+    await waitUntil(
+      () => laptop.svc.removedDeviceAlert != null,
+      what: "carol's notice of the removal at v3",
+    );
     await laptop.svc.acknowledgeRemovedDeviceAlert();
     expect(laptop.svc.removedDeviceAlert, isNull);
 
@@ -850,29 +995,44 @@ void main() {
     final fromDave = await readFrom(laptop.svc, dave.myRid);
     dave.transport.start();
     await waitUntil(
-        () async => await readFrom(laptop.svc, dave.myRid) > fromDave,
-        what: "dave's notice of the same removal read by the laptop");
+      () async => await readFrom(laptop.svc, dave.myRid) > fromDave,
+      what: "dave's notice of the same removal read by the laptop",
+    );
     await settle([phone, laptop.svc, carol, dave], what: "dave's notice");
-    expect(laptop.svc.removedDeviceAlert, isNull,
-        reason: 'the same removal, already dismissed, is not new evidence');
+    expect(
+      laptop.svc.removedDeviceAlert,
+      isNull,
+      reason: 'the same removal, already dismissed, is not new evidence',
+    );
     await laptop.svc.kt.check();
-    expect(laptop.svc.removedDeviceAlert, isNull,
-        reason: "nor is the log's copy of it");
+    expect(
+      laptop.svc.removedDeviceAlert,
+      isNull,
+      reason: "nor is the log's copy of it",
+    );
 
     await stop(laptop.svc);
     laptop = (svc: await start('laptop4b'), cert: laptop.cert);
     await laptop.svc.kt.check();
-    expect(laptop.svc.removedDeviceAlert, isNull,
-        reason: 'the dismissal is on disk, not only in the service');
+    expect(
+      laptop.svc.removedDeviceAlert,
+      isNull,
+      reason: 'the dismissal is on disk, not only in the service',
+    );
 
     // The root moves on: a list at v4, still without the laptop — a new
     // statement that it is not on the account, which the log carries.
     await phone.addMyDevice(await paperDevice(phone, 'tablet'));
-    await waitUntil(() async => (await logLatest(phone))?.$1 == 4,
-        what: 'the log holds v4');
+    await waitUntil(
+      () async => (await logLatest(phone))?.$1 == 4,
+      what: 'the log holds v4',
+    );
     await laptop.svc.kt.check();
-    expect(laptop.svc.removedDeviceAlert, isNotNull,
-        reason: 'new evidence raises the alarm again');
+    expect(
+      laptop.svc.removedDeviceAlert,
+      isNotNull,
+      reason: 'new evidence raises the alarm again',
+    );
     expect(jsonDecode(laptop.svc.removedDeviceAlert!)['v'], 4);
   });
 
@@ -885,9 +1045,10 @@ void main() {
     expect(phone.kt.ownAlert, isNull);
 
     Future<SignedDeviceList> rogueEntry(int version, String tag) async {
-      final list = await account.signDeviceList(
-          [...await phone.myFullDeviceList(), await paperDevice(phone, tag)],
-          version);
+      final list = await account.signDeviceList([
+        ...await phone.myFullDeviceList(),
+        await paperDevice(phone, tag),
+      ], version);
       expect(await publish(account, list), 201);
       return list;
     }
@@ -898,19 +1059,28 @@ void main() {
     expect(phone.kt.ownAlert?.fpB64, b64(await first.fingerprint()));
     await phone.kt.acknowledgeOwnAlert();
     await phone.kt.check();
-    expect(phone.kt.ownAlert, isNull,
-        reason: 'the same entry, already dismissed, is not new evidence');
+    expect(
+      phone.kt.ownAlert,
+      isNull,
+      reason: 'the same entry, already dismissed, is not new evidence',
+    );
 
     await stop(phone);
     phone = await start('phone4c');
     await phone.kt.check();
-    expect(phone.kt.ownAlert, isNull,
-        reason: 'the dismissal is on disk, not only in the service');
+    expect(
+      phone.kt.ownAlert,
+      isNull,
+      reason: 'the dismissal is on disk, not only in the service',
+    );
 
     final second = await rogueEntry(3, 'rogue-d');
     await phone.kt.check();
-    expect(phone.kt.ownAlert?.version, 3,
-        reason: 'a new entry the account never issued is new evidence');
+    expect(
+      phone.kt.ownAlert?.version,
+      3,
+      reason: 'a new entry the account never issued is new evidence',
+    );
     expect(phone.kt.ownAlert?.fpB64, b64(await second.fingerprint()));
   });
 
@@ -925,8 +1095,10 @@ void main() {
     await alice.addMyDevice(tabletCert); // v3
     expect(await alice.ownDeviceListVersion(), 3);
     final fp3 = (await alice.debugOwnListClaim()).$2;
-    await waitUntil(() async => (await logLatest(alice)) == (3, fp3),
-        what: 'the log holds v1 to v3');
+    await waitUntil(
+      () async => (await logLatest(alice)) == (3, fp3),
+      what: 'the log holds v1 to v3',
+    );
     await alice.kt.check();
     expect(alice.kt.ownAlert, isNull);
 
@@ -935,8 +1107,11 @@ void main() {
     // version before, and its list overwrote the record of version 2 — over
     // the genuine one the log already held.
     final account = await alice.accountIdentity();
-    final racer = await deviceListFingerprint(
-        2, [account.deviceCert, laptopCert, tabletCert]);
+    final racer = await deviceListFingerprint(2, [
+      account.deviceCert,
+      laptopCert,
+      tabletCert,
+    ]);
     await stop(alice);
     final vault = await Vault.open(rootOverride: dirs['alice5a']!);
     final known = (jsonDecode((await vault.kvGet('kt_own_known'))!) as Map)
@@ -951,9 +1126,12 @@ void main() {
 
     alice = await start('alice5a');
     await alice.kt.check();
-    expect(alice.kt.ownAlert, isNull,
-        reason: "the log's v2 is the account's own genuine list, the one the "
-            'race overwrote in the record');
+    expect(
+      alice.kt.ownAlert,
+      isNull,
+      reason: "the log's v2 is the account's own genuine list, the one the "
+          'race overwrote in the record',
+    );
     expect(alice.ownAccountAlert, isNull);
 
     await stop(alice);
@@ -969,13 +1147,17 @@ void main() {
     await bob.kt.check();
     final account = await bob.accountIdentity();
     await bob.addMyDevice(await paperDevice(bob, 'laptop')); // v2
-    await waitUntil(() async => (await logLatest(bob))?.$1 == 2,
-        what: 'the log holds v2');
+    await waitUntil(
+      () async => (await logLatest(bob))?.$1 == 2,
+      what: 'the log holds v2',
+    );
 
     // Whoever holds the seed reaches the log first at v3, with a device of
     // their own; the account's own v3 (a tablet linked) arrives second.
-    final rogue = await account.signDeviceList(
-        [...await bob.myFullDeviceList(), await paperDevice(bob, 'rogue')], 3);
+    final rogue = await account.signDeviceList([
+      ...await bob.myFullDeviceList(),
+      await paperDevice(bob, 'rogue'),
+    ], 3);
     expect(await publish(account, rogue), 201);
     await bob.addMyDevice(await paperDevice(bob, 'tablet')); // v3, refused
     await bob.kt.check();
@@ -990,9 +1172,12 @@ void main() {
     await vault.db.close();
     bob = await start('bob5b');
     await bob.kt.check();
-    expect(bob.kt.ownAlert?.version, 3,
-        reason: 'a list naming a device this account never held is not the '
-            "race's: the race only ever signed the account's own devices");
+    expect(
+      bob.kt.ownAlert?.version,
+      3,
+      reason: 'a list naming a device this account never held is not the '
+          "race's: the race only ever signed the account's own devices",
+    );
     expect(bob.kt.ownAlert?.fpB64, b64(await rogue.fingerprint()));
   });
 
@@ -1004,8 +1189,10 @@ void main() {
     final account = await carl.accountIdentity();
     final laptop = await paperDevice(carl, 'laptop');
     await carl.addMyDevice(laptop); // v2
-    await waitUntil(() async => (await logLatest(carl))?.$1 == 2,
-        what: 'the log holds v2');
+    await waitUntil(
+      () async => (await logLatest(carl))?.$1 == 2,
+      what: 'the log holds v2',
+    );
     // A vault from before the repair, started on this build: what the log
     // held then is all the repair may reconcile.
     await stop(carl);
@@ -1022,57 +1209,75 @@ void main() {
     expect(await publish(account, same), 201);
     await carl.addMyDevice(await paperDevice(carl, 'tablet')); // v3, refused
     await carl.kt.check();
-    expect(carl.kt.ownAlert?.version, 3,
-        reason: 'only what the log held before this build first ran can be '
-            "the race's; a version recorded since keeps its first list");
+    expect(
+      carl.kt.ownAlert?.version,
+      3,
+      reason: 'only what the log held before this build first ran can be '
+          "the race's; a version recorded since keeps its first list",
+    );
     expect(carl.kt.ownAlert?.fpB64, b64(await same.fingerprint()));
   });
 
   test(
-      '5d. where the race left its list as the log\'s latest entry, the vault '
-      'starts quietly and the root moves past it to the next version',
-      () async {
-    var dora = await start('dora5d');
-    await dora.kt.check();
-    final account = await dora.accountIdentity();
-    final laptop = await paperDevice(dora, 'laptop');
-    await dora.addMyDevice(laptop); // v2
-    await waitUntil(() async => (await logLatest(dora))?.$1 == 2,
-        what: 'the log holds v2');
+    '5d. where the race left its list as the log\'s latest entry, the vault '
+    'starts quietly and the root moves past it to the next version',
+    () async {
+      var dora = await start('dora5d');
+      await dora.kt.check();
+      final account = await dora.accountIdentity();
+      final laptop = await paperDevice(dora, 'laptop');
+      await dora.addMyDevice(laptop); // v2
+      await waitUntil(
+        () async => (await logLatest(dora))?.$1 == 2,
+        what: 'the log holds v2',
+      );
 
-    // The race's other end state: a re-send signing version 3 read the
-    // device set from before the tablet's link and the version after it,
-    // and its list reached the log first; the link's own v3, with the
-    // tablet, came second and was refused there.
-    final racer =
-        await account.signDeviceList([account.deviceCert, laptop], 3);
-    expect(await publish(account, racer), 201);
-    await dora.addMyDevice(await paperDevice(dora, 'tablet')); // v3, refused
-    await dora.kt.check();
-    expect(dora.kt.ownAlert?.version, 3,
-        reason: 'the alarm such a vault showed at every start');
+      // The race's other end state: a re-send signing version 3 read the
+      // device set from before the tablet's link and the version after it,
+      // and its list reached the log first; the link's own v3, with the
+      // tablet, came second and was refused there.
+      final racer = await account.signDeviceList([
+        account.deviceCert,
+        laptop,
+      ], 3);
+      expect(await publish(account, racer), 201);
+      await dora.addMyDevice(await paperDevice(dora, 'tablet')); // v3, refused
+      await dora.kt.check();
+      expect(
+        dora.kt.ownAlert?.version,
+        3,
+        reason: 'the alarm such a vault showed at every start',
+      );
 
-    // The same vault as one from before the repair, alarm and all.
-    await stop(dora);
-    final vault = await Vault.open(rootOverride: dirs['dora5d']!);
-    await vault.kvDelete('kt_own_legacy');
-    await vault.db.close();
-    dora = await start('dora5d');
-    await dora.kt.check();
-    expect(dora.kt.ownAlert, isNull,
+      // The same vault as one from before the repair, alarm and all.
+      await stop(dora);
+      final vault = await Vault.open(rootOverride: dirs['dora5d']!);
+      await vault.kvDelete('kt_own_legacy');
+      await vault.db.close();
+      dora = await start('dora5d');
+      await dora.kt.check();
+      expect(
+        dora.kt.ownAlert,
+        isNull,
         reason: "the log's v3 is the account's own list, over its own "
-            'devices, in the log before this build ran');
+            'devices, in the log before this build ran',
+      );
 
-    // And the root moves past it, so the log and every contact that took
-    // v3 from it converge on one list again.
-    await waitUntil(() async => await dora.ownDeviceListVersion() == 4,
-        what: 'the root moved to v4');
-    final claim = await dora.debugOwnListClaim();
-    await waitUntil(() async => (await logLatest(dora)) == claim,
-        what: "the log holds the root's v4");
-    await dora.kt.check();
-    expect(dora.kt.ownAlert, isNull);
-  });
+      // And the root moves past it, so the log and every contact that took
+      // v3 from it converge on one list again.
+      await waitUntil(
+        () async => await dora.ownDeviceListVersion() == 4,
+        what: 'the root moved to v4',
+      );
+      final claim = await dora.debugOwnListClaim();
+      await waitUntil(
+        () async => (await logLatest(dora)) == claim,
+        what: "the log holds the root's v4",
+      );
+      await dora.kt.check();
+      expect(dora.kt.ownAlert, isNull);
+    },
+  );
 
   test(
       '5e. a reset of the log\'s history ends the repair: an entry it would '
@@ -1084,8 +1289,10 @@ void main() {
     await erin.addMyDevice(laptopCert); // v2
     await erin.addMyDevice(tabletCert); // v3
     final fp3 = (await erin.debugOwnListClaim()).$2;
-    await waitUntil(() async => (await logLatest(erin)) == (3, fp3),
-        what: 'the log holds v1 to v3');
+    await waitUntil(
+      () async => (await logLatest(erin)) == (3, fp3),
+      what: 'the log holds v1 to v3',
+    );
 
     // A vault from before the repair, started on this build: the mark of
     // what the log held then is made.
@@ -1105,8 +1312,11 @@ void main() {
     // Only now the race's end state, as in 5a: the record of v2 overwritten
     // with the list the race signed, over the genuine one in the log.
     final account = await erin.accountIdentity();
-    final racer = await deviceListFingerprint(
-        2, [account.deviceCert, laptopCert, tabletCert]);
+    final racer = await deviceListFingerprint(2, [
+      account.deviceCert,
+      laptopCert,
+      tabletCert,
+    ]);
     await stop(erin);
     vault = await Vault.open(rootOverride: dirs['erin5e']!);
     final known = (jsonDecode((await vault.kvGet('kt_own_known'))!) as Map)
@@ -1116,9 +1326,12 @@ void main() {
     await vault.db.close();
     erin = await start('erin5e');
     await erin.kt.check();
-    expect(erin.kt.ownAlert?.version, 2,
-        reason: 'after a reset, the entries at those indices need not be the '
-            'ones that were there when this build first ran');
+    expect(
+      erin.kt.ownAlert?.version,
+      2,
+      reason: 'after a reset, the entries at those indices need not be the '
+          'ones that were there when this build first ran',
+    );
   });
 
   test(
@@ -1134,15 +1347,23 @@ void main() {
     // A v2 entry whose value is not a list: what the log's operator can put
     // under any label without anybody's key (it can open values, §19.1).
     final junk = await account.signDeviceList([account.deviceCert], 2);
-    expect(await publish(account, junk, value: utf8.encode('{"not":"a list"}')),
-        201);
+    expect(
+      await publish(account, junk, value: utf8.encode('{"not":"a list"}')),
+      201,
+    );
     await dana.kt.check();
-    expect(dana.kt.ownAlert, isNull,
-        reason: 'nothing here is signed by the account: it is not evidence '
-            'that a device list was issued behind its back');
+    expect(
+      dana.kt.ownAlert,
+      isNull,
+      reason: 'nothing here is signed by the account: it is not evidence '
+          'that a device list was issued behind its back',
+    );
     await erin.kt.check();
-    expect(erin.kt.statusOf(dana.myRid)?.state, KtContactState.conflict,
-        reason: 'a contact still refuses to confirm the account against it');
+    expect(
+      erin.kt.statusOf(dana.myRid)?.state,
+      KtContactState.conflict,
+      reason: 'a contact still refuses to confirm the account against it',
+    );
     expect(erin.kt.sendsHeld(dana.myRid), isTrue);
   });
 }

@@ -45,9 +45,12 @@ Future<(PairingSession, PairingSession)> _sessions() async {
 }
 
 Future<Uint8List> _plaintext(PairingSession s, Uint8List sealed) async =>
-    Uint8List.fromList(await Chacha20.poly1305Aead().decrypt(
+    Uint8List.fromList(
+      await Chacha20.poly1305Aead().decrypt(
         SecretBox.fromConcatenation(sealed, nonceLength: 12, macLength: 16),
-        secretKey: SecretKey(s.channelKey)));
+        secretKey: SecretKey(s.channelKey),
+      ),
+    );
 
 void main() {
   late AccountIdentity account; // the root's
@@ -62,57 +65,75 @@ void main() {
     account = await AccountIdentity.fromV1(root, deviceId: 'phone');
     laptop = await ZIdentity.generate();
     laptopCert = await account.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'laptop');
+      deviceEdPub: laptop.edPub,
+      deviceXPub: laptop.xPub,
+      deviceId: 'laptop',
+    );
     bob = await ZIdentity.generate();
     bobRid = await bob.routingId();
   });
 
   Future<ContactRequest> anchored({int? ts}) async => ContactRequest.create(
-      me: laptop,
-      toRid: bobRid,
-      displayName: 'Alice',
-      ts: ts,
-      root: await root.bundle(),
-      cert: laptopCert);
+        me: laptop,
+        toRid: bobRid,
+        displayName: 'Alice',
+        ts: ts,
+        root: await root.bundle(),
+        cert: laptopCert,
+      );
 
   /// The wire request with its JSON edited as [edit] says.
   ContactRequest edited(
-      ContactRequest req, void Function(Map<String, Object?> j) edit) {
+    ContactRequest req,
+    void Function(Map<String, Object?> j) edit,
+  ) {
     final j = (jsonDecode(utf8.decode(base64Decode(req.encode()))) as Map)
         .cast<String, Object?>();
     edit(j);
-    return ContactRequest.tryParse(
-        base64Encode(utf8.encode(jsonEncode(j))))!;
+    return ContactRequest.tryParse(base64Encode(utf8.encode(jsonEncode(j))))!;
   }
 
-  test('1. an anchored request verifies as before and names the account',
-      () async {
-    final req = await anchored();
-    final wire = ContactRequest.tryParse(req.encode())!;
-    expect(await wire.verify(
-            expectedTo: bobRid, sealedFrom: await laptop.routingId()),
+  test(
+    '1. an anchored request verifies as before and names the account',
+    () async {
+      final req = await anchored();
+      final wire = ContactRequest.tryParse(req.encode())!;
+      expect(
+        await wire.verify(
+          expectedTo: bobRid,
+          sealedFrom: await laptop.routingId(),
+        ),
         isTrue,
-        reason: 'the signature a reader from before the anchor checks');
-    expect(await wire.fromRid(), await laptop.routingId());
-    final a = await wire.anchor();
-    expect(a, isNotNull);
-    expect(b64(a!.accountEdPub), b64(account.accountEdPub));
-    expect(await a.root.routingId(), await root.routingId(),
-        reason: "held under the account's root routing id");
-    expect(b64(a.cert.deviceEdPub), b64(laptop.edPub));
-    // A reader that reads only the members it always read sees a plain
-    // request from the laptop.
-    final j = (jsonDecode(utf8.decode(base64Decode(req.encode()))) as Map)
-        .cast<String, Object?>();
-    expect(j.keys.take(6).toList(), ['v', 't', 'to', 'ts', 'bundle', 'sig']);
-    // And a request from the root itself carries nothing more.
-    final plain =
-        await ContactRequest.create(me: root, toRid: bobRid, displayName: 'A');
-    expect(await plain.anchor(), isNull);
-    expect(
+        reason: 'the signature a reader from before the anchor checks',
+      );
+      expect(await wire.fromRid(), await laptop.routingId());
+      final a = await wire.anchor();
+      expect(a, isNotNull);
+      expect(b64(a!.accountEdPub), b64(account.accountEdPub));
+      expect(
+        await a.root.routingId(),
+        await root.routingId(),
+        reason: "held under the account's root routing id",
+      );
+      expect(b64(a.cert.deviceEdPub), b64(laptop.edPub));
+      // A reader that reads only the members it always read sees a plain
+      // request from the laptop.
+      final j = (jsonDecode(utf8.decode(base64Decode(req.encode()))) as Map)
+          .cast<String, Object?>();
+      expect(j.keys.take(6).toList(), ['v', 't', 'to', 'ts', 'bundle', 'sig']);
+      // And a request from the root itself carries nothing more.
+      final plain = await ContactRequest.create(
+        me: root,
+        toRid: bobRid,
+        displayName: 'A',
+      );
+      expect(await plain.anchor(), isNull);
+      expect(
         (jsonDecode(utf8.decode(base64Decode(plain.encode()))) as Map).keys,
-        ['v', 't', 'to', 'ts', 'bundle', 'sig']);
-  });
+        ['v', 't', 'to', 'ts', 'bundle', 'sig'],
+      );
+    },
+  );
 
   test('2. each check the anchor makes holds', () async {
     final req = await anchored();
@@ -121,13 +142,22 @@ void main() {
     // Signed by the account, for a device that is not the sender — and for
     // the sender's Ed25519 key with another ratchet key.
     final elsewhere = await account.signDeviceCert(
-        deviceEdPub: other.edPub, deviceXPub: other.xPub, deviceId: 'x');
+      deviceEdPub: other.edPub,
+      deviceXPub: other.xPub,
+      deviceId: 'x',
+    );
     final swapped = await account.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: other.xPub, deviceId: 'laptop');
+      deviceEdPub: laptop.edPub,
+      deviceXPub: other.xPub,
+      deviceId: 'laptop',
+    );
     // Another account's certificate for the laptop's own keys, beside the
     // real root: one the root did not sign.
     final unsigned = await otherAccount.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'laptop');
+      deviceEdPub: laptop.edPub,
+      deviceXPub: laptop.xPub,
+      deviceId: 'laptop',
+    );
     final cases = <String, ContactRequest>{
       'a legacy record': edited(req, (j) {
         (j['cert'] as Map)['legacy'] = true;
@@ -162,8 +192,11 @@ void main() {
     };
     for (final e in cases.entries) {
       expect(await e.value.anchor(), isNull, reason: e.key);
-      expect(await e.value.verify(expectedTo: bobRid), isTrue,
-          reason: '${e.key}: still a request, from the device');
+      expect(
+        await e.value.verify(expectedTo: bobRid),
+        isTrue,
+        reason: '${e.key}: still a request, from the device',
+      );
     }
   });
 
@@ -180,19 +213,26 @@ void main() {
     // The same anchor beside another request from the same device: another
     // time, and another recipient.
     final later = edited(
-        await ContactRequest.create(
-            me: laptop, toRid: bobRid, displayName: 'Alice', ts: 2000),
-        carry);
+      await ContactRequest.create(
+        me: laptop,
+        toRid: bobRid,
+        displayName: 'Alice',
+        ts: 2000,
+      ),
+      carry,
+    );
     expect(await later.verify(expectedTo: bobRid), isTrue);
     expect(await later.anchor(), isNull, reason: 'another time');
     final carol = await ZIdentity.generate();
     final redirected = edited(
-        await ContactRequest.create(
-            me: laptop,
-            toRid: await carol.routingId(),
-            displayName: 'Alice',
-            ts: 1000),
-        carry);
+      await ContactRequest.create(
+        me: laptop,
+        toRid: await carol.routingId(),
+        displayName: 'Alice',
+        ts: 1000,
+      ),
+      carry,
+    );
     expect(await redirected.anchor(), isNull, reason: 'another recipient');
     // Another account that certified the same device keys — a certificate
     // proves the account signed it, not that it holds the device — with its
@@ -201,27 +241,39 @@ void main() {
     final mal = await ZIdentity.generate();
     final malAccount = await AccountIdentity.fromV1(mal, deviceId: 'm');
     final claim = await malAccount.signDeviceCert(
-        deviceEdPub: laptop.edPub, deviceXPub: laptop.xPub, deviceId: 'laptop');
+      deviceEdPub: laptop.edPub,
+      deviceXPub: laptop.xPub,
+      deviceId: 'laptop',
+    );
     final malRoot = await mal.bundle();
     final hijacked = edited(req, (j) {
       j['root'] = malRoot.toJson();
       j['cert'] = claim.toJson();
     });
     expect(await hijacked.verify(expectedTo: bobRid), isTrue);
-    expect(await hijacked.anchor(), isNull,
-        reason: 'the anchor signature names the account the device chose');
+    expect(
+      await hijacked.anchor(),
+      isNull,
+      reason: 'the anchor signature names the account the device chose',
+    );
     expect(await req.anchor(), isNotNull, reason: 'and the real one holds');
   });
 
-  test('4. without the new members the enrolment is what it always was',
-      () async {
-    final (initiator, responder) = await _sessions();
-    final bobBundle =
-        await AccountBundle.decode((await bob.bundle(displayName: 'Bob')).encode());
-    final before = await responder.sealEnrollment(account,
-        contacts: [bobBundle], includeAccountRoot: false, displayName: 'Alice');
-    final cert = await responder.signedPeerCert(account);
-    expect(
+  test(
+    '4. without the new members the enrolment is what it always was',
+    () async {
+      final (initiator, responder) = await _sessions();
+      final bobBundle = await AccountBundle.decode(
+        (await bob.bundle(displayName: 'Bob')).encode(),
+      );
+      final before = await responder.sealEnrollment(
+        account,
+        contacts: [bobBundle],
+        includeAccountRoot: false,
+        displayName: 'Alice',
+      );
+      final cert = await responder.signedPeerCert(account);
+      expect(
         utf8.decode(await _plaintext(initiator, before)),
         jsonEncode({
           'acct': b64(account.accountEdPub),
@@ -230,77 +282,92 @@ void main() {
           'hostcert': account.deviceCert.toJson(),
           'contacts': [bobBundle.toJson()],
         }),
-        reason: 'the plaintext a build before phase 33 sealed, byte for byte');
-    final opened = await initiator.openEnrollment(before);
-    expect(opened.contactState, isNull);
-    expect(opened.hostBundle, isNull);
+        reason: 'the plaintext a build before phase 33 sealed, byte for byte',
+      );
+      final opened = await initiator.openEnrollment(before);
+      expect(opened.contactState, isNull);
+      expect(opened.hostBundle, isNull);
 
-    final state = [
-      {
-        'rid': bobRid,
-        'bundle': (await bob.bundle()).toJson(),
-        'verified': 1,
-        'vsn': '00000',
-        'kv': {'pqcs_': '1'},
-      }
-    ];
-    final hostBundle = await root.bundle();
-    final after = await responder.sealEnrollment(account,
+      final state = [
+        {
+          'rid': bobRid,
+          'bundle': (await bob.bundle()).toJson(),
+          'verified': 1,
+          'vsn': '00000',
+          'kv': {'pqcs_': '1'},
+        },
+      ];
+      final hostBundle = await root.bundle();
+      final after = await responder.sealEnrollment(
+        account,
         contacts: [bobBundle],
         includeAccountRoot: false,
         displayName: 'Alice',
         contactState: state,
-        hostBundle: hostBundle);
-    final back = await initiator.openEnrollment(after);
-    expect(jsonEncode(back.contactState), jsonEncode(state));
-    expect(jsonEncode(back.hostBundle!.toJson()),
-        jsonEncode(hostBundle.toJson()));
-    expect(back.contacts.single.toJson(), bobBundle.toJson());
-  });
+        hostBundle: hostBundle,
+      );
+      final back = await initiator.openEnrollment(after);
+      expect(jsonEncode(back.contactState), jsonEncode(state));
+      expect(
+        jsonEncode(back.hostBundle!.toJson()),
+        jsonEncode(hostBundle.toJson()),
+      );
+      expect(back.contacts.single.toJson(), bobBundle.toJson());
+    },
+  );
 
-  test('5. a reader from before the new members opens an enrolment with them',
-      () async {
-    final (initiator, responder) = await _sessions();
-    final bobBundle =
-        await AccountBundle.decode((await bob.bundle(displayName: 'Bob')).encode());
-    final sealed = await responder.sealEnrollment(account,
+  test(
+    '5. a reader from before the new members opens an enrolment with them',
+    () async {
+      final (initiator, responder) = await _sessions();
+      final bobBundle = await AccountBundle.decode(
+        (await bob.bundle(displayName: 'Bob')).encode(),
+      );
+      final sealed = await responder.sealEnrollment(
+        account,
         contacts: [bobBundle],
         includeAccountRoot: false,
         displayName: 'Alice',
         contactState: [
-          {'rid': bobRid, 'bundle': (await bob.bundle()).toJson()}
+          {'rid': bobRid, 'bundle': (await bob.bundle()).toJson()},
         ],
-        hostBundle: await root.bundle());
-    // `openEnrollment` as every build before phase 33 shipped it, verbatim
-    // but for its name and receiver: it reads the members it knows.
-    final j = jsonDecode(utf8.decode(await _plaintext(initiator, sealed)))
-        as Map<String, Object?>;
-    final old = EnrollmentData(
-      accountEdPub: unb64(j['acct'] as String),
-      accountEdSeed: j['root'] == null ? null : unb64(j['root'] as String),
-      accountMlPub: j['pqpub'] == null ? null : unb64(j['pqpub'] as String),
-      displayName: j['name'] as String?,
-      deviceCert:
-          DeviceCertificate.fromJson((j['cert'] as Map).cast<String, Object?>()),
-      hostDeviceCert: DeviceCertificate.fromJson(
-          (j['hostcert'] as Map).cast<String, Object?>()),
-      contacts: [
-        for (final c in (j['contacts'] as List))
-          AccountBundle.fromJson((c as Map).cast<String, Object?>())
-      ],
-    );
-    expect(old.contacts.single.toJson(), bobBundle.toJson());
-    expect(old.displayName, 'Alice');
-    expect(old.accountEdSeed, isNull,
+        hostBundle: await root.bundle(),
+      );
+      // `openEnrollment` as every build before phase 33 shipped it, verbatim
+      // but for its name and receiver: it reads the members it knows.
+      final j = jsonDecode(utf8.decode(await _plaintext(initiator, sealed)))
+          as Map<String, Object?>;
+      final old = EnrollmentData(
+        accountEdPub: unb64(j['acct'] as String),
+        accountEdSeed: j['root'] == null ? null : unb64(j['root'] as String),
+        accountMlPub: j['pqpub'] == null ? null : unb64(j['pqpub'] as String),
+        displayName: j['name'] as String?,
+        deviceCert: DeviceCertificate.fromJson(
+          (j['cert'] as Map).cast<String, Object?>(),
+        ),
+        hostDeviceCert: DeviceCertificate.fromJson(
+          (j['hostcert'] as Map).cast<String, Object?>(),
+        ),
+        contacts: [
+          for (final c in (j['contacts'] as List))
+            AccountBundle.fromJson((c as Map).cast<String, Object?>()),
+        ],
+      );
+      expect(old.contacts.single.toJson(), bobBundle.toJson());
+      expect(old.displayName, 'Alice');
+      expect(
+        old.accountEdSeed,
+        isNull,
         reason: '`root`, the account seed, is not confused with the root '
-            "device's bundle (`hostbundle`)");
-    expect(await old.deviceCert.verify(old.accountEdPub), isTrue);
-  });
+            "device's bundle (`hostbundle`)",
+      );
+      expect(await old.deviceCert.verify(old.accountEdPub), isTrue);
+    },
+  );
 
   test('6. new members this build cannot read are left out', () async {
     final (initiator, responder) = await _sessions();
-    final bobBundle =
-        await AccountBundle.decode((await bob.bundle()).encode());
+    final bobBundle = await AccountBundle.decode((await bob.bundle()).encode());
     // Sealed by hand: a payload whose two optional members are in shapes no
     // build reads.
     final cert = await responder.signedPeerCert(account);
@@ -313,10 +380,14 @@ void main() {
       'cstate': {'not': 'a list'},
       'hostbundle': ['not', 'a', 'bundle'],
     });
-    final box = await Chacha20.poly1305Aead().encrypt(utf8.encode(payload),
-        secretKey: SecretKey(responder.channelKey), nonce: randomBytes(12));
-    final opened = await initiator
-        .openEnrollment(Uint8List.fromList(box.concatenation()));
+    final box = await Chacha20.poly1305Aead().encrypt(
+      utf8.encode(payload),
+      secretKey: SecretKey(responder.channelKey),
+      nonce: randomBytes(12),
+    );
+    final opened = await initiator.openEnrollment(
+      Uint8List.fromList(box.concatenation()),
+    );
     expect(opened.contactState, isNull);
     expect(opened.hostBundle, isNull);
     expect(opened.contacts.single.toJson(), bobBundle.toJson());
@@ -326,15 +397,19 @@ void main() {
       'cstate': [
         5,
         {'rid': bobRid},
-        {'no': 'rid'}
+        {'no': 'rid'},
       ],
     });
-    final box2 = await Chacha20.poly1305Aead().encrypt(utf8.encode(mixed),
-        secretKey: SecretKey(responder.channelKey), nonce: randomBytes(12));
-    final opened2 = await initiator
-        .openEnrollment(Uint8List.fromList(box2.concatenation()));
+    final box2 = await Chacha20.poly1305Aead().encrypt(
+      utf8.encode(mixed),
+      secretKey: SecretKey(responder.channelKey),
+      nonce: randomBytes(12),
+    );
+    final opened2 = await initiator.openEnrollment(
+      Uint8List.fromList(box2.concatenation()),
+    );
     expect(opened2.contactState, [
-      {'rid': bobRid}
+      {'rid': bobRid},
     ]);
   });
 }

@@ -44,13 +44,17 @@ void main() {
     final portProbe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     port = portProbe.port;
     await portProbe.close();
-    relay = await Process.start('node', ['server.js'],
-        workingDirectory: serverDir,
-        environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'});
+    relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: serverDir,
+      environment: {'PORT': '$port', 'LOG_LEVEL': 'silent'},
+    );
     for (var i = 0; i < 60; i++) {
       try {
-        final res = await (await HttpClient()
-                .getUrl(Uri.parse('http://127.0.0.1:$port/health')))
+        final res = await (await HttpClient().getUrl(
+          Uri.parse('http://127.0.0.1:$port/health'),
+        ))
             .close();
         await res.drain<void>();
         if (res.statusCode == 200) return;
@@ -77,19 +81,24 @@ void main() {
     final vault = await Vault.open(rootOverride: dir);
     final identity = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(identity.toJson()));
-    final transport =
-        Transport(identity: identity, serverUrl: 'ws://127.0.0.1:$port');
+    final transport = Transport(
+      identity: identity,
+      serverUrl: 'ws://127.0.0.1:$port',
+    );
     final svc = await ChatService.init(
-        vault: vault,
-        identity: identity,
-        displayName: name,
-        transport: transport);
+      vault: vault,
+      identity: identity,
+      displayName: name,
+      transport: transport,
+    );
     services.add(svc);
     return svc;
   }
 
-  Future<void> waitUntil(bool Function() cond,
-      {Duration timeout = const Duration(seconds: 25)}) async {
+  Future<void> waitUntil(
+    bool Function() cond, {
+    Duration timeout = const Duration(seconds: 25),
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (!cond()) {
       if (DateTime.now().isAfter(deadline)) {
@@ -172,76 +181,90 @@ void main() {
     return null;
   }
 
-  test('a voice note round-trips with its flag and duration', () async {
-    final alice = await makeClient('alice');
-    final bob = await makeClient('bob');
-    await waitUntil(
-        () => alice.transport.isConnected && bob.transport.isConnected);
-    await alice.addContactFromCode(await bob.myContactCode());
-    await bob.addContactFromCode(await alice.myContactCode());
-    await settled([alice, bob]);
+  test(
+    'a voice note round-trips with its flag and duration',
+    () async {
+      final alice = await makeClient('alice');
+      final bob = await makeClient('bob');
+      await waitUntil(
+        () => alice.transport.isConnected && bob.transport.isConnected,
+      );
+      await alice.addContactFromCode(await bob.myContactCode());
+      await bob.addContactFromCode(await alice.myContactCode());
+      await settled([alice, bob]);
 
-    final pcm = fakeRecordingPcm();
-    final wav = wavFromPcm16(pcm);
-    final dur = pcm16DurationSec(pcm.length);
-    expect(dur, 3); // 2.5 s rounds up
+      final pcm = fakeRecordingPcm();
+      final wav = wavFromPcm16(pcm);
+      final dur = pcm16DurationSec(pcm.length);
+      expect(dur, 3); // 2.5 s rounds up
 
-    await alice.sendVoiceNote(bob.myRid, wav, dur, mime: 'audio/wav');
+      await alice.sendVoiceNote(bob.myRid, wav, dur, mime: 'audio/wav');
 
-    // Sender's own bubble knows it is a voice note.
-    final mine = lastVoiceMessage(alice, bob.myRid)!;
-    expect(mine.file!.voice, isTrue);
-    expect(mine.file!.durSec, dur);
+      // Sender's own bubble knows it is a voice note.
+      final mine = lastVoiceMessage(alice, bob.myRid)!;
+      expect(mine.file!.voice, isTrue);
+      expect(mine.file!.durSec, dur);
 
-    // Receiver: offer arrives with the flag, chunks assemble byte-for-byte.
-    await waitUntil(() => lastVoiceMessage(bob, alice.myRid) != null);
-    final theirs = lastVoiceMessage(bob, alice.myRid)!;
-    expect(theirs.file!.voice, isTrue, reason: 'voice flag lost on the wire');
-    expect(theirs.file!.durSec, dur);
-    expect(theirs.file!.mime, 'audio/wav');
-    final got = await awaitBytes(bob, theirs.file!.fid);
-    expect(got, isNotNull, reason: 'attachment never assembled');
-    expect(got, equals(wav), reason: 'audio bytes corrupted');
+      // Receiver: offer arrives with the flag, chunks assemble byte-for-byte.
+      await waitUntil(() => lastVoiceMessage(bob, alice.myRid) != null);
+      final theirs = lastVoiceMessage(bob, alice.myRid)!;
+      expect(theirs.file!.voice, isTrue, reason: 'voice flag lost on the wire');
+      expect(theirs.file!.durSec, dur);
+      expect(theirs.file!.mime, 'audio/wav');
+      final got = await awaitBytes(bob, theirs.file!.fid);
+      expect(got, isNotNull, reason: 'attachment never assembled');
+      expect(got, equals(wav), reason: 'audio bytes corrupted');
 
-    // And the flag survives the vault: reload from disk.
-    bob.messagesByChat.remove(alice.myRid);
-    final reloaded = await bob.loadMessages(alice.myRid);
-    final again = reloaded.lastWhere((m) => m.kind == 'file' && m.file != null);
-    expect(again.file!.voice, isTrue, reason: 'voice flag lost in the vault');
-    expect(again.file!.durSec, dur);
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      // And the flag survives the vault: reload from disk.
+      bob.messagesByChat.remove(alice.myRid);
+      final reloaded = await bob.loadMessages(alice.myRid);
+      final again = reloaded.lastWhere(
+        (m) => m.kind == 'file' && m.file != null,
+      );
+      expect(again.file!.voice, isTrue, reason: 'voice flag lost in the vault');
+      expect(again.file!.durSec, dur);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
-  test('a group voice note reaches every member', () async {
-    final ann = await makeClient('ann');
-    final ben = await makeClient('ben');
-    final cat = await makeClient('cat');
-    await waitUntil(() =>
-        ann.transport.isConnected &&
-        ben.transport.isConnected &&
-        cat.transport.isConnected);
-    for (final (a, b) in [(ann, ben), (ann, cat), (ben, cat)]) {
-      await a.addContactFromCode(await b.myContactCode());
-      await b.addContactFromCode(await a.myContactCode());
-    }
-    await settled([ann, ben, cat]);
+  test(
+    'a group voice note reaches every member',
+    () async {
+      final ann = await makeClient('ann');
+      final ben = await makeClient('ben');
+      final cat = await makeClient('cat');
+      await waitUntil(
+        () =>
+            ann.transport.isConnected &&
+            ben.transport.isConnected &&
+            cat.transport.isConnected,
+      );
+      for (final (a, b) in [(ann, ben), (ann, cat), (ben, cat)]) {
+        await a.addContactFromCode(await b.myContactCode());
+        await b.addContactFromCode(await a.myContactCode());
+      }
+      await settled([ann, ben, cat]);
 
-    final gid = await ann.createGroup('Voices', [ben.myRid, cat.myRid]);
-    await waitUntil(
-        () => ben.groups.containsKey(gid) && cat.groups.containsKey(gid));
+      final gid = await ann.createGroup('Voices', [ben.myRid, cat.myRid]);
+      await waitUntil(
+        () => ben.groups.containsKey(gid) && cat.groups.containsKey(gid),
+      );
 
-    final pcm = fakeRecordingPcm();
-    final wav = wavFromPcm16(pcm);
-    await ann.sendGroupVoiceNote(gid, wav, 3, mime: 'audio/wav');
+      final pcm = fakeRecordingPcm();
+      final wav = wavFromPcm16(pcm);
+      await ann.sendGroupVoiceNote(gid, wav, 3, mime: 'audio/wav');
 
-    for (final member in [ben, cat]) {
-      await waitUntil(() => lastVoiceMessage(member, gid) != null);
-      final m = lastVoiceMessage(member, gid)!;
-      expect(m.file!.voice, isTrue);
-      expect(m.file!.durSec, 3);
-      final got = await awaitBytes(member, m.file!.fid);
-      expect(got, equals(wav));
-    }
-  }, timeout: const Timeout(Duration(minutes: 2)));
+      for (final member in [ben, cat]) {
+        await waitUntil(() => lastVoiceMessage(member, gid) != null);
+        final m = lastVoiceMessage(member, gid)!;
+        expect(m.file!.voice, isTrue);
+        expect(m.file!.durSec, 3);
+        final got = await awaitBytes(member, m.file!.fid);
+        expect(got, equals(wav));
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   group('wavFromPcm16 (no relay needed)', () {
     test('produces a canonical 44-byte header over the PCM', () {

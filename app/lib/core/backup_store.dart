@@ -157,8 +157,8 @@ class BackupStore {
         '${t.hour.toString().padLeft(2, '0')}'
         '${t.minute.toString().padLeft(2, '0')}'
         '${t.second.toString().padLeft(2, '0')}';
-    File targetAt(DateTime t) => File(
-        '${dir.path}${Platform.pathSeparator}$_prefix${stampAt(t)}$_ext');
+    File targetAt(DateTime t) =>
+        File('${dir.path}${Platform.pathSeparator}$_prefix${stampAt(t)}$_ext');
     // After the newest archive there, in the order [list] gives and
     // [_prune] keeps: a time in the newest's second, or before it — taken
     // before this write waited for the one ahead of it, or on a clock set
@@ -173,8 +173,10 @@ class BackupStore {
       }
     }
     final stamp = stampAt(at);
-    final partial = File('${dir.path}${Platform.pathSeparator}'
-        '.$_prefix$stamp$_ext.partial');
+    final partial = File(
+      '${dir.path}${Platform.pathSeparator}'
+      '.$_prefix$stamp$_ext.partial',
+    );
     final target = targetAt(at);
 
     try {
@@ -184,7 +186,11 @@ class BackupStore {
       final sink = IOSink(file);
       try {
         await BackupArchive.export(
-            vault: vault, code: code, out: sink, onProgress: onProgress);
+          vault: vault,
+          code: code,
+          out: sink,
+          onProgress: onProgress,
+        );
         await sink.flush();
         file.throwIfRefused();
       } finally {
@@ -229,13 +235,19 @@ class BackupStore {
   /// `z-backup-YYYYMMDD-HHMMSS.zbk` -> when it was taken, or null if the
   /// name is not one of ours.
   static DateTime? stampOf(String fileName) {
-    final m = RegExp(r'^' r'z-backup-' r'(\d{8})-(\d{6})' r'\.zbk$')
-        .firstMatch(fileName);
+    final m = RegExp(
+      r'^'
+      r'z-backup-'
+      r'(\d{8})-(\d{6})'
+      r'\.zbk$',
+    ).firstMatch(fileName);
     if (m == null) return null;
     final d = m.group(1)!, t = m.group(2)!;
-    return DateTime.tryParse('${d.substring(0, 4)}-${d.substring(4, 6)}-'
-        '${d.substring(6, 8)} ${t.substring(0, 2)}:${t.substring(2, 4)}:'
-        '${t.substring(4, 6)}');
+    return DateTime.tryParse(
+      '${d.substring(0, 4)}-${d.substring(4, 6)}-'
+      '${d.substring(6, 8)} ${t.substring(0, 2)}:${t.substring(2, 4)}:'
+      '${t.substring(4, 6)}',
+    );
   }
 
   /// The most recent archive, or null if none has been taken.
@@ -274,8 +286,10 @@ class BackupStore {
   /// in the backup folder, which is what the caller should say. The dialog's
   /// title is [dialogTitle], in the reader's words, which the caller has:
   /// until 2026-10-31 it was English whatever the reader's language.
-  static Future<String?> handToUser(StoredBackup backup,
-          {required String dialogTitle}) =>
+  static Future<String?> handToUser(
+    StoredBackup backup, {
+    required String dialogTitle,
+  }) =>
       FileExport.saveExistingFile(
         source: backup.file,
         dialogTitle: dialogTitle,
@@ -373,9 +387,10 @@ class BackupSchedule {
   Future<StoredBackup?> runIfDue(BackupStore store, {DateTime? now}) async {
     final at = now ?? DateTime.now();
     if (!isDue(
-        intervalDays: await intervalDays(),
-        lastRun: await lastRun(),
-        now: at)) {
+      intervalDays: await intervalDays(),
+      lastRun: await lastRun(),
+      now: at,
+    )) {
       return null;
     }
     final code = await storedCode();

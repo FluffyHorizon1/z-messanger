@@ -76,16 +76,17 @@ class AppPrefs extends ChangeNotifier {
     try {
       await root.create(recursive: true);
       await _file.writeAsString(
-          jsonEncode({
-            'v': 1,
-            'theme': _themeMode.name,
-            'screen': _screenSecurity,
-            'upd': {
-              'ts': _lastUpdateCheckMs,
-              if (_latestVersion != null) 'ver': _latestVersion,
-            },
-          }),
-          flush: true);
+        jsonEncode({
+          'v': 1,
+          'theme': _themeMode.name,
+          'screen': _screenSecurity,
+          'upd': {
+            'ts': _lastUpdateCheckMs,
+            if (_latestVersion != null) 'ver': _latestVersion,
+          },
+        }),
+        flush: true,
+      );
     } catch (_) {
       // A preference that fails to persist still applies for this run.
     }
@@ -105,8 +106,10 @@ class AppPrefs extends ChangeNotifier {
 
   /// 24.4: record the result of an update check — [latestVersion] is what
   /// `/latest.json` returned, or null when it said nothing.
-  Future<void> recordUpdateCheck(
-      {required int atMs, String? latestVersion}) async {
+  Future<void> recordUpdateCheck({
+    required int atMs,
+    String? latestVersion,
+  }) async {
     _lastUpdateCheckMs = atMs;
     _latestVersion = latestVersion;
     notifyListeners();

@@ -41,17 +41,29 @@ import 'package:zapp/ui/theme.dart';
 import 'package:zapp/ui/unlock_screen.dart';
 
 const _phone = Size(390, 844);
-final _outDir =
-    Directory(p.join(Directory.current.path, 'build', 'screenshots'));
+final _outDir = Directory(
+  p.join(Directory.current.path, 'build', 'screenshots'),
+);
 
 Future<void> _loadFonts() async {
   final candidates = <String>[
     if (Platform.environment['FLUTTER_ROOT'] != null)
-      p.join(Platform.environment['FLUTTER_ROOT']!, 'bin', 'cache', 'artifacts',
-          'material_fonts'),
+      p.join(
+        Platform.environment['FLUTTER_ROOT']!,
+        'bin',
+        'cache',
+        'artifacts',
+        'material_fonts',
+      ),
     // flutter_tester lives in bin/cache/artifacts/engine/<platform>/.
-    p.normalize(p.join(
-        p.dirname(Platform.resolvedExecutable), '..', '..', 'material_fonts')),
+    p.normalize(
+      p.join(
+        p.dirname(Platform.resolvedExecutable),
+        '..',
+        '..',
+        'material_fonts',
+      ),
+    ),
   ];
   for (final dir in candidates) {
     final roboto = File(p.join(dir, 'Roboto-Regular.ttf'));
@@ -87,13 +99,16 @@ class _Fixture {
     vault = await Vault.open(rootOverride: dir);
     final identity = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(identity.toJson()));
-    final transport =
-        Transport(identity: identity, serverUrl: 'ws://127.0.0.1:1');
+    final transport = Transport(
+      identity: identity,
+      serverUrl: 'ws://127.0.0.1:1',
+    );
     svc = await ChatService.init(
-        vault: vault,
-        identity: identity,
-        displayName: 'Finn',
-        transport: transport);
+      vault: vault,
+      identity: identity,
+      displayName: 'Finn',
+      transport: transport,
+    );
     push = PushService(transport: transport, vault: vault);
     lock = AppLock(root: dir, store: MemorySecretStore());
     prefs = AppPrefs(root: dir);
@@ -101,8 +116,9 @@ class _Fixture {
     Future<String> contact(String name) async {
       final other = await ZIdentity.generate();
       final c = await svc.addContactFromCode(
-          await other.bundle().then((b) => b.encode()),
-          alias: name);
+        await other.bundle().then((b) => b.encode()),
+        alias: name,
+      );
       return c.rid;
     }
 
@@ -111,11 +127,16 @@ class _Fixture {
     final t0 = DateTime.now().millisecondsSinceEpoch - 3600 * 1000;
     var n = 0;
     // Messages: the seal is async, so resolve it before inserting.
-    Future<void> insert(String rid, bool out, String kind, String body,
-        {int status = 1,
-        String? fid,
-        String? replyTo,
-        bool forwarded = false}) async {
+    Future<void> insert(
+      String rid,
+      bool out,
+      String kind,
+      String body, {
+      int status = 1,
+      String? fid,
+      String? replyTo,
+      bool forwarded = false,
+    }) async {
       await vault.db.insert('messages', {
         'mid': 'm${n++}',
         'rid': rid,
@@ -132,21 +153,31 @@ class _Fixture {
     }
 
     await insert(aliceRid, false, 'text', 'Are we still on for the hike?');
-    await insert(aliceRid, true, 'text',
-        'Yes — 7am at the trailhead. I\'ll bring the map.',
-        status: 3);
-    await insert(aliceRid, false, 'text',
-        'Perfect. Sending the permit now so you have it on your phone.');
+    await insert(
+      aliceRid,
+      true,
+      'text',
+      'Yes — 7am at the trailhead. I\'ll bring the map.',
+      status: 3,
+    );
+    await insert(
+      aliceRid,
+      false,
+      'text',
+      'Perfect. Sending the permit now so you have it on your phone.',
+    );
     await vault.db.insert('files', {
       'fid': 'f1',
       'rid': aliceRid,
       'mid': 'm$n',
-      'enc_meta': await vault.seal(jsonEncode({
-        'name': 'trail-permit.pdf',
-        'size': 184320,
-        'mime': 'application/pdf',
-        'sha256': '',
-      })),
+      'enc_meta': await vault.seal(
+        jsonEncode({
+          'name': 'trail-permit.pdf',
+          'size': 184320,
+          'mime': 'application/pdf',
+          'sha256': '',
+        }),
+      ),
       'complete': 1,
       'got_chunks': 3,
       'total_chunks': 3,
@@ -154,8 +185,13 @@ class _Fixture {
     await insert(aliceRid, false, 'file', jsonEncode({}), fid: 'f1');
     await insert(aliceRid, true, 'text', 'Got it, thanks!', status: 2);
     // 8.1: a reply, so the quote block is in the rendered screenshots.
-    await insert(aliceRid, false, 'text', 'Bring the thermos too?',
-        replyTo: 'm1');
+    await insert(
+      aliceRid,
+      false,
+      'text',
+      'Bring the thermos too?',
+      replyTo: 'm1',
+    );
     // 8.1b/c: a reaction, an edited message, a tombstone and a forward.
     await vault.db.insert('reactions', {
       'rid': aliceRid,
@@ -165,28 +201,49 @@ class _Fixture {
       'ts_ms': t0,
     });
     await insert(aliceRid, true, 'text', 'Packing it now.', status: 2);
-    await vault.db.update('messages', {'edited_ms': t0 + 1},
-        where: 'mid = ?', whereArgs: ['m${n - 1}']);
+    await vault.db.update(
+      'messages',
+      {'edited_ms': t0 + 1},
+      where: 'mid = ?',
+      whereArgs: ['m${n - 1}'],
+    );
     await insert(aliceRid, true, 'text', '', status: 2);
-    await vault.db.update('messages', {'deleted': 1},
-        where: 'mid = ?', whereArgs: ['m${n - 1}']);
-    await insert(aliceRid, false, 'text', 'Forecast says clear until 4pm.',
-        forwarded: true);
+    await vault.db.update(
+      'messages',
+      {'deleted': 1},
+      where: 'mid = ?',
+      whereArgs: ['m${n - 1}'],
+    );
+    await insert(
+      aliceRid,
+      false,
+      'text',
+      'Forecast says clear until 4pm.',
+      forwarded: true,
+    );
     await insert(bobRid, true, 'text', 'Lunch tomorrow?', status: 1);
     await insert(bobRid, false, 'text', 'Sure, 12:30 at the usual place.');
 
     gid = await svc.createGroup('Field team', [aliceRid, bobRid]);
     await insert(
-        gid,
-        false,
-        'gtext',
-        jsonEncode(
-            {'b': 'Penguin sightings are up this week.', 'sn': 'Alice'}));
-    await insert(gid, false, 'gtext',
-        jsonEncode({'b': 'Three near the north colony.', 'sn': 'Bob'}));
-    await insert(gid, true, 'gtext',
-        jsonEncode({'b': 'I\'ll log them in the survey tonight.'}),
-        status: 1);
+      gid,
+      false,
+      'gtext',
+      jsonEncode({'b': 'Penguin sightings are up this week.', 'sn': 'Alice'}),
+    );
+    await insert(
+      gid,
+      false,
+      'gtext',
+      jsonEncode({'b': 'Three near the north colony.', 'sn': 'Bob'}),
+    );
+    await insert(
+      gid,
+      true,
+      'gtext',
+      jsonEncode({'b': 'I\'ll log them in the survey tonight.'}),
+      status: 1,
+    );
     for (final rid in [aliceRid, bobRid, gid]) {
       await svc.loadMessages(rid);
     }
@@ -225,8 +282,9 @@ Future<void> _snap(WidgetTester tester, GlobalKey key, String name) async {
     final image = await boundary.toImage(pixelRatio: 2);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     _outDir.createSync(recursive: true);
-    File(p.join(_outDir.path, '$name.png'))
-        .writeAsBytesSync(bytes!.buffer.asUint8List());
+    File(
+      p.join(_outDir.path, '$name.png'),
+    ).writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }
 
@@ -245,8 +303,9 @@ void main() {
     // exist in the test shell: answer its channel with nulls.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-            const MethodChannel('com.llfbandit.record/messages'),
-            (call) async => null);
+      const MethodChannel('com.llfbandit.record/messages'),
+      (call) async => null,
+    );
     await _loadFonts();
     await fx.setUp();
   });
@@ -255,8 +314,12 @@ void main() {
   for (final mode in [ThemeMode.dark, ThemeMode.light]) {
     final suffix = mode.name;
 
-    Future<void> shoot(WidgetTester tester, String name, Widget screen,
-        {Future<void> Function()? act}) async {
+    Future<void> shoot(
+      WidgetTester tester,
+      String name,
+      Widget screen, {
+      Future<void> Function()? act,
+    }) async {
       await tester.binding.setSurfaceSize(_phone);
       tester.view.devicePixelRatio = 2.0;
       // Real shadows (the test shell otherwise draws them as solid
@@ -274,22 +337,33 @@ void main() {
     }
 
     testWidgets('onboarding ($suffix)', (tester) async {
-      await shoot(tester, 'onboarding',
-          OnboardingScreen(vault: fx.vault, onDone: () async {}));
+      await shoot(
+        tester,
+        'onboarding',
+        OnboardingScreen(vault: fx.vault, onDone: () async {}),
+      );
     });
 
     testWidgets('unlock ($suffix)', (tester) async {
-      await shoot(tester, 'unlock',
-          UnlockScreen(onUnlock: (_) async {}, onBiometric: () async {}));
+      await shoot(
+        tester,
+        'unlock',
+        UnlockScreen(onUnlock: (_) async {}, onBiometric: () async {}),
+      );
     });
 
     testWidgets('lock ($suffix)', (tester) async {
       final dir = Directory.systemTemp.createTempSync('z_shots_lock');
-      final lock =
-          AppLock(root: dir, gate: _CancelGate(), store: MemorySecretStore())
-            ..lockNow();
-      await shoot(tester, 'lock',
-          LockScreen(lock: lock, verifyPassphrase: (_) async => false));
+      final lock = AppLock(
+        root: dir,
+        gate: _CancelGate(),
+        store: MemorySecretStore(),
+      )..lockNow();
+      await shoot(
+        tester,
+        'lock',
+        LockScreen(lock: lock, verifyPassphrase: (_) async => false),
+      );
       dir.deleteSync(recursive: true);
     });
 
@@ -306,17 +380,23 @@ void main() {
     });
 
     testWidgets('search ($suffix)', (tester) async {
-      await shoot(tester, 'search', const SearchScreen(), act: () async {
-        await tester.enterText(find.byType(TextField), 'penguin');
-        await tester.pump(const Duration(milliseconds: 300)); // debounce
-        // The query alternates real database I/O (needs wall-clock time)
-        // with fake-zone continuations (need a pump), so interleave both.
-        for (var i = 0; i < 20; i++) {
-          await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 50)));
-          await tester.pump(const Duration(milliseconds: 50));
-        }
-      });
+      await shoot(
+        tester,
+        'search',
+        const SearchScreen(),
+        act: () async {
+          await tester.enterText(find.byType(TextField), 'penguin');
+          await tester.pump(const Duration(milliseconds: 300)); // debounce
+          // The query alternates real database I/O (needs wall-clock time)
+          // with fake-zone continuations (need a pump), so interleave both.
+          for (var i = 0; i < 20; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 50)),
+            );
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+        },
+      );
     });
 
     testWidgets('settings ($suffix)', (tester) async {

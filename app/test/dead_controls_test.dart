@@ -32,16 +32,21 @@ void main() {
     final me = await ZIdentity.generate();
     await vault.kvPut('identity', jsonEncode(me.toJson()));
     svc = await ChatService.init(
-        vault: vault,
-        identity: me,
-        displayName: 'Finn',
-        transport: Transport(identity: me, serverUrl: 'ws://127.0.0.1:1'));
+      vault: vault,
+      identity: me,
+      displayName: 'Finn',
+      transport: Transport(identity: me, serverUrl: 'ws://127.0.0.1:1'),
+    );
     final alice = await ZIdentity.generate();
     final code = await ContactBundleV3.forIdentity(
-        alice,
-        (await HybridKeyPair.fromSeeds(edSeed: alice.edSeed, mlSeed: randomBytes(32)))
-            .publicKey,
-        displayName: 'Alice');
+      alice,
+      (await HybridKeyPair.fromSeeds(
+        edSeed: alice.edSeed,
+        mlSeed: randomBytes(32),
+      ))
+          .publicKey,
+      displayName: 'Alice',
+    );
     rid = (await svc.addContactFromCode(code.encode(), alias: 'Alice')).rid;
   });
 
@@ -63,8 +68,9 @@ void main() {
         ),
       );
 
-  testWidgets('the disappearing-messages row opens the timer picker',
-      (tester) async {
+  testWidgets('the disappearing-messages row opens the timer picker', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(800, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.runAsync(() async {
@@ -82,8 +88,11 @@ void main() {
 
       // The picker is open: one option checked (the current "off"), the rest
       // unchecked. A dead row could not have produced this.
-      expect(find.byIcon(Icons.radio_button_checked), findsOneWidget,
-          reason: 'the timer picker opened');
+      expect(
+        find.byIcon(Icons.radio_button_checked),
+        findsOneWidget,
+        reason: 'the timer picker opened',
+      );
       expect(find.byIcon(Icons.radio_button_off), findsWidgets);
     });
   });

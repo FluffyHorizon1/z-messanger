@@ -73,13 +73,15 @@ void main() {
     final me = stored == null
         ? await ZIdentity.generate()
         : await ZIdentity.fromJson(
-            (jsonDecode(stored) as Map).cast<String, Object?>());
+            (jsonDecode(stored) as Map).cast<String, Object?>(),
+          );
     await vault.kvPut('identity', jsonEncode(me.toJson()));
     final svc = await ChatService.init(
-        vault: vault,
-        identity: me,
-        displayName: name,
-        transport: Transport(identity: me, serverUrl: 'ws://127.0.0.1:1'));
+      vault: vault,
+      identity: me,
+      displayName: name,
+      transport: Transport(identity: me, serverUrl: 'ws://127.0.0.1:1'),
+    );
     live.add(svc);
     return svc;
   }
@@ -106,58 +108,82 @@ void main() {
   }
 
   /// The whole database, as a forensic reader would see it.
-  String rawDb(Directory dir) => utf8
-      .decode(File('${dir.path}/z.db').readAsBytesSync(), allowMalformed: true);
+  String rawDb(Directory dir) => utf8.decode(
+        File('${dir.path}/z.db').readAsBytesSync(),
+        allowMalformed: true,
+      );
 
-  test('1. an alert is stored as a kind, and reads with the name anyway',
-      () async {
-    final dir = await tempDir('one');
-    final svc = await open(dir);
-    final rid = await addDana(svc);
-    final body = devlistAlertBody(DevlistAlertKind.conflict);
-    await svc.vault.kvPut('cdl_alert_$rid', body, sensitive: false);
-    await svc.vault.db.rawQuery('PRAGMA wal_checkpoint');
+  test(
+    '1. an alert is stored as a kind, and reads with the name anyway',
+    () async {
+      final dir = await tempDir('one');
+      final svc = await open(dir);
+      final rid = await addDana(svc);
+      final body = devlistAlertBody(DevlistAlertKind.conflict);
+      await svc.vault.kvPut('cdl_alert_$rid', body, sensitive: false);
+      await svc.vault.db.rawQuery('PRAGMA wal_checkpoint');
 
-    expect(rawDb(dir), contains('dl_conflict'),
-        reason: 'the kind is in the file, as plain per-contact state');
-    expect(rawDb(dir), isNot(contains("Dana's")),
-        reason: 'and the name the sentence used to carry is not');
+      expect(
+        rawDb(dir),
+        contains('dl_conflict'),
+        reason: 'the kind is in the file, as plain per-contact state',
+      );
+      expect(
+        rawDb(dir),
+        isNot(contains("Dana's")),
+        reason: 'and the name the sentence used to carry is not',
+      );
 
-    // The reader still sees the name: it comes from the contact, at the
-    // moment the banner is drawn.
-    final shown = devlistAlertText(AppLocalizationsEn(), body, 'Dana');
-    expect(shown, contains('Dana'));
-    expect(shown, contains('may not be theirs'));
-  });
+      // The reader still sees the name: it comes from the contact, at the
+      // moment the banner is drawn.
+      final shown = devlistAlertText(AppLocalizationsEn(), body, 'Dana');
+      expect(shown, contains('Dana'));
+      expect(shown, contains('may not be theirs'));
+    },
+  );
 
-  test('2. an alert an older build wrote as prose is dropped, not shown',
-      () async {
-    final dir = await tempDir('two');
-    final svc = await open(dir);
-    final rid = await addDana(svc);
-    // Exactly what a build before 2026-09-13 stored, unsealed.
-    const legacy = "Dana's devices disagree about their device list. One of "
-        'them may not be theirs — check with them before continuing.';
-    await svc.vault.kvPut('cdl_alert_$rid', legacy, sensitive: false);
-    await svc.vault.kvPut('pql_alert_$rid', "Dana's app says it sent the "
-        'post-quantum signature for its device list, and it has not arrived.',
-        sensitive: false);
-    expect(rawDb(dir), contains("Dana's"), reason: 'it really was in there');
+  test(
+    '2. an alert an older build wrote as prose is dropped, not shown',
+    () async {
+      final dir = await tempDir('two');
+      final svc = await open(dir);
+      final rid = await addDana(svc);
+      // Exactly what a build before 2026-09-13 stored, unsealed.
+      const legacy = "Dana's devices disagree about their device list. One of "
+          'them may not be theirs — check with them before continuing.';
+      await svc.vault.kvPut('cdl_alert_$rid', legacy, sensitive: false);
+      await svc.vault.kvPut(
+        'pql_alert_$rid',
+        "Dana's app says it sent the "
+            'post-quantum signature for its device list, and it has not arrived.',
+        sensitive: false,
+      );
+      expect(rawDb(dir), contains("Dana's"), reason: 'it really was in there');
 
-    await close(svc);
+      await close(svc);
 
-    // The app starts again, with the same vault and the same contact.
-    final again = await open(dir);
-    expect(again.contacts.keys.single, rid);
-    expect(again.contactDevlistAlerts[rid], isNull,
-        reason: 'a sentence is not an alert this build knows how to show');
-    expect(again.pqListAlerts[rid], isNull);
-    expect(await again.vault.kvGet('cdl_alert_$rid'), isNull,
-        reason: 'and it is not left in the vault either');
-    expect(await again.vault.kvGet('pql_alert_$rid'), isNull);
-    expect(rawDb(dir), isNot(contains("Dana's")),
-        reason: 'the name is gone from the file, not merely from the query');
-  });
+      // The app starts again, with the same vault and the same contact.
+      final again = await open(dir);
+      expect(again.contacts.keys.single, rid);
+      expect(
+        again.contactDevlistAlerts[rid],
+        isNull,
+        reason: 'a sentence is not an alert this build knows how to show',
+      );
+      expect(again.pqListAlerts[rid], isNull);
+      expect(
+        await again.vault.kvGet('cdl_alert_$rid'),
+        isNull,
+        reason: 'and it is not left in the vault either',
+      );
+      expect(await again.vault.kvGet('pql_alert_$rid'), isNull);
+      expect(
+        rawDb(dir),
+        isNot(contains("Dana's")),
+        reason: 'the name is gone from the file, not merely from the query',
+      );
+    },
+  );
 
   test('3. the words follow the reader language, not the raiser', () async {
     for (final kind in const [
@@ -176,9 +202,14 @@ void main() {
       expect(es, contains('Dana'), reason: '$kind names the contact');
     }
     // A kind from a newer build renders as itself rather than as nothing.
-    expect(devlistAlertText(AppLocalizationsEn(),
-        devlistAlertBody('dl_from_the_future'), 'Dana'),
-        contains('dl_from_the_future'));
+    expect(
+      devlistAlertText(
+        AppLocalizationsEn(),
+        devlistAlertBody('dl_from_the_future'),
+        'Dana',
+      ),
+      contains('dl_from_the_future'),
+    );
   });
 
   test('4. a value rewritten sealed leaves no unsealed copy', () async {
@@ -193,12 +224,18 @@ void main() {
 
     await vault.kvPut(key, 'Dana Whitfield'); // sealed this time
     expect(await vault.kvGet(key), 'Dana Whitfield');
-    expect(rawDb(dir), isNot(contains('Dana Whitfield')),
-        reason: 'the cleartext row went with the rewrite; it used to stay '
-            'for the life of the vault, correct to every reader and '
-            'invisible to all of them');
-    final rows = await vault.db
-        .query('kv', columns: ['k'], where: "k LIKE '%cdev\\_dana' ESCAPE '\\'");
+    expect(
+      rawDb(dir),
+      isNot(contains('Dana Whitfield')),
+      reason: 'the cleartext row went with the rewrite; it used to stay '
+          'for the life of the vault, correct to every reader and '
+          'invisible to all of them',
+    );
+    final rows = await vault.db.query(
+      'kv',
+      columns: ['k'],
+      where: "k LIKE '%cdev\\_dana' ESCAPE '\\'",
+    );
     expect(rows, hasLength(1), reason: 'one row, not one of each class');
     expect(rows.single['k'], 's:$key');
     await vault.db.close();

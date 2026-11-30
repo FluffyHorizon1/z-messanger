@@ -77,7 +77,8 @@ class HybridPublicKey {
     }
     if (mlPub.length != mlDsaPublicKeyBytes) {
       throw HybridFormatException(
-          'ML-DSA-65 public key must be $mlDsaPublicKeyBytes bytes');
+        'ML-DSA-65 public key must be $mlDsaPublicKeyBytes bytes',
+      );
     }
   }
 
@@ -93,7 +94,8 @@ class HybridPublicKey {
     final ed = j['ed'], ml = j['ml'];
     if (ed is! String || ml is! String) {
       throw const HybridFormatException(
-          'a hybrid public key needs both halves');
+        'a hybrid public key needs both halves',
+      );
     }
     return HybridPublicKey(edPub: unb64(ed), mlPub: unb64(ml));
   }
@@ -110,7 +112,8 @@ class HybridSignature {
     }
     if (ml.length != mlDsaSignatureBytes) {
       throw HybridFormatException(
-          'ML-DSA-65 signature must be $mlDsaSignatureBytes bytes');
+        'ML-DSA-65 signature must be $mlDsaSignatureBytes bytes',
+      );
     }
   }
 
@@ -124,7 +127,8 @@ class HybridSignature {
     final ed = j['ed'], ml = j['ml'];
     if (ed is! String || ml is! String) {
       throw const HybridFormatException(
-          'a hybrid signature needs both halves; one alone is a downgrade');
+        'a hybrid signature needs both halves; one alone is a downgrade',
+      );
     }
     return HybridSignature(ed: unb64(ed), ml: unb64(ml));
   }
@@ -142,7 +146,12 @@ class HybridKeyPair {
   final Uint8List _mlSecret;
 
   HybridKeyPair._(
-      this.edSeed, this.mlSeed, this.publicKey, this._edKp, this._mlSecret);
+    this.edSeed,
+    this.mlSeed,
+    this.publicKey,
+    this._edKp,
+    this._mlSecret,
+  );
 
   static Future<HybridKeyPair> generate() =>
       fromSeeds(edSeed: randomBytes(32), mlSeed: randomBytes(32));
@@ -160,8 +169,10 @@ class HybridKeyPair {
     }
     final edKp = await _ed.newKeyPairFromSeed(edSeed);
     final edPub = Uint8List.fromList((await edKp.extractPublicKey()).bytes);
-    final (mlPub, mlSecret) =
-        pqc.MlDsa.generateKeyPairSeeded(_mlParams, mlSeed);
+    final (mlPub, mlSecret) = pqc.MlDsa.generateKeyPairSeeded(
+      _mlParams,
+      mlSeed,
+    );
     return HybridKeyPair._(
       Uint8List.fromList(edSeed),
       Uint8List.fromList(mlSeed),
@@ -184,8 +195,10 @@ class HybridKeyPair {
   /// intermediate values to glitch. Nothing in the protocol passes true here;
   /// the vector generator does, so a third implementation can reproduce the
   /// recorded bytes.
-  Future<HybridSignature> sign(Uint8List message,
-      {bool deterministic = false}) async {
+  Future<HybridSignature> sign(
+    Uint8List message, {
+    bool deterministic = false,
+  }) async {
     final edSig = await _ed.sign(message, keyPair: _edKp);
     return HybridSignature(
       ed: Uint8List.fromList(edSig.bytes),

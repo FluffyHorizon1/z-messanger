@@ -151,8 +151,11 @@ enum RelayUrlOutcome {
 /// [acceptedInsecure] is the user having been asked and having said yes. No
 /// caller may pass it because it is convenient; `tool/check_relay_url.py`
 /// refuses any other writer of `server_url`.
-Future<RelayUrlOutcome> setRelayUrl(Vault vault, String raw,
-    {bool acceptedInsecure = false}) async {
+Future<RelayUrlOutcome> setRelayUrl(
+  Vault vault,
+  String raw, {
+  bool acceptedInsecure = false,
+}) async {
   final url = normalizeRelayUrl(raw);
   if (url.isEmpty) return RelayUrlOutcome.empty;
   if (!isSecureOrLocalRelay(url) && !acceptedInsecure) {

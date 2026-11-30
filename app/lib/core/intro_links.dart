@@ -90,8 +90,11 @@ int introLinkRestampBits(int printed, int refusalBits) =>
 /// [handleField]: the field takes handles too, so §21.1 is asked first —
 /// `zi1.42` is a handle, never a damaged link — before a link's reason is
 /// named. Pure, and sends nothing: a link found is opened held.
-({IntroLink? link, IntroLinkProblem? problem}) introLinkInField(String text,
-    {required bool enabled, bool handleField = false}) {
+({IntroLink? link, IntroLinkProblem? problem}) introLinkInField(
+  String text, {
+  required bool enabled,
+  bool handleField = false,
+}) {
   if (!enabled) return (link: null, problem: null);
   try {
     return (link: IntroLink.parse(text), problem: null);
@@ -146,15 +149,32 @@ class OwnIntroLink {
   final IntroLink link;
   final String introRid;
 
-  OwnIntroLink._(this.seed, this.printedPow, this.askedPow, this.madeMs,
-      this.phase, this.link, this.introRid);
+  OwnIntroLink._(
+    this.seed,
+    this.printedPow,
+    this.askedPow,
+    this.madeMs,
+    this.phase,
+    this.link,
+    this.introRid,
+  );
 
   /// The link [seed] makes, printed at [pow] and asking it, live.
-  static Future<OwnIntroLink> make(Uint8List seed,
-      {required int pow, required int nowMs}) async {
+  static Future<OwnIntroLink> make(
+    Uint8List seed, {
+    required int pow,
+    required int nowMs,
+  }) async {
     final link = await IntroLink.fromSeed(seed, pow: pow);
-    return OwnIntroLink._(Uint8List.fromList(seed), pow, pow, nowMs,
-        IntroLinkPhase.live, link, await link.introRid());
+    return OwnIntroLink._(
+      Uint8List.fromList(seed),
+      pow,
+      pow,
+      nowMs,
+      IntroLinkPhase.live,
+      link,
+      await link.introRid(),
+    );
   }
 
   /// `https://host/c#zi1.…`, the deployment's default host.
@@ -220,7 +240,9 @@ abstract final class IntroLinkRow {
   /// The row for [link] — none, after a Withdraw — and [old], by mailbox;
   /// null when it would hold neither, and the row goes.
   static Map<String, Object?>? write(
-      OwnIntroLink? link, Map<String, IntroLinkOldSeed> old) {
+    OwnIntroLink? link,
+    Map<String, IntroLinkOldSeed> old,
+  ) {
     if (link == null && old.isEmpty) return null;
     return {
       ...?link?.toJson(),
@@ -236,7 +258,8 @@ abstract final class IntroLinkRow {
   /// An old seed that is not one is left out; a link that is not one is none.
   /// Throws for a row of another version.
   static Future<({OwnIntroLink? link, Map<String, IntroLinkOldSeed> old})> read(
-      Map<String, Object?> j) async {
+    Map<String, Object?> j,
+  ) async {
     if (j['v'] != 1) throw const FormatException('intro_link version');
     OwnIntroLink? link;
     if (j.containsKey('seed')) {
@@ -300,7 +323,9 @@ abstract final class IntroLinkBackup {
   /// The `kv` row a restore writes for [record]: the link and its old seeds,
   /// held to the shape the service reads ([IntroLinkRow.read]) — an archive
   /// is a file that can come from anywhere — and the link held.
-  static Future<Map<String, String>> restore(Map<String, Object?> record) async {
+  static Future<Map<String, String>> restore(
+    Map<String, Object?> record,
+  ) async {
     final kv = record['kv'];
     if (kv is! Map) return const {};
     final row = kv[introLinkKey];

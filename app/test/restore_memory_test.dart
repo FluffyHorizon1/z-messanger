@@ -103,7 +103,8 @@ void main() {
     for (var i = 0; i < attachmentCount; i++) {
       final fid = b64url(randomBytes(12));
       final bytes = Uint8List.fromList(
-          List<int>.generate(attachmentBytes, (j) => (i + j) % 251));
+        List<int>.generate(attachmentBytes, (j) => (i + j) % 251),
+      );
       final keyInfo = await vault.writeBlob(fid, bytes);
       await vault.db.insert('messages', {
         'mid': 'm$i',
@@ -119,13 +120,15 @@ void main() {
         'fid': fid,
         'rid': 'r1',
         'mid': 'm$i',
-        'enc_meta': await vault.seal(jsonEncode({
-          'name': 'photo-$i.jpg',
-          'size': bytes.length,
-          'mime': 'image/jpeg',
-          'sha256': b64(await sha256Bytes(bytes)),
-          'local': keyInfo,
-        })),
+        'enc_meta': await vault.seal(
+          jsonEncode({
+            'name': 'photo-$i.jpg',
+            'size': bytes.length,
+            'mime': 'image/jpeg',
+            'sha256': b64(await sha256Bytes(bytes)),
+            'local': keyInfo,
+          }),
+        ),
         'complete': 1,
         'got_chunks': 1,
         'total_chunks': 1,
@@ -141,8 +144,8 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final base = ProcessInfo.currentRss;
     var peak = base;
-    final ticker = Stream<void>.periodic(const Duration(milliseconds: 15))
-        .listen((_) {
+    final ticker =
+        Stream<void>.periodic(const Duration(milliseconds: 15)).listen((_) {
       final rss = ProcessInfo.currentRss;
       if (rss > peak) peak = rss;
     });
@@ -164,95 +167,123 @@ void main() {
 
   const long = Timeout(Duration(minutes: 6));
 
-  test('1. an import costs what an export costs, not what the archive weighs',
-      () async {
-    final source = await stockedVault('src1');
-    final code = await RecoveryCode.generate();
-    final file = File('${(await tempDir('arc1')).path}/big.zbk');
-    late int written;
-    // Export is the yardstick. It has always walked one attachment at a time,
-    // so whatever this machine's instrument reports for it is the cost of
-    // "one at a time" HERE -- no absolute constant to go stale, and no
-    // assumption about how promptly a garbage collector returns pages.
-    final exportGrew = await peakGrowth(() async {
-      final sink = file.openWrite();
-      written = await BackupArchive.export(
-          vault: source, code: code, out: sink);
-      await sink.close();
-    });
-    expect(written, greaterThan(attachmentCount));
-    await source.db.close();
-    expect(await file.length(), greaterThan(attachmentCount * attachmentBytes),
-        reason: 'the fixture really is ${totalMiB()} MiB of attachments');
+  test(
+    '1. an import costs what an export costs, not what the archive weighs',
+    () async {
+      final source = await stockedVault('src1');
+      final code = await RecoveryCode.generate();
+      final file = File('${(await tempDir('arc1')).path}/big.zbk');
+      late int written;
+      // Export is the yardstick. It has always walked one attachment at a time,
+      // so whatever this machine's instrument reports for it is the cost of
+      // "one at a time" HERE -- no absolute constant to go stale, and no
+      // assumption about how promptly a garbage collector returns pages.
+      final exportGrew = await peakGrowth(() async {
+        final sink = file.openWrite();
+        written = await BackupArchive.export(
+          vault: source,
+          code: code,
+          out: sink,
+        );
+        await sink.close();
+      });
+      expect(written, greaterThan(attachmentCount));
+      await source.db.close();
+      expect(
+        await file.length(),
+        greaterThan(attachmentCount * attachmentBytes),
+        reason: 'the fixture really is ${totalMiB()} MiB of attachments',
+      );
 
-    final fresh = await Vault.open(rootOverride: await tempDir('dst1'));
-    late ArchiveSummary summary;
-    final importGrew = await peakGrowth(() async {
-      summary =
-          await BackupArchive.import(vault: fresh, file: file, code: code);
-    });
-    expect(summary.attachments, attachmentCount);
-    // Printed whether it passes or not: when a bound like this does fail,
-    // the two numbers are the whole diagnosis.
-    // ignore: avoid_print
-    print('peak RSS growth: export ${mib(exportGrew)} MiB, '
-        'import ${mib(importGrew)} MiB, archive ${totalMiB()} MiB');
-    expect(importGrew, lessThan(exportGrew),
+      final fresh = await Vault.open(rootOverride: await tempDir('dst1'));
+      late ArchiveSummary summary;
+      final importGrew = await peakGrowth(() async {
+        summary = await BackupArchive.import(
+          vault: fresh,
+          file: file,
+          code: code,
+        );
+      });
+      expect(summary.attachments, attachmentCount);
+      // Printed whether it passes or not: when a bound like this does fail,
+      // the two numbers are the whole diagnosis.
+      // ignore: avoid_print
+      print(
+        'peak RSS growth: export ${mib(exportGrew)} MiB, '
+        'import ${mib(importGrew)} MiB, archive ${totalMiB()} MiB',
+      );
+      expect(
+        importGrew,
+        lessThan(exportGrew),
         reason: 'import grew ${mib(importGrew)} MiB against export\'s '
             '${mib(exportGrew)}. Measured on a quiet box: 0.49 and 0.72 of '
             'the export with the fix, 1.5 with the attachments accumulated '
             'in memory instead. On a busy one either figure can reach the '
             'archive size on its own — see the note at the top of this '
-            'file before reading a ratio as a regression');
-    expect(importGrew, lessThan(attachmentCount * attachmentBytes),
+            'file before reading a ratio as a regression',
+      );
+      expect(
+        importGrew,
+        lessThan(attachmentCount * attachmentBytes),
         reason: 'and nothing like the ${totalMiB()} MiB in the archive: '
             '${mib(importGrew)} MiB. Accumulating them measured 0.98 of the '
-            'archive');
-    await fresh.db.close();
-    // A measurement, not an assertion about behaviour: skipped by default,
-    // like every other `bench` in this suite. Criterion 2 is the one that
-    // fails if the attachments go back into memory.
-  }, timeout: long, tags: ['bench']);
+            'archive',
+      );
+      await fresh.db.close();
+      // A measurement, not an assertion about behaviour: skipped by default,
+      // like every other `bench` in this suite. Criterion 2 is the one that
+      // fails if the attachments go back into memory.
+    },
+    timeout: long,
+    tags: ['bench'],
+  );
 
-  test('2. the bytes are on disk while it happens, and gone when it is done',
-      () async {
-    final source = await stockedVault('src2');
-    final (file, code) = await archiveOf(source, 'arc2');
-    await source.db.close();
+  test(
+    '2. the bytes are on disk while it happens, and gone when it is done',
+    () async {
+      final source = await stockedVault('src2');
+      final (file, code) = await archiveOf(source, 'arc2');
+      await source.db.close();
 
-    final dir = await tempDir('dst2');
-    final fresh = await Vault.open(rootOverride: dir);
-    final spill = Directory('${dir.path}/restore-spill');
-    var sawSpilled = 0;
-    final ticker =
-        Stream<void>.periodic(const Duration(milliseconds: 10)).listen((_) {
-      if (!spill.existsSync()) return;
-      final n = spill
-          .listSync()
-          .whereType<File>()
-          .where((f) => f.lengthSync() > 0)
-          .length;
-      if (n > sawSpilled) sawSpilled = n;
-    });
-    await BackupArchive.import(vault: fresh, file: file, code: code);
-    await ticker.cancel();
+      final dir = await tempDir('dst2');
+      final fresh = await Vault.open(rootOverride: dir);
+      final spill = Directory('${dir.path}/restore-spill');
+      var sawSpilled = 0;
+      final ticker =
+          Stream<void>.periodic(const Duration(milliseconds: 10)).listen((_) {
+        if (!spill.existsSync()) return;
+        final n = spill
+            .listSync()
+            .whereType<File>()
+            .where((f) => f.lengthSync() > 0)
+            .length;
+        if (n > sawSpilled) sawSpilled = n;
+      });
+      await BackupArchive.import(vault: fresh, file: file, code: code);
+      await ticker.cancel();
 
-    expect(sawSpilled, attachmentCount,
+      expect(
+        sawSpilled,
+        attachmentCount,
         reason: 'every attachment\'s bytes were written to disk as they '
             'arrived, not accumulated in the process: the spill directory '
             'holds all $attachmentCount of them at once while the import '
-            'seals them one at a time, and held $sawSpilled');
-    expect(spill.existsSync(), isFalse,
-        reason: 'and the spill directory does not outlive the import');
-    expect(
-        Directory(fresh.filesDir.path)
-            .listSync()
-            .whereType<File>()
-            .length,
+            'seals them one at a time, and held $sawSpilled',
+      );
+      expect(
+        spill.existsSync(),
+        isFalse,
+        reason: 'and the spill directory does not outlive the import',
+      );
+      expect(
+        Directory(fresh.filesDir.path).listSync().whereType<File>().length,
         attachmentCount,
-        reason: 'while every blob is where blobs go');
-    await fresh.db.close();
-  }, timeout: long);
+        reason: 'while every blob is where blobs go',
+      );
+      await fresh.db.close();
+    },
+    timeout: long,
+  );
 
   test('3. a failed import leaves nothing behind either', () async {
     final source = await stockedVault('src3');
@@ -268,8 +299,10 @@ void main() {
     await cut.writeAsBytes(whole.sublist(0, (whole.length * 2) ~/ 3));
     final dir = await tempDir('dst3');
     final doomed = await Vault.open(rootOverride: dir);
-    await expectLater(BackupArchive.import(vault: doomed, file: cut, code: code),
-        throwsA(isA<Exception>()));
+    await expectLater(
+      BackupArchive.import(vault: doomed, file: cut, code: code),
+      throwsA(isA<Exception>()),
+    );
     expect(Directory('${dir.path}/restore-spill').existsSync(), isFalse);
     await doomed.db.close();
   }, timeout: long);
@@ -280,28 +313,37 @@ void main() {
     final names = <String, String>{};
     for (final r in await source.db.query('files')) {
       final fid = r['fid'] as String;
-      final meta = (jsonDecode(await source.unseal(r['enc_meta'] as String))
-          as Map).cast<String, Object?>();
+      final meta =
+          (jsonDecode(await source.unseal(r['enc_meta'] as String)) as Map)
+              .cast<String, Object?>();
       names[fid] = meta['name'] as String;
       originals[fid] = await source.readBlob(
-          fid, (meta['local'] as Map).cast<String, Object?>());
+        fid,
+        (meta['local'] as Map).cast<String, Object?>(),
+      );
     }
     final (file, code) = await archiveOf(source, 'arc4');
     await source.db.close();
 
     final fresh = await Vault.open(rootOverride: await tempDir('dst4'));
-    final summary =
-        await BackupArchive.import(vault: fresh, file: file, code: code);
+    final summary = await BackupArchive.import(
+      vault: fresh,
+      file: file,
+      code: code,
+    );
     expect(summary.attachments, attachmentCount);
     final rows = await fresh.db.query('files');
     expect(rows, hasLength(attachmentCount));
     for (final r in rows) {
       final fid = r['fid'] as String;
-      final meta = (jsonDecode(await fresh.unseal(r['enc_meta'] as String))
-          as Map).cast<String, Object?>();
+      final meta =
+          (jsonDecode(await fresh.unseal(r['enc_meta'] as String)) as Map)
+              .cast<String, Object?>();
       expect(meta['name'], names[fid]);
       final back = await fresh.readBlob(
-          fid, (meta['local'] as Map).cast<String, Object?>());
+        fid,
+        (meta['local'] as Map).cast<String, Object?>(),
+      );
       expect(back, equals(originals[fid]), reason: '$fid came back different');
     }
     await fresh.db.close();
@@ -322,7 +364,10 @@ void main() {
   test('5. the spill holds ciphertext, not the attachment', () async {
     // The detector is real: an attachment's own shape trips it, random
     // bytes do not.
-    expect(looksLikeAnAttachment(List<int>.generate(8192, (j) => (3 + j) % 251)), isTrue);
+    expect(
+      looksLikeAnAttachment(List<int>.generate(8192, (j) => (3 + j) % 251)),
+      isTrue,
+    );
     expect(looksLikeAnAttachment(randomBytes(8192)), isFalse);
 
     final source = await stockedVault('src5');
@@ -351,30 +396,47 @@ void main() {
     });
     await BackupArchive.import(vault: fresh, file: file, code: code);
     await ticker.cancel();
-    expect(looked, greaterThan(0), reason: 'the spill was looked at while it was there');
-    expect(clear, 0,
-        reason: 'of $looked looks at spill files during the import, $clear '
-            'showed the attachment in the clear');
+    expect(
+      looked,
+      greaterThan(0),
+      reason: 'the spill was looked at while it was there',
+    );
+    expect(
+      clear,
+      0,
+      reason: 'of $looked looks at spill files during the import, $clear '
+          'showed the attachment in the clear',
+    );
     expect(spill.existsSync(), isFalse);
     // And what was sealed on the way in is whole on the way out.
     expect((await fresh.db.query('files')).length, attachmentCount);
     await fresh.db.close();
   }, timeout: long);
 
-  test('6. a spill a dead process left behind goes when the vault next opens',
-      () async {
-    final dir = await tempDir('dst6');
-    final first = await Vault.open(rootOverride: dir);
-    await first.db.close();
-    // What a restore killed mid-way leaves: the directory, with files in it.
-    final spill = Directory('${dir.path}/restore-spill')..createSync();
-    File('${spill.path}/${b64url(randomBytes(12))}').writeAsBytesSync(randomBytes(65536));
-    File('${spill.path}/${b64url(randomBytes(12))}').writeAsBytesSync(randomBytes(4096));
-    expect(spill.listSync().length, 2);
+  test(
+    '6. a spill a dead process left behind goes when the vault next opens',
+    () async {
+      final dir = await tempDir('dst6');
+      final first = await Vault.open(rootOverride: dir);
+      await first.db.close();
+      // What a restore killed mid-way leaves: the directory, with files in it.
+      final spill = Directory('${dir.path}/restore-spill')..createSync();
+      File(
+        '${spill.path}/${b64url(randomBytes(12))}',
+      ).writeAsBytesSync(randomBytes(65536));
+      File(
+        '${spill.path}/${b64url(randomBytes(12))}',
+      ).writeAsBytesSync(randomBytes(4096));
+      expect(spill.listSync().length, 2);
 
-    final again = await Vault.open(rootOverride: dir);
-    expect(spill.existsSync(), isFalse,
-        reason: 'the vault swept the spill on opening, files and directory');
-    await again.db.close();
-  }, timeout: long);
+      final again = await Vault.open(rootOverride: dir);
+      expect(
+        spill.existsSync(),
+        isFalse,
+        reason: 'the vault swept the spill on opening, files and directory',
+      );
+      await again.db.close();
+    },
+    timeout: long,
+  );
 }

@@ -101,8 +101,13 @@ class RelayClient {
   /// the relay may log it in from then on, whatever this side does next.
   bool _answered = false;
 
-  RelayClient._(this._ws, this._identity, this._onClosed, this._authority,
-      {this.anonymous = false}) {
+  RelayClient._(
+    this._ws,
+    this._identity,
+    this._onClosed,
+    this._authority, {
+    this.anonymous = false,
+  }) {
     // dart:io WebSockets are single-subscription: this is the ONE listener,
     // covering both the auth phase and normal operation.
     _ws.listen(_onFrame, onDone: _closed, onError: (_) => _closed());
@@ -131,20 +136,25 @@ class RelayClient {
   /// Connects, waits for the relay's `challenge` frame (which proves it really
   /// is a Z relay, not just any open socket), then disconnects. Throws a
   /// [RelayException] / [TimeoutException] / socket error on failure.
-  static Future<void> probe(String url,
-      {Duration timeout = const Duration(seconds: 10)}) async {
+  static Future<void> probe(
+    String url, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
     final ws = await WebSocket.connect(url).timeout(timeout);
     try {
-      await for (final data
-          in ws.timeout(timeout, onTimeout: (sink) => sink.close())) {
+      await for (final data in ws.timeout(
+        timeout,
+        onTimeout: (sink) => sink.close(),
+      )) {
         final frame = jsonDecode(data as String) as Map<String, Object?>;
         if (frame['t'] == 'challenge') {
           // It is a Z relay — and one this client can authenticate to, or
           // the test says so now rather than the first connection later.
           if (frame['auth'] != 2) {
             throw RelayException(
-                'relay too old: it does not bind authentication to its '
-                'address; update the relay');
+              'relay too old: it does not bind authentication to its '
+              'address; update the relay',
+            );
           }
           return;
         }
@@ -188,8 +198,7 @@ class RelayClient {
   }) async {
     if (abandon == null) {
       final ws = await WebSocket.connect(url).timeout(timeout);
-      final client =
-          RelayClient._(ws, identity, onClosed, relayAuthority(url));
+      final client = RelayClient._(ws, identity, onClosed, relayAuthority(url));
       try {
         await client._ready.future.timeout(timeout);
         return client;
@@ -200,11 +209,13 @@ class RelayClient {
     }
     final given = Completer<void>();
     RelayClient? made;
-    unawaited(abandon.then((_) {
-      final c = made;
-      if (c != null && !c._ready.isCompleted) c._abandoned = true;
-      if (!given.isCompleted) given.complete();
-    }, onError: (Object _) {}));
+    unawaited(
+      abandon.then((_) {
+        final c = made;
+        if (c != null && !c._ready.isCompleted) c._abandoned = true;
+        if (!given.isCompleted) given.complete();
+      }, onError: (Object _) {}),
+    );
     final socket = WebSocket.connect(url);
     final WebSocket opened;
     try {
@@ -215,13 +226,21 @@ class RelayClient {
       unawaited(socket.then((ws) => ws.close(), onError: (Object _) {}));
       rethrow;
     }
-    final client =
-        RelayClient._(opened, identity, onClosed, relayAuthority(url));
+    final client = RelayClient._(
+      opened,
+      identity,
+      onClosed,
+      relayAuthority(url),
+    );
     made = client;
     try {
       // Given up after its answer went, the welcome is still waited for.
-      await _within(client._ready.future, timeout, given.future,
-          holdOn: () => client._answered);
+      await _within(
+        client._ready.future,
+        timeout,
+        given.future,
+        holdOn: () => client._answered,
+      );
       // Welcomed after it was given up: closed at once, below.
       if (given.isCompleted) throw const RelayAbandoned();
       return client;
@@ -239,21 +258,27 @@ class RelayClient {
   /// [f] or the time decides. The timer is cancelled as soon as one is, so
   /// that a connection given up leaves none running.
   static Future<T> _within<T>(
-      Future<T> f, Duration timeout, Future<void> given,
-      {bool Function()? holdOn}) {
+    Future<T> f,
+    Duration timeout,
+    Future<void> given, {
+    bool Function()? holdOn,
+  }) {
     final out = Completer<T>();
     final timer = Timer(timeout, () {
       if (!out.isCompleted) {
         out.completeError(TimeoutException('Future not completed', timeout));
       }
     });
-    f.then((v) {
-      timer.cancel();
-      if (!out.isCompleted) out.complete(v);
-    }, onError: (Object e, StackTrace st) {
-      timer.cancel();
-      if (!out.isCompleted) out.completeError(e, st);
-    });
+    f.then(
+      (v) {
+        timer.cancel();
+        if (!out.isCompleted) out.complete(v);
+      },
+      onError: (Object e, StackTrace st) {
+        timer.cancel();
+        if (!out.isCompleted) out.completeError(e, st);
+      },
+    );
     given.then((_) {
       if (out.isCompleted || (holdOn?.call() ?? false)) return;
       timer.cancel();
@@ -274,7 +299,13 @@ class RelayClient {
     void Function()? onClosed,
   }) async {
     final ws = await WebSocket.connect(url).timeout(timeout);
-    final client = RelayClient._(ws, identity, onClosed, relayAuthority(url), anonymous: true);
+    final client = RelayClient._(
+      ws,
+      identity,
+      onClosed,
+      relayAuthority(url),
+      anonymous: true,
+    );
     try {
       await client._ready.future.timeout(timeout);
       return client;
@@ -306,9 +337,12 @@ class RelayClient {
         // reason rather than a signature.
         if (frame['auth'] != 2) {
           if (!_ready.isCompleted) {
-            _ready.completeError(RelayException(
+            _ready.completeError(
+              RelayException(
                 'relay too old: it does not bind authentication to its '
-                'address; update the relay'));
+                'address; update the relay',
+              ),
+            );
           }
           return;
         }
@@ -322,21 +356,26 @@ class RelayClient {
         // only one that is trying something.
         if (nonce.length != 32) {
           if (!_ready.isCompleted) {
-            _ready.completeError(RelayException(
+            _ready.completeError(
+              RelayException(
                 'relay sent a ${nonce.length}-byte challenge nonce; '
-                'a Z relay sends exactly 32'));
+                'a Z relay sends exactly 32',
+              ),
+            );
           }
           return;
         }
         final sig = await _identity.signAuthChallengeV2(nonce, _authority);
         // Given up while it signed: the relay is not answered.
         if (_abandoned || _closing) return;
-        _ws.add(jsonEncode({
-          't': 'auth',
-          'v': 2,
-          'pub': b64(_identity.edPub),
-          'sig': b64(sig),
-        }));
+        _ws.add(
+          jsonEncode({
+            't': 'auth',
+            'v': 2,
+            'pub': b64(_identity.edPub),
+            'sig': b64(sig),
+          }),
+        );
         _answered = true;
         break;
       case 'ready':
@@ -350,8 +389,12 @@ class RelayClient {
       case 'error':
         if (!_ready.isCompleted) {
           final code = frame['code'];
-          _ready.completeError(RelayException('auth failed: $code',
-              code: code is String ? code : null));
+          _ready.completeError(
+            RelayException(
+              'auth failed: $code',
+              code: code is String ? code : null,
+            ),
+          );
         }
         break;
       default:
@@ -379,8 +422,10 @@ class RelayClient {
     // a `TypeError` inside this stream callback, which is not caught by the
     // `jsonDecode` guard above and takes down the connection (finding 42). A
     // wrong-typed field makes the frame drop instead.
-    String? str(String key) => frame[key] is String ? frame[key] as String : null;
-    int intOr0(String key) => frame[key] is num ? (frame[key] as num).toInt() : 0;
+    String? str(String key) =>
+        frame[key] is String ? frame[key] as String : null;
+    int intOr0(String key) =>
+        frame[key] is num ? (frame[key] as num).toInt() : 0;
     switch (frame['t']) {
       case 'msg':
         final id = str('id'), payload = str('payload');
@@ -392,16 +437,18 @@ class RelayClient {
         // member wrong-typed, or the day not a whole number, reads as absent:
         // the owner then has no stamp to count, which is what it drops.
         final powDay = frame['powDay'];
-        _messages.add(RelayInbound(
-          id: id,
-          // Sealed-sender envelopes arrive with no sender: the relay never
-          // knew one. The sender is learned inside the encrypted envelope.
-          from: str('from') ?? '',
-          payload: payload,
-          serverTs: intOr0('ts'),
-          pow: str('pow'),
-          powDay: powDay is int ? powDay : null,
-        ));
+        _messages.add(
+          RelayInbound(
+            id: id,
+            // Sealed-sender envelopes arrive with no sender: the relay never
+            // knew one. The sender is learned inside the encrypted envelope.
+            from: str('from') ?? '',
+            payload: payload,
+            serverTs: intOr0('ts'),
+            pow: str('pow'),
+            powDay: powDay is int ? powDay : null,
+          ),
+        );
         break;
       case 'sent':
         final id = str('id');
@@ -435,10 +482,7 @@ class RelayClient {
       case 'delivered':
         final id = str('id');
         if (id == null) break;
-        _delivered.add(DeliveredReceipt(
-          id: id,
-          to: str('to') ?? '',
-        ));
+        _delivered.add(DeliveredReceipt(id: id, to: str('to') ?? ''));
         break;
       case 'error':
         final id = str('id');
@@ -471,15 +515,17 @@ class RelayClient {
           if (push != null) pending.add(push);
           for (final c in pending) {
             if (!c.isCompleted) {
-              c.completeError(RelayException(str('code') ?? 'refused',
-                  code: str('code')));
+              c.completeError(
+                RelayException(str('code') ?? 'refused', code: str('code')),
+              );
             }
           }
           // And an introduction-key frame (§12.7): `bad_ikey`, `not_authed`
           // and `rate_limited` for `ikey`, `anon_only` for `ikey_get`, and
           // `unknown_frame` from a relay that keeps none.
           _failIntroKeyFrames(
-              RelayException(str('code') ?? 'refused', code: str('code')));
+            RelayException(str('code') ?? 'refused', code: str('code')),
+          );
           break;
         }
         {
@@ -491,9 +537,10 @@ class RelayClient {
           // own day, so the sender can stamp again — once — for that day.
           final bits = frame['bits'], day = frame['day'];
           _sendAcks.remove(id)?.completeError(
-              code == 'pow_required' && bits is int && day is int
-                  ? RelayPowRequired(bits: bits, day: day)
-                  : RelayException(code, code: str('code')));
+                code == 'pow_required' && bits is int && day is int
+                    ? RelayPowRequired(bits: bits, day: day)
+                    : RelayException(code, code: str('code')),
+              );
         }
         break;
       default:
@@ -532,10 +579,13 @@ class RelayClient {
       'payload': payload,
       if (pow != null) 'pow': pow,
     });
-    return completer.future.timeout(timeout, onTimeout: () {
-      _sendAcks.remove(id);
-      throw RelayException('send timeout');
-    });
+    return completer.future.timeout(
+      timeout,
+      onTimeout: () {
+        _sendAcks.remove(id);
+        throw RelayException('send timeout');
+      },
+    );
   }
 
   /// Flags this connection's own mailbox as an introduction mailbox that
@@ -546,8 +596,10 @@ class RelayClient {
   /// predates §21.6 — `unknown_frame`, each a [RelayException] here. Sent
   /// after every authentication: the flag lasts the ownership's lifetime
   /// from the last frame that set it.
-  Future<void> intro(int bits,
-      {Duration timeout = const Duration(seconds: 15)}) {
+  Future<void> intro(
+    int bits, {
+    Duration timeout = const Duration(seconds: 15),
+  }) {
     final previous = _introAck;
     if (previous != null && !previous.isCompleted) {
       previous.completeError(RelayException('intro superseded'));
@@ -555,10 +607,13 @@ class RelayClient {
     final c = Completer<void>();
     _introAck = c;
     _send({'t': 'intro', 'pow': bits});
-    return c.future.timeout(timeout, onTimeout: () {
-      if (identical(_introAck, c)) _introAck = null;
-      throw RelayException('intro timeout');
-    });
+    return c.future.timeout(
+      timeout,
+      onTimeout: () {
+        if (identical(_introAck, c)) _introAck = null;
+        throw RelayException('intro timeout');
+      },
+    );
   }
 
   /// Publishes [entry] — this device's sealing key and its signature by the
@@ -572,11 +627,14 @@ class RelayClient {
   /// each a [RelayException] here. A device publishes after a login whose
   /// `ready` did not name its entry ([readyIntroKeyHint]). Nothing calls this
   /// before 44.11.
-  Future<void> publishIntroKey(IntroKeyEntry entry,
-      {Duration timeout = const Duration(seconds: 15)}) {
+  Future<void> publishIntroKey(
+    IntroKeyEntry entry, {
+    Duration timeout = const Duration(seconds: 15),
+  }) {
     if (anonymous || routingId.isEmpty) {
       throw StateError(
-          'an introduction key is published on the authenticated connection');
+        'an introduction key is published on the authenticated connection',
+      );
     }
     if (!relayKeepsIntroKeys) {
       throw StateError('this relay keeps no introduction keys (no ik:1)');
@@ -588,10 +646,13 @@ class RelayClient {
     final c = Completer<void>();
     _ikeyAck = c;
     _send({'t': 'ikey', 'ek': b64(entry.ek), 'iks': b64(entry.iks)});
-    return c.future.timeout(timeout, onTimeout: () {
-      if (identical(_ikeyAck, c)) _ikeyAck = null;
-      throw RelayException('ikey timeout');
-    });
+    return c.future.timeout(
+      timeout,
+      onTimeout: () {
+        if (identical(_ikeyAck, c)) _ikeyAck = null;
+        throw RelayException('ikey timeout');
+      },
+    );
   }
 
   /// Asks the relay for the introduction key it keeps for [rid] (§12.7), and
@@ -606,11 +667,14 @@ class RelayClient {
   /// What it resolves to is not checked here: `checkServedIntroKey` is the
   /// rule a key must pass before anything is sealed to it. Nothing calls this
   /// before 44.12.
-  Future<IntroKeyAnswer> ikeyGet(String rid,
-      {Duration timeout = const Duration(seconds: 10)}) {
+  Future<IntroKeyAnswer> ikeyGet(
+    String rid, {
+    Duration timeout = const Duration(seconds: 10),
+  }) {
     if (!anonymous) {
       throw StateError(
-          'an introduction key is fetched on an anonymous connection only');
+        'an introduction key is fetched on an anonymous connection only',
+      );
     }
     if (!relayKeepsIntroKeys) {
       throw StateError('this relay keeps no introduction keys (no ik:1)');
@@ -618,12 +682,15 @@ class RelayClient {
     final c = Completer<IntroKeyAnswer>();
     _send({'t': 'ikey_get', 'to': rid});
     (_ikeyGets[rid] ??= []).add(c);
-    return c.future.timeout(timeout, onTimeout: () {
-      final waiting = _ikeyGets[rid];
-      waiting?.remove(c);
-      if (waiting != null && waiting.isEmpty) _ikeyGets.remove(rid);
-      throw RelayException('ikey_get timeout');
-    });
+    return c.future.timeout(
+      timeout,
+      onTimeout: () {
+        final waiting = _ikeyGets[rid];
+        waiting?.remove(c);
+        if (waiting != null && waiting.isEmpty) _ikeyGets.remove(rid);
+        throw RelayException('ikey_get timeout');
+      },
+    );
   }
 
   /// Fails every introduction-key frame still waiting with [e].
@@ -663,20 +730,24 @@ class RelayClient {
   /// [RelayException] when the relay refuses it (`bad_push`, `push_refused`
   /// for an introduction mailbox, `not_authed`), when the connection closes
   /// first, or on [timeout]. Queued behind any push frame still unanswered.
-  Future<void> registerPushAcked(
-          {required String token,
-          String platform = 'android',
-          Duration timeout = const Duration(seconds: 15)}) =>
-      _pushFrame(
-          {'t': 'push-register', 'token': token, 'platform': platform},
-          timeout);
+  Future<void> registerPushAcked({
+    required String token,
+    String platform = 'android',
+    Duration timeout = const Duration(seconds: 15),
+  }) =>
+      _pushFrame({
+        't': 'push-register',
+        'token': token,
+        'platform': platform,
+      }, timeout);
 
   /// [unregisterPush], resolving once the relay answers `push-ok`: the relay
   /// has forgotten this identity's token and will wake nothing for it. A
   /// relay with no push at all answers `unknown_frame`, a [RelayException]
   /// with that message — it holds no token either.
-  Future<void> unregisterPushAcked(
-          {Duration timeout = const Duration(seconds: 15)}) =>
+  Future<void> unregisterPushAcked({
+    Duration timeout = const Duration(seconds: 15),
+  }) =>
       _pushFrame({'t': 'push-unregister'}, timeout);
 
   Future<void> _pushFrame(Map<String, Object?> frame, Duration timeout) {
@@ -687,10 +758,13 @@ class RelayClient {
       // cannot arrive before this returns to the event loop.
       _send(frame);
       _pushAck = c;
-      return c.future.timeout(timeout, onTimeout: () {
-        if (identical(_pushAck, c)) _pushAck = null;
-        throw RelayException('push timeout');
-      });
+      return c.future.timeout(
+        timeout,
+        onTimeout: () {
+          if (identical(_pushAck, c)) _pushAck = null;
+          throw RelayException('push timeout');
+        },
+      );
     });
     _pushQueue = done.then((_) {}, onError: (Object _) {});
     return done;
@@ -747,13 +821,14 @@ class RelayInbound {
   /// from a relay that does not hand stamps on.
   final String? pow;
   final int? powDay;
-  RelayInbound(
-      {required this.id,
-      required this.from,
-      required this.payload,
-      required this.serverTs,
-      this.pow,
-      this.powDay});
+  RelayInbound({
+    required this.id,
+    required this.from,
+    required this.payload,
+    required this.serverTs,
+    this.pow,
+    this.powDay,
+  });
 }
 
 class DeliveredReceipt {

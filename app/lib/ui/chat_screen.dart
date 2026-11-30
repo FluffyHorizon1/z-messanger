@@ -152,11 +152,13 @@ class _ChatScreenState extends State<ChatScreen> {
         return;
       }
       // Stream raw PCM into memory — the recording never touches disk.
-      final stream = await _recorder.startStream(const RecordConfig(
-        encoder: AudioEncoder.pcm16bits,
-        sampleRate: voiceSampleRate,
-        numChannels: 1,
-      ));
+      final stream = await _recorder.startStream(
+        const RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: voiceSampleRate,
+          numChannels: 1,
+        ),
+      );
       _pcm.clear();
       _recSub = stream.listen(_pcm.add);
       _recTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
@@ -167,8 +169,9 @@ class _ChatScreenState extends State<ChatScreen> {
         _recElapsedMs = 0;
       });
     } catch (_) {
-      messenger
-          .showSnackBar(SnackBar(content: Text(l.chatRecordingUnavailable)));
+      messenger.showSnackBar(
+        SnackBar(content: Text(l.chatRecordingUnavailable)),
+      );
     }
   }
 
@@ -199,15 +202,17 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     if (wav.length > maxAttachmentBytes) {
       messenger.showSnackBar(
-          SnackBar(content: Text(l.chatFileTooLarge(_attachmentLimit(l)))));
+        SnackBar(content: Text(l.chatFileTooLarge(_attachmentLimit(l)))),
+      );
       return;
     }
     try {
       await svc.sendVoiceNote(widget.rid, wav, dur, mime: 'audio/wav');
       _jumpToEnd();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(chatFailureText(l, ChatAction.send, e))));
+      messenger.showSnackBar(
+        SnackBar(content: Text(chatFailureText(l, ChatAction.send, e))),
+      );
     }
   }
 
@@ -235,7 +240,8 @@ class _ChatScreenState extends State<ChatScreen> {
       if (wav.length > maxAttachmentBytes) {
         keep();
         messenger.showSnackBar(
-            SnackBar(content: Text(l.chatFileTooLarge(_attachmentLimit(l)))));
+          SnackBar(content: Text(l.chatFileTooLarge(_attachmentLimit(l)))),
+        );
         return;
       }
       if (!await _groupUploadGoes(widget.rid, wav.length, voice: true)) {
@@ -250,8 +256,9 @@ class _ChatScreenState extends State<ChatScreen> {
       await _showGroupUploadRefused(e.cost, voice: true);
     } catch (e) {
       keep();
-      messenger.showSnackBar(SnackBar(
-          content: Text(chatFailureText(l, ChatAction.send, e))));
+      messenger.showSnackBar(
+        SnackBar(content: Text(chatFailureText(l, ChatAction.send, e))),
+      );
     } finally {
       _sendingVoice = false;
     }
@@ -308,20 +315,26 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l.cancel),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-              child: Text(l.save)),
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: Text(l.save),
+          ),
         ],
       ),
     );
     if (!mounted || next == null || next.isEmpty || next == msg.body) return;
-    final ok = await context
-        .read<ChatService>()
-        .editMessage(widget.rid, msg.mid, next);
+    final ok = await context.read<ChatService>().editMessage(
+          widget.rid,
+          msg.mid,
+          next,
+        );
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l.chatEditExpired)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l.chatEditExpired)));
     }
   }
 
@@ -334,8 +347,9 @@ class _ChatScreenState extends State<ChatScreen> {
         content: Text(l.chatDeleteEveryoneBody),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l.cancel),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: ctx.z.danger),
             onPressed: () => Navigator.pop(ctx, true),
@@ -371,9 +385,13 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-              child: Text(l.chatForwardTo,
-                  style: TextStyle(
-                      fontWeight: FontWeight.w700, color: ctx.z.accent)),
+              child: Text(
+                l.chatForwardTo,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: ctx.z.accent,
+                ),
+              ),
             ),
             for (final t in targets)
               ListTile(
@@ -399,8 +417,9 @@ class _ChatScreenState extends State<ChatScreen> {
     } on GroupFileOverBudget catch (e) {
       await _showGroupUploadRefused(e.cost);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(chatFailureText(l, ChatAction.forward, e))));
+      messenger.showSnackBar(
+        SnackBar(content: Text(chatFailureText(l, ChatAction.forward, e))),
+      );
     }
   }
 
@@ -410,8 +429,9 @@ class _ChatScreenState extends State<ChatScreen> {
       await context.read<ChatService>().toggleReaction(widget.rid, mid, emoji);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(chatFailureText(l, ChatAction.react, e))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(chatFailureText(l, ChatAction.react, e))),
+        );
       }
     }
   }
@@ -446,8 +466,9 @@ class _ChatScreenState extends State<ChatScreen> {
       // still reached here (a race with the check) is simply not made.
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(chatFailureText(l, ChatAction.send, e))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(chatFailureText(l, ChatAction.send, e))),
+        );
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -513,8 +534,10 @@ class _ChatScreenState extends State<ChatScreen> {
       // Moot for a pick of any type, which the picker never compresses —
       // but an image pick with compression on writes a copy into the shared
       // Pictures folder on Android, so no pick in the app leaves it on (42.2).
-      final picked = await FilePicker.platform
-          .pickFiles(withData: true, allowCompression: false);
+      final picked = await FilePicker.platform.pickFiles(
+        withData: true,
+        allowCompression: false,
+      );
       f = picked?.files.single;
       var read = f?.bytes;
       if (read == null && f?.path != null) {
@@ -526,8 +549,9 @@ class _ChatScreenState extends State<ChatScreen> {
       // not be read: said in the reader's words, and nothing sent. Until
       // 2026-11-01 it went uncaught, and the screen said nothing.
       if (mounted) {
-        messenger.showSnackBar(SnackBar(
-            content: Text(chatFailureText(l, ChatAction.pickFile, e))));
+        messenger.showSnackBar(
+          SnackBar(content: Text(chatFailureText(l, ChatAction.pickFile, e))),
+        );
       }
       return;
     } finally {
@@ -553,8 +577,9 @@ class _ChatScreenState extends State<ChatScreen> {
           : await picker.pickMedia(); // one image or video from the library
     } catch (e) {
       if (mounted) {
-        messenger.showSnackBar(SnackBar(
-            content: Text(chatFailureText(l, ChatAction.attach, e))));
+        messenger.showSnackBar(
+          SnackBar(content: Text(chatFailureText(l, ChatAction.attach, e))),
+        );
       }
       return;
     }
@@ -575,7 +600,8 @@ class _ChatScreenState extends State<ChatScreen> {
     // The service refuses it too; said here before anything is asked of it.
     if (bytes.length > maxAttachmentBytes) {
       messenger.showSnackBar(
-          SnackBar(content: Text(l.chatFileTooLarge(_attachmentLimit(l)))));
+        SnackBar(content: Text(l.chatFileTooLarge(_attachmentLimit(l)))),
+      );
       return;
     }
     try {
@@ -589,8 +615,9 @@ class _ChatScreenState extends State<ChatScreen> {
     } on GroupFileOverBudget catch (e) {
       await _showGroupUploadRefused(e.cost);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(chatFailureText(l, ChatAction.send, e))));
+      messenger.showSnackBar(
+        SnackBar(content: Text(chatFailureText(l, ChatAction.send, e))),
+      );
     }
   }
 
@@ -602,8 +629,11 @@ class _ChatScreenState extends State<ChatScreen> {
   /// go, and they are told why. The service refuses it too, whichever way it
   /// comes ([GroupFileOverBudget]). A file to one contact never comes here.
   /// [voice]: it is a voice message, and the dialogs say so.
-  Future<bool> _groupUploadGoes(String gid, int size,
-      {bool voice = false}) async {
+  Future<bool> _groupUploadGoes(
+    String gid,
+    int size, {
+    bool voice = false,
+  }) async {
     if (!mounted) return false;
     final cost = context.read<ChatService>().groupFileCost(gid, size);
     if (cost.refused) {
@@ -616,16 +646,20 @@ class _ChatScreenState extends State<ChatScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l.chatGroupUploadTitle),
-        content: Text(voice
-            ? l.chatGroupVoiceUploadBody(cost.megabytes, cost.recipients)
-            : l.chatGroupUploadBody(cost.megabytes, cost.recipients)),
+        content: Text(
+          voice
+              ? l.chatGroupVoiceUploadBody(cost.megabytes, cost.recipients)
+              : l.chatGroupUploadBody(cost.megabytes, cost.recipients),
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l.cancel),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l.chatGroupUploadSend)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l.chatGroupUploadSend),
+          ),
         ],
       ),
     );
@@ -635,22 +669,31 @@ class _ChatScreenState extends State<ChatScreen> {
   /// A group file past its budget, in the reader's words: what it would
   /// have uploaded, to how many, and the limit — and that nothing was sent;
   /// for a voice message, that it is kept ([_heldVoice]).
-  Future<void> _showGroupUploadRefused(GroupFileCost cost,
-      {bool voice = false}) async {
+  Future<void> _showGroupUploadRefused(
+    GroupFileCost cost, {
+    bool voice = false,
+  }) async {
     if (!mounted) return;
     final l = AppLocalizations.of(context);
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l.chatGroupUploadRefusedTitle),
-        content: Text(voice
-            ? l.chatGroupVoiceUploadRefusedBody(
-                cost.megabytes, cost.recipients, cost.limitMegabytes)
-            : l.chatGroupUploadRefusedBody(
-                cost.megabytes, cost.recipients, cost.limitMegabytes)),
+        content: Text(
+          voice
+              ? l.chatGroupVoiceUploadRefusedBody(
+                  cost.megabytes,
+                  cost.recipients,
+                  cost.limitMegabytes,
+                )
+              : l.chatGroupUploadRefusedBody(
+                  cost.megabytes,
+                  cost.recipients,
+                  cost.limitMegabytes,
+                ),
+        ),
         actions: [
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(l.ok)),
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(l.ok)),
         ],
       ),
     );
@@ -713,9 +756,10 @@ class _ChatScreenState extends State<ChatScreen> {
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(
-                builder: (_) => isGroup
-                    ? GroupInfoScreen(gid: widget.rid)
-                    : ContactInfoScreen(rid: widget.rid)),
+              builder: (_) => isGroup
+                  ? GroupInfoScreen(gid: widget.rid)
+                  : ContactInfoScreen(rid: widget.rid),
+            ),
           ),
           child: Row(
             children: [
@@ -727,8 +771,9 @@ class _ChatScreenState extends State<ChatScreen> {
                     : Text(
                         title.isNotEmpty ? title[0].toUpperCase() : '?',
                         style: TextStyle(
-                            color: context.z.accent,
-                            fontWeight: FontWeight.w700),
+                          color: context.z.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
               ),
               const SizedBox(width: 10),
@@ -736,10 +781,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w600)),
+                    Text(
+                      title,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     Row(
                       children: [
                         Icon(Icons.lock, size: 10, color: context.z.ok),
@@ -749,7 +798,9 @@ class _ChatScreenState extends State<ChatScreen> {
                             subtitle,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                fontSize: 11, color: context.z.textSecondary),
+                              fontSize: 11,
+                              color: context.z.textSecondary,
+                            ),
                           ),
                         ),
                       ],
@@ -798,8 +849,11 @@ class _ChatScreenState extends State<ChatScreen> {
               // and so is the second name an alert about a device two
               // contacts both list carries (it stores a routing id).
               message: devlistAlertText(
-                  l, svc.contactDevlistAlerts[widget.rid]!, contact!.name,
-                  nameOf: (r) => svc.contacts[r]?.name),
+                l,
+                svc.contactDevlistAlerts[widget.rid]!,
+                contact!.name,
+                nameOf: (r) => svc.contacts[r]?.name,
+              ),
               onDismiss: () => svc.acknowledgeContactDevlistAlert(widget.rid),
             ),
           // §21.8: a contact the acceptance of a handle request added, when
@@ -813,8 +867,11 @@ class _ChatScreenState extends State<ChatScreen> {
             _KtBanner(
               tone: w.isFork ? context.z.danger : context.z.warn,
               icon: w.isFork ? Icons.gpp_bad : Icons.gpp_maybe,
-              message: (w.isFork ? l.hdlForkAfterContact : l.hdlUnconfirmedContact)(
-                  w.handle, whenText(context, w.lookedUpMs)),
+              message:
+                  (w.isFork ? l.hdlForkAfterContact : l.hdlUnconfirmedContact)(
+                w.handle,
+                whenText(context, w.lookedUpMs),
+              ),
               action: l.dismiss,
               onAction: () => svc.handles.dismissForkWarning(w),
             ),
@@ -849,8 +906,9 @@ class _ChatScreenState extends State<ChatScreen> {
               tone: context.z.danger,
               icon: Icons.gpp_bad,
               message: l.ktBannerGroupHeld(
-                  svc.groupSendsHeldNames.join(', '),
-                  svc.groupSendsHeldNames.length),
+                svc.groupSendsHeldNames.join(', '),
+                svc.groupSendsHeldNames.length,
+              ),
               action: l.ktSendAnyway,
               onAction: () async {
                 for (final rid in svc.groupSendsHeldFor.toList()) {
@@ -871,18 +929,19 @@ class _ChatScreenState extends State<ChatScreen> {
               itemBuilder: (context, i) {
                 final msg = messages[messages.length - 1 - i];
                 return _MessageRow(
-                    msg: msg,
-                    key: ValueKey(msg.mid),
-                    highlighted: msg.mid == _highlightMid,
-                    canReply: !(isGroup && group.left),
-                    onReply: () => _startReply(msg),
-                    onQuoteTap: _goToQuoted,
-                    onReact: (isGroup && group.left)
-                        ? null
-                        : (emoji) => _react(msg.mid, emoji),
-                    onEdit: () => _editMessage(msg),
-                    onDelete: () => _deleteForEveryone(msg),
-                    onForward: () => _forward(msg));
+                  msg: msg,
+                  key: ValueKey(msg.mid),
+                  highlighted: msg.mid == _highlightMid,
+                  canReply: !(isGroup && group.left),
+                  onReply: () => _startReply(msg),
+                  onQuoteTap: _goToQuoted,
+                  onReact: (isGroup && group.left)
+                      ? null
+                      : (emoji) => _react(msg.mid, emoji),
+                  onEdit: () => _editMessage(msg),
+                  onDelete: () => _deleteForEveryone(msg),
+                  onForward: () => _forward(msg),
+                );
               },
             ),
           ),
@@ -893,8 +952,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Text(
                   l.chatLeftGroupNotice,
                   textAlign: TextAlign.center,
-                  style:
-                      TextStyle(fontSize: 12, color: context.z.textSecondary),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: context.z.textSecondary,
+                  ),
                 ),
               ),
             )
@@ -905,8 +966,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Text(
                   l.ktComposerHeld,
                   textAlign: TextAlign.center,
-                  style:
-                      TextStyle(fontSize: 12, color: context.z.textSecondary),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: context.z.textSecondary,
+                  ),
                 ),
               ),
             )
@@ -918,27 +981,38 @@ class _ChatScreenState extends State<ChatScreen> {
                   children: [
                     Icon(Icons.mic, color: context.z.danger),
                     const SizedBox(width: 10),
-                    Text(describeDuration(_recElapsedMs ~/ 1000),
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w600)),
+                    Text(
+                      describeDuration(_recElapsedMs ~/ 1000),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(l.chatRecordingHint,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 12, color: context.z.textSecondary)),
+                      child: Text(
+                        l.chatRecordingHint,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.z.textSecondary,
+                        ),
+                      ),
                     ),
                     IconButton(
-                      icon: Icon(Icons.delete_outline,
-                          color: context.z.textSecondary),
+                      icon: Icon(
+                        Icons.delete_outline,
+                        color: context.z.textSecondary,
+                      ),
                       tooltip: l.chatDiscard,
                       onPressed: () => _stopRecording(send: false),
                     ),
                     const SizedBox(width: 4),
                     IconButton.filled(
                       style: IconButton.styleFrom(
-                          backgroundColor: context.z.accent,
-                          foregroundColor: context.z.onAccent),
+                        backgroundColor: context.z.accent,
+                        foregroundColor: context.z.onAccent,
+                      ),
                       icon: const Icon(Icons.arrow_upward),
                       tooltip: l.chatSendVoice,
                       onPressed: () => _stopRecording(send: true),
@@ -956,27 +1030,38 @@ class _ChatScreenState extends State<ChatScreen> {
                   children: [
                     Icon(Icons.mic_none, color: context.z.textSecondary),
                     const SizedBox(width: 10),
-                    Text(describeDuration(held.dur),
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w600)),
+                    Text(
+                      describeDuration(held.dur),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(l.chatVoiceHeld,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 12, color: context.z.textSecondary)),
+                      child: Text(
+                        l.chatVoiceHeld,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.z.textSecondary,
+                        ),
+                      ),
                     ),
                     IconButton(
-                      icon: Icon(Icons.delete_outline,
-                          color: context.z.textSecondary),
+                      icon: Icon(
+                        Icons.delete_outline,
+                        color: context.z.textSecondary,
+                      ),
                       tooltip: l.chatDiscard,
                       onPressed: () => setState(() => _heldVoice = null),
                     ),
                     const SizedBox(width: 4),
                     IconButton.filled(
                       style: IconButton.styleFrom(
-                          backgroundColor: context.z.accent,
-                          foregroundColor: context.z.onAccent),
+                        backgroundColor: context.z.accent,
+                        foregroundColor: context.z.onAccent,
+                      ),
                       icon: const Icon(Icons.arrow_upward),
                       tooltip: l.chatSendVoice,
                       onPressed: () => _sendGroupVoice(held.wav, held.dur),
@@ -1002,8 +1087,10 @@ class _ChatScreenState extends State<ChatScreen> {
                       children: [
                         IconButton(
                           tooltip: l.chatAttachFile,
-                          icon: Icon(Icons.attach_file,
-                              color: context.z.textSecondary),
+                          icon: Icon(
+                            Icons.attach_file,
+                            color: context.z.textSecondary,
+                          ),
                           onPressed: _attach,
                         ),
                         Expanded(
@@ -1019,21 +1106,26 @@ class _ChatScreenState extends State<ChatScreen> {
                                   ? l.chatInputHint
                                   : l.chatReplyHint,
                               contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 12),
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
                             ),
                           ),
                         ),
                         IconButton(
-                          icon: Icon(Icons.mic_none,
-                              color: context.z.textSecondary),
+                          icon: Icon(
+                            Icons.mic_none,
+                            color: context.z.textSecondary,
+                          ),
                           tooltip: l.chatRecordVoice,
                           onPressed: _startRecording,
                         ),
                         const SizedBox(width: 4),
                         IconButton.filled(
                           style: IconButton.styleFrom(
-                              backgroundColor: context.z.accent,
-                              foregroundColor: context.z.onAccent),
+                            backgroundColor: context.z.accent,
+                            foregroundColor: context.z.onAccent,
+                          ),
                           icon: const Icon(Icons.arrow_upward),
                           onPressed: _send,
                         ),
@@ -1133,9 +1225,10 @@ class _MessageRow extends StatelessWidget {
                     child: Text(
                       msg.senderName!,
                       style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: context.z.accent),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: context.z.accent,
+                      ),
                     ),
                   ),
                 ),
@@ -1154,16 +1247,25 @@ class _MessageRow extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 3),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.shortcut,
-                          size: 12, color: context.z.textSecondary),
-                      const SizedBox(width: 4),
-                      Text(l.chatForwardedLabel,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.shortcut,
+                          size: 12,
+                          color: context.z.textSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          l.chatForwardedLabel,
                           style: TextStyle(
-                              fontSize: 11,
-                              fontStyle: FontStyle.italic,
-                              color: context.z.textSecondary)),
-                    ]),
+                            fontSize: 11,
+                            fontStyle: FontStyle.italic,
+                            color: context.z.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               // Left-aligned: a quote widens the bubble past the body, and
@@ -1171,45 +1273,63 @@ class _MessageRow extends StatelessWidget {
               Align(
                 alignment: Alignment.centerLeft,
                 child: msg.deleted
-                    ? Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.block,
-                            size: 14, color: context.z.textSecondary),
-                        const SizedBox(width: 6),
-                        Text(
-                          mine ? l.chatYouDeleted : l.chatTheyDeleted,
-                          style: TextStyle(
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.block,
+                            size: 14,
+                            color: context.z.textSecondary,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            mine ? l.chatYouDeleted : l.chatTheyDeleted,
+                            style: TextStyle(
                               fontSize: 14,
                               fontStyle: FontStyle.italic,
-                              color: context.z.textSecondary),
-                        ),
-                      ])
+                              color: context.z.textSecondary,
+                            ),
+                          ),
+                        ],
+                      )
                     : (msg.kind == 'file'
                         ? _FileBody(msg: msg)
-                        : Text(msg.body,
-                            style: const TextStyle(fontSize: 15, height: 1.3))),
+                        : Text(
+                            msg.body,
+                            style: const TextStyle(fontSize: 15, height: 1.3),
+                          )),
               ),
               const SizedBox(height: 4),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (msg.expireAtMs > 0) ...[
-                    Icon(Icons.timer_outlined,
-                        size: 11, color: context.z.textSecondary),
+                    Icon(
+                      Icons.timer_outlined,
+                      size: 11,
+                      color: context.z.textSecondary,
+                    ),
                     const SizedBox(width: 3),
                   ],
                   if (msg.editedMs > 0 && !msg.deleted) ...[
-                    Text('edited',
-                        style: TextStyle(
-                            fontSize: 10,
-                            fontStyle: FontStyle.italic,
-                            color: context.z.textSecondary)),
+                    Text(
+                      'edited',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontStyle: FontStyle.italic,
+                        color: context.z.textSecondary,
+                      ),
+                    ),
                     const SizedBox(width: 4),
                   ],
                   Text(
-                    DateFormat.Hm()
-                        .format(DateTime.fromMillisecondsSinceEpoch(msg.ts)),
-                    style:
-                        TextStyle(fontSize: 10, color: context.z.textSecondary),
+                    DateFormat.Hm().format(
+                      DateTime.fromMillisecondsSinceEpoch(msg.ts),
+                    ),
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: context.z.textSecondary,
+                    ),
                   ),
                   if (mine) ...[
                     const SizedBox(width: 4),
@@ -1220,8 +1340,10 @@ class _MessageRow extends StatelessWidget {
               if (failed)
                 Padding(
                   padding: EdgeInsets.only(top: 2),
-                  child: Text(l.chatFailedTapRetry,
-                      style: TextStyle(fontSize: 10, color: context.z.danger)),
+                  child: Text(
+                    l.chatFailedTapRetry,
+                    style: TextStyle(fontSize: 10, color: context.z.danger),
+                  ),
                 ),
               if (msg.reactions.isNotEmpty)
                 Align(
@@ -1276,14 +1398,17 @@ class _MessageRow extends StatelessWidget {
                             // selected.
                             style: mine.contains(emoji)
                                 ? IconButton.styleFrom(
-                                    backgroundColor: ctx.z.accentDim)
+                                    backgroundColor: ctx.z.accentDim,
+                                  )
                                 : null,
                             onPressed: () {
                               Navigator.pop(ctx);
                               onReact!(emoji);
                             },
-                            icon: Text(emoji,
-                                style: const TextStyle(fontSize: 22)),
+                            icon: Text(
+                              emoji,
+                              style: const TextStyle(fontSize: 22),
+                            ),
                           ),
                       ],
                     ),
@@ -1312,8 +1437,10 @@ class _MessageRow extends StatelessWidget {
                 ),
               if (msg.kind != 'file')
                 ListTile(
-                  leading:
-                      Icon(Icons.copy_outlined, color: ctx.z.textSecondary),
+                  leading: Icon(
+                    Icons.copy_outlined,
+                    color: ctx.z.textSecondary,
+                  ),
                   title: Text(l.chatCopyText),
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: msg.body));
@@ -1332,8 +1459,10 @@ class _MessageRow extends StatelessWidget {
               // Editing and deleting for everyone are for my own messages.
               if (msg.outgoing && onEdit != null && msg.kind != 'file')
                 ListTile(
-                  leading:
-                      Icon(Icons.edit_outlined, color: ctx.z.textSecondary),
+                  leading: Icon(
+                    Icons.edit_outlined,
+                    color: ctx.z.textSecondary,
+                  ),
                   title: Text(l.chatEdit),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -1343,8 +1472,10 @@ class _MessageRow extends StatelessWidget {
               if (msg.outgoing && onDelete != null)
                 ListTile(
                   leading: Icon(Icons.delete_outline, color: ctx.z.danger),
-                  title: Text(l.chatDeleteForEveryone,
-                      style: TextStyle(color: ctx.z.danger)),
+                  title: Text(
+                    l.chatDeleteForEveryone,
+                    style: TextStyle(color: ctx.z.danger),
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     onDelete!();
@@ -1380,7 +1511,8 @@ class _MessageRow extends StatelessWidget {
                     final ok = await chat.retryFailedSend(msg.rid, msg.mid);
                     if (!ok && context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(l.chatRetryFailed)));
+                        SnackBar(content: Text(l.chatRetryFailed)),
+                      );
                     }
                   },
                 ),
@@ -1433,8 +1565,10 @@ class _ReactionChips extends StatelessWidget {
                 onTap: onTap == null ? null : () => onTap!(e),
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: context.z.surfaceAlt,
                     borderRadius: BorderRadius.circular(12),
@@ -1488,18 +1622,23 @@ class _ReplyBar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(heading,
-                    style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: context.z.accent)),
+                Text(
+                  heading,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: context.z.accent,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Text(
                   msg.kind == 'file' ? l.chatPreviewFile(msg.body) : msg.body,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style:
-                      TextStyle(fontSize: 12, color: context.z.textSecondary),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: context.z.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -1540,27 +1679,30 @@ class _QuoteBlock extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
         decoration: BoxDecoration(
-          color:
-              (mine ? context.z.bg : context.z.surface).withValues(alpha: 0.55),
+          color: (mine ? context.z.bg : context.z.surface).withValues(
+            alpha: 0.55,
+          ),
           borderRadius: BorderRadius.circular(8),
           border: Border(
-              left: BorderSide(
-                  color:
-                      unavailable ? context.z.textSecondary : context.z.accent,
-                  width: 3)),
+            left: BorderSide(
+              color: unavailable ? context.z.textSecondary : context.z.accent,
+              width: 3,
+            ),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(who,
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    fontStyle: unavailable ? FontStyle.italic : null,
-                    color: unavailable
-                        ? context.z.textSecondary
-                        : context.z.accent)),
+            Text(
+              who,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                fontStyle: unavailable ? FontStyle.italic : null,
+                color: unavailable ? context.z.textSecondary : context.z.accent,
+              ),
+            ),
             if (!unavailable) ...[
               const SizedBox(height: 2),
               Text(
@@ -1585,12 +1727,21 @@ class _StatusTicks extends StatelessWidget {
   Widget build(BuildContext context) {
     return switch (status) {
       -1 => Icon(Icons.error_outline, size: 12, color: context.z.danger),
-      MsgStatus.pending =>
-        Icon(Icons.schedule, size: 12, color: context.z.textSecondary),
-      MsgStatus.sent =>
-        Icon(Icons.check, size: 12, color: context.z.textSecondary),
-      MsgStatus.delivered =>
-        Icon(Icons.done_all, size: 12, color: context.z.textSecondary),
+      MsgStatus.pending => Icon(
+          Icons.schedule,
+          size: 12,
+          color: context.z.textSecondary,
+        ),
+      MsgStatus.sent => Icon(
+          Icons.check,
+          size: 12,
+          color: context.z.textSecondary,
+        ),
+      MsgStatus.delivered => Icon(
+          Icons.done_all,
+          size: 12,
+          color: context.z.textSecondary,
+        ),
       _ => Icon(Icons.done_all, size: 12, color: context.z.accent),
     };
   }
@@ -1654,33 +1805,44 @@ class _FileBodyState extends State<_FileBody> {
               constraints: const BoxConstraints(maxWidth: 260, maxHeight: 260),
               // The file name is the only description we have of an
               // image we cannot see into; it beats "image".
-              child: Image.memory(_imageBytes!,
-                  fit: BoxFit.cover,
-                  semanticLabel: widget.msg.file?.name ?? l.chatImage),
+              child: Image.memory(
+                _imageBytes!,
+                fit: BoxFit.cover,
+                semanticLabel: widget.msg.file?.name ?? l.chatImage,
+              ),
             ),
           )
         else
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.insert_drive_file_outlined,
-                  size: 28, color: context.z.accent),
+              Icon(
+                Icons.insert_drive_file_outlined,
+                size: 28,
+                color: context.z.accent,
+              ),
               const SizedBox(width: 8),
               Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(f.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w600)),
+                    Text(
+                      f.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     Text(
                       f.complete
                           ? _size(l, f.size)
                           : l.chatFileReceiving(f.gotChunks, f.totalChunks),
                       style: TextStyle(
-                          fontSize: 11, color: context.z.textSecondary),
+                        fontSize: 11,
+                        color: context.z.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -1722,7 +1884,10 @@ class _FileBodyState extends State<_FileBody> {
 /// "save the file instead" notice pointed at nothing (the 2026-09-14 review
 /// sweep's finding).
 Future<void> saveAttachment(
-    BuildContext context, String fid, String name) async {
+  BuildContext context,
+  String fid,
+  String name,
+) async {
   final svc = context.read<ChatService>();
   final messenger = ScaffoldMessenger.of(context);
   final l = AppLocalizations.of(context);
@@ -1739,7 +1904,8 @@ Future<void> saveAttachment(
     }
   } catch (e) {
     messenger.showSnackBar(
-        SnackBar(content: Text(chatFailureText(l, ChatAction.save, e))));
+      SnackBar(content: Text(chatFailureText(l, ChatAction.save, e))),
+    );
   }
 }
 
@@ -1756,12 +1922,13 @@ class _KtBanner extends StatelessWidget {
   final String message;
   final String? action;
   final VoidCallback? onAction;
-  const _KtBanner(
-      {required this.tone,
-      required this.icon,
-      required this.message,
-      this.action,
-      this.onAction});
+  const _KtBanner({
+    required this.tone,
+    required this.icon,
+    required this.message,
+    this.action,
+    this.onAction,
+  });
 
   @override
   Widget build(BuildContext context) {

@@ -85,9 +85,10 @@ class _BackupScreenState extends State<BackupScreen> {
                         ? l.backupNoneYet
                         : l.backupLastTaken(_when(latest.takenAt, l)),
                     style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: z.textPrimary),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: z.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -104,20 +105,25 @@ class _BackupScreenState extends State<BackupScreen> {
           if (_busy)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
-              child: Column(children: [
-                const CircularProgressIndicator(),
-                const SizedBox(height: 12),
-                Text(_stage ?? l.backupWorking,
-                    style: TextStyle(color: z.textSecondary)),
-              ]),
+              child: Column(
+                children: [
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: 12),
+                  Text(
+                    _stage ?? l.backupWorking,
+                    style: TextStyle(color: z.textSecondary),
+                  ),
+                ],
+              ),
             )
           else ...[
             ListTile(
               leading: Icon(Icons.enhanced_encryption, color: z.accent),
               title: Text(l.backupCreate),
               subtitle: Text(
-                  l.backupCreateHelp,
-                  style: TextStyle(fontSize: 12)),
+                l.backupCreateHelp,
+                style: TextStyle(fontSize: 12),
+              ),
               onTap: _createBackup,
             ),
             if (latest != null)
@@ -125,19 +131,23 @@ class _BackupScreenState extends State<BackupScreen> {
                 leading: const Icon(Icons.save_alt),
                 title: Text(l.backupSaveCopy),
                 subtitle: Text(
-                    l.backupSaveCopyHelp,
-                    style: TextStyle(fontSize: 12)),
+                  l.backupSaveCopyHelp,
+                  style: TextStyle(fontSize: 12),
+                ),
                 onTap: () => _saveCopy(latest),
               ),
             SwitchListTile(
-              secondary: Icon(Icons.schedule,
-                  color: _intervalDays > 0 ? z.accent : z.textSecondary),
+              secondary: Icon(
+                Icons.schedule,
+                color: _intervalDays > 0 ? z.accent : z.textSecondary,
+              ),
               title: Text(l.backupAuto),
               subtitle: Text(
-                  _intervalDays > 0
-                      ? l.backupAutoOnHelp(_intervalDays)
-                      : l.backupAutoOffHelp,
-                  style: const TextStyle(fontSize: 12)),
+                _intervalDays > 0
+                    ? l.backupAutoOnHelp(_intervalDays)
+                    : l.backupAutoOffHelp,
+                style: const TextStyle(fontSize: 12),
+              ),
               value: _intervalDays > 0,
               activeThumbColor: z.accent,
               onChanged: _busy ? null : _toggleSchedule,
@@ -199,11 +209,13 @@ class _BackupScreenState extends State<BackupScreen> {
         code: code,
         onProgress: (p) {
           if (!mounted) return;
-          setState(() => _stage = switch (p.stage) {
-                'messages' => l.backupPackingMessages,
-                'attachments' => l.backupPackingAttachments,
-                _ => l.backupFinishing,
-              });
+          setState(
+            () => _stage = switch (p.stage) {
+              'messages' => l.backupPackingMessages,
+              'attachments' => l.backupPackingAttachments,
+              _ => l.backupFinishing,
+            },
+          );
         },
       );
       if (!mounted) return;
@@ -212,8 +224,7 @@ class _BackupScreenState extends State<BackupScreen> {
         _stage = null;
         _latest = backup;
       });
-      messenger.showSnackBar(SnackBar(
-content: Text(l.backupCreated)));
+      messenger.showSnackBar(SnackBar(content: Text(l.backupCreated)));
       await _saveCopy(backup);
     } catch (_) {
       if (!mounted) return;
@@ -247,8 +258,7 @@ content: Text(l.backupCreated)));
       }
       if (!mounted) return;
       setState(() => _intervalDays = 0);
-      messenger.showSnackBar(SnackBar(
-content: Text(l.backupAutoOff)));
+      messenger.showSnackBar(SnackBar(content: Text(l.backupAutoOff)));
       return;
     }
     final typed = await showDialog<String>(
@@ -261,8 +271,7 @@ content: Text(l.backupAutoOff)));
       await sched.enable(code: code, everyDays: 7);
       if (!mounted) return;
       setState(() => _intervalDays = 7);
-      messenger.showSnackBar(SnackBar(
-content: Text(l.backupAutoOn)));
+      messenger.showSnackBar(SnackBar(content: Text(l.backupAutoOn)));
     } on FormatException catch (e) {
       if (!mounted) return;
       messenger.showSnackBar(SnackBar(content: Text(recoveryCodeText(l, e))));
@@ -279,18 +288,22 @@ content: Text(l.backupAutoOn)));
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final path = await BackupStore.handToUser(backup,
-          dialogTitle: l.backupSaveDialogTitle);
+      final path = await BackupStore.handToUser(
+        backup,
+        dialogTitle: l.backupSaveDialogTitle,
+      );
       if (path != null) {
-        messenger.showSnackBar(SnackBar(
-content: Text(l.backupCopySaved)));
+        messenger.showSnackBar(SnackBar(content: Text(l.backupCopySaved)));
       }
     } on SaveTooLargeException {
       // The backup is fine — only the hand-off failed — so say where it is
       // rather than implying the backup did not happen.
-      messenger.showSnackBar(SnackBar(
+      messenger.showSnackBar(
+        SnackBar(
           content: Text(l.backupTooLargeForPicker(backup.name)),
-          duration: const Duration(seconds: 6)));
+          duration: const Duration(seconds: 6),
+        ),
+      );
     } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(l.backupSaveFailed)));
     }
@@ -336,10 +349,11 @@ class _ShowCodeDialog extends StatelessWidget {
             child: SelectableText(
               code,
               style: const TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 16,
-                  letterSpacing: 1.2,
-                  fontWeight: FontWeight.w600),
+                fontFamily: 'monospace',
+                fontSize: 16,
+                letterSpacing: 1.2,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const SizedBox(height: 14),
@@ -356,22 +370,24 @@ class _ShowCodeDialog extends StatelessWidget {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l.cancel)),
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(l.cancel),
+        ),
         TextButton(
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: code));
             if (context.mounted) {
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(SnackBar(
-content: Text(l.codeCopied)));
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(l.codeCopied)));
             }
           },
           child: Text(l.copy),
         ),
         FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l.backupCodeWritten)),
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(l.backupCodeWritten),
+        ),
       ],
     );
   }
@@ -459,10 +475,13 @@ class _ConfirmCodeDialogState extends State<_ConfirmCodeDialog> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l.back)),
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(l.back),
+        ),
         FilledButton(
-            onPressed: _checking ? null : _check, child: Text(l.confirm)),
+          onPressed: _checking ? null : _check,
+          child: Text(l.confirm),
+        ),
       ],
     );
   }
@@ -482,8 +501,10 @@ class _AskCodeDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l.backupAskCodeBody,
-              style: TextStyle(fontSize: 13, color: context.z.textSecondary)),
+          Text(
+            l.backupAskCodeBody,
+            style: TextStyle(fontSize: 13, color: context.z.textSecondary),
+          ),
           const SizedBox(height: 12),
           TextField(
             controller: _ctrl,
@@ -494,17 +515,21 @@ class _AskCodeDialog extends StatelessWidget {
             textCapitalization: TextCapitalization.characters,
             style: const TextStyle(fontFamily: 'monospace'),
             decoration: const InputDecoration(
-                hintText: 'ZBK-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX'),
+              hintText: 'ZBK-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX',
+            ),
             onSubmitted: (v) => Navigator.pop(context, v),
           ),
         ],
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
         FilledButton(
-            onPressed: () => Navigator.pop(context, _ctrl.text),
-            child: Text(l.backupAskCodeTurnOn)),
+          onPressed: () => Navigator.pop(context, _ctrl.text),
+          child: Text(l.backupAskCodeTurnOn),
+        ),
       ],
     );
   }

@@ -23,8 +23,9 @@ import 'theme.dart';
 
 /// Put [link] in front of its person, held.
 Future<void> openIntroLink(BuildContext context, IntroLink link) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => OpenLinkScreen(link: link)));
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => OpenLinkScreen(link: link)));
 
 class OpenLinkScreen extends StatefulWidget {
   const OpenLinkScreen({super.key, required this.link});
@@ -85,13 +86,20 @@ class _OpenLinkScreenState extends State<OpenLinkScreen> {
       appBar: AppBar(title: Text(l.plinkOpenTitle)),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
-            24, 24, 24, 24 + MediaQuery.paddingOf(context).bottom),
+          24,
+          24,
+          24,
+          24 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
-          SelectableText(widget.link.code,
-              style: TextStyle(
-                  fontSize: 12,
-                  fontFamily: 'monospace',
-                  color: context.z.textSecondary)),
+          SelectableText(
+            widget.link.code,
+            style: TextStyle(
+              fontSize: 12,
+              fontFamily: 'monospace',
+              color: context.z.textSecondary,
+            ),
+          ),
           const SizedBox(height: 16),
           if (rid == null)
             const Center(child: CircularProgressIndicator())
@@ -101,8 +109,11 @@ class _OpenLinkScreenState extends State<OpenLinkScreen> {
             _Para(l.plinkOpenBody),
             _Para(l.plinkOpenNote, strong: true),
             if (waiting != null)
-              _Para(l.plinkOpenSent(
-                  ((h.now() - waiting.sentMs) ~/ 86400000).clamp(0, 1 << 30))),
+              _Para(
+                l.plinkOpenSent(
+                  ((h.now() - waiting.sentMs) ~/ 86400000).clamp(0, 1 << 30),
+                ),
+              ),
             if (waiting != null && h.linkUnanswered(waiting))
               _Para(l.plinkUnanswered, warn: true),
             if (_error != null) _Para(_error!, danger: true),
@@ -128,22 +139,29 @@ class _Para extends StatelessWidget {
   final bool warn;
   final bool danger;
   final bool strong;
-  const _Para(this.text,
-      {this.warn = false, this.danger = false, this.strong = false});
+  const _Para(
+    this.text, {
+    this.warn = false,
+    this.danger = false,
+    this.strong = false,
+  });
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Text(text,
-            style: TextStyle(
-                height: 1.45,
-                fontWeight: strong ? FontWeight.w600 : null,
-                color: danger
-                    ? context.z.danger
-                    : warn
-                        ? context.z.warn
-                        : strong
-                            ? null
-                            : context.z.textSecondary)),
+        child: Text(
+          text,
+          style: TextStyle(
+            height: 1.45,
+            fontWeight: strong ? FontWeight.w600 : null,
+            color: danger
+                ? context.z.danger
+                : warn
+                    ? context.z.warn
+                    : strong
+                        ? null
+                        : context.z.textSecondary,
+          ),
+        ),
       );
 }

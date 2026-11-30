@@ -29,10 +29,11 @@ Future<bool> confirmSasDialog(BuildContext context, String sas) async {
           Text(
             sas,
             style: TextStyle(
-                fontSize: 40,
-                fontFamily: 'monospace',
-                letterSpacing: 6,
-                color: context.z.accent),
+              fontSize: 40,
+              fontFamily: 'monospace',
+              letterSpacing: 6,
+              color: context.z.accent,
+            ),
           ),
           const SizedBox(height: 12),
           Text(
@@ -44,11 +45,13 @@ Future<bool> confirmSasDialog(BuildContext context, String sas) async {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l.linkTheyDiffer)),
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(l.linkTheyDiffer),
+        ),
         FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l.linkTheyMatch)),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(l.linkTheyMatch),
+        ),
       ],
     ),
   );
@@ -96,9 +99,7 @@ class _HostLinkScreenState extends State<HostLinkScreen> {
       setState(() {
         _busy = false;
         _ok = ok;
-        _status = ok
-            ? l.linkDone
-            : l.linkCancelled;
+        _status = ok ? l.linkDone : l.linkCancelled;
       });
     } catch (e) {
       if (!mounted) return;
@@ -127,7 +128,11 @@ class _HostLinkScreenState extends State<HostLinkScreen> {
       appBar: AppBar(title: Text(l.linkADevice)),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
-            24, 24, 24, 24 + MediaQuery.paddingOf(context).bottom),
+          24,
+          24,
+          24,
+          24 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Text(
             l.linkHostHelp,
@@ -159,15 +164,19 @@ class _HostLinkScreenState extends State<HostLinkScreen> {
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : Text(l.linkDeviceAction),
           ),
           if (_status != null)
             Padding(
               padding: const EdgeInsets.only(top: 18),
-              child: Text(_status!,
-                  style: TextStyle(
-                      color: _ok ? context.z.ok : context.z.textSecondary)),
+              child: Text(
+                _status!,
+                style: TextStyle(
+                  color: _ok ? context.z.ok : context.z.textSecondary,
+                ),
+              ),
             ),
           const SizedBox(height: 24),
           Text(
@@ -185,8 +194,11 @@ class _HostLinkScreenState extends State<HostLinkScreen> {
 class NewDeviceLinkScreen extends StatefulWidget {
   final Vault vault;
   final Future<void> Function() onDone;
-  const NewDeviceLinkScreen(
-      {super.key, required this.vault, required this.onDone});
+  const NewDeviceLinkScreen({
+    super.key,
+    required this.vault,
+    required this.onDone,
+  });
   @override
   State<NewDeviceLinkScreen> createState() => _NewDeviceLinkScreenState();
 }
@@ -238,8 +250,7 @@ class _NewDeviceLinkScreenState extends State<NewDeviceLinkScreen> {
       final result = await n.run(
         relayUrl: url,
         // Asked only while the screen is there to ask on.
-        confirm: (sas) async =>
-            mounted && await confirmSasDialog(context, sas),
+        confirm: (sas) async => mounted && await confirmSasDialog(context, sas),
         cancel: attempt,
         // Installed before the enrolment is acknowledged: the phone lists
         // this device on that acknowledgement (§10.2), so a device whose
@@ -248,8 +259,11 @@ class _NewDeviceLinkScreenState extends State<NewDeviceLinkScreen> {
         // key and the `pqdc` that verifies for it (§10; `enrollment.dart`).
         install: (result) async {
           await setRelayUrl(widget.vault, url, acceptedInsecure: true);
-          await installEnrollment(widget.vault, result,
-              sealingKey: n.sealingKey);
+          await installEnrollment(
+            widget.vault,
+            result,
+            sealingKey: n.sealingKey,
+          );
         },
       );
       if (result == null) {
@@ -292,7 +306,11 @@ class _NewDeviceLinkScreenState extends State<NewDeviceLinkScreen> {
       appBar: AppBar(title: Text(l.linkToAccount)),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
-            24, 24, 24, 24 + MediaQuery.paddingOf(context).bottom),
+          24,
+          24,
+          24,
+          24 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Text(
             l.linkJoinHelp,
@@ -305,10 +323,11 @@ class _NewDeviceLinkScreenState extends State<NewDeviceLinkScreen> {
                 : SelectableText(
                     code,
                     style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 26,
-                        letterSpacing: 3,
-                        color: context.z.accent),
+                      fontFamily: 'monospace',
+                      fontSize: 26,
+                      letterSpacing: 3,
+                      color: context.z.accent,
+                    ),
                   ),
           ),
           if (code != null)
@@ -349,8 +368,10 @@ class _NewDeviceLinkScreenState extends State<NewDeviceLinkScreen> {
           if (_newCode)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
-              child: Text(l.linkNewCode,
-                  style: TextStyle(color: context.z.textSecondary)),
+              child: Text(
+                l.linkNewCode,
+                style: TextStyle(color: context.z.textSecondary),
+              ),
             ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -363,7 +384,8 @@ class _NewDeviceLinkScreenState extends State<NewDeviceLinkScreen> {
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : Text(l.linkStart),
           ),
         ],
@@ -408,8 +430,9 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
   }
 
   Future<void> _linkNew() async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const HostLinkScreen()));
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const HostLinkScreen()));
     if (!mounted) return;
     setState(() => _loading = true);
     await _load();
@@ -422,17 +445,17 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l.linkRevokeTitle),
-        content: Text(
-          l.linkRevokeBody(cert.deviceId),
-        ),
+        content: Text(l.linkRevokeBody(cert.deviceId)),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l.cancel)),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l.cancel),
+          ),
           FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: context.z.danger),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l.revoke)),
+            style: FilledButton.styleFrom(backgroundColor: context.z.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l.revoke),
+          ),
         ],
       ),
     );
@@ -457,7 +480,11 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: EdgeInsets.fromLTRB(
-                  20, 20, 20, 20 + MediaQuery.paddingOf(context).bottom),
+                20,
+                20,
+                20,
+                20 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
                 if (_thisDevice != null)
                   _DeviceTile(
@@ -477,7 +504,9 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
                     child: Text(
                       l.linkNoneYet,
                       style: TextStyle(
-                          color: context.z.textSecondary, fontSize: 13),
+                        color: context.z.textSecondary,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 const SizedBox(height: 24),
@@ -496,17 +525,19 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
                   Text(
                     l.linkNotRoot,
                     style: TextStyle(
-                        color: context.z.textSecondary,
-                        fontSize: 13,
-                        height: 1.5),
+                      color: context.z.textSecondary,
+                      fontSize: 13,
+                      height: 1.5,
+                    ),
                   ),
                 const SizedBox(height: 20),
                 Text(
                   l.linkRevokeNote,
                   style: TextStyle(
-                      color: context.z.textSecondary,
-                      fontSize: 12,
-                      height: 1.5),
+                    color: context.z.textSecondary,
+                    fontSize: 12,
+                    height: 1.5,
+                  ),
                 ),
               ],
             ),
@@ -548,14 +579,18 @@ class _DeviceTile extends StatelessWidget {
                   color: context.z.accent.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: Text(l.linkThisDevice,
-                    style: TextStyle(fontSize: 11, color: context.z.accent)),
+                child: Text(
+                  l.linkThisDevice,
+                  style: TextStyle(fontSize: 11, color: context.z.accent),
+                ),
               ),
             ],
           ],
         ),
-        subtitle: Text(l.linkKeyFingerprint(fingerprint),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+        subtitle: Text(
+          l.linkKeyFingerprint(fingerprint),
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        ),
         trailing: onRemove == null
             ? null
             : IconButton(

@@ -125,14 +125,22 @@ export 'handle_lookups.dart' show HandleChange;
 /// `/sth.json` it serves, fetched as it stands; its key is the `witness.pub`
 /// inside it, handed over out of band. Both or neither
 /// ([HandleConfig.witnessProblem]).
-const String defaultHandleLogUrl =
-    String.fromEnvironment('HANDLE_LOG_URL', defaultValue: '');
-const String defaultHandleLogPub =
-    String.fromEnvironment('HANDLE_LOG_PUB', defaultValue: '');
-const String defaultHandleWitnessUrl =
-    String.fromEnvironment('HANDLE_WITNESS_URL', defaultValue: '');
-const String defaultHandleWitnessPub =
-    String.fromEnvironment('HANDLE_WITNESS_PUB', defaultValue: '');
+const String defaultHandleLogUrl = String.fromEnvironment(
+  'HANDLE_LOG_URL',
+  defaultValue: '',
+);
+const String defaultHandleLogPub = String.fromEnvironment(
+  'HANDLE_LOG_PUB',
+  defaultValue: '',
+);
+const String defaultHandleWitnessUrl = String.fromEnvironment(
+  'HANDLE_WITNESS_URL',
+  defaultValue: '',
+);
+const String defaultHandleWitnessPub = String.fromEnvironment(
+  'HANDLE_WITNESS_PUB',
+  defaultValue: '',
+);
 
 /// A configuration that cannot be saved ([HandleService.setConfig]):
 /// [reason] is an l10n key, not a sentence, and one of the transparency
@@ -425,8 +433,12 @@ const Duration handleWitnessCheckFor = Duration(hours: 24);
 /// The fewest leading zero bits a stamp must reach for the owner's drain to
 /// count it: [pow], the difficulty published — or, until [prevPowUntil], the
 /// previous one when that was lower.
-int handleStampFloor(int pow,
-    {int? prevPow, int? prevPowUntil, required int nowMs}) {
+int handleStampFloor(
+  int pow, {
+  int? prevPow,
+  int? prevPowUntil,
+  required int nowMs,
+}) {
   if (prevPow != null && prevPowUntil != null && nowMs < prevPowUntil) {
     return min(pow, prevPow);
   }
@@ -441,8 +453,11 @@ class HandleStamp {
   final int day;
   final Uint8List envelopeHash;
   final int bits;
-  const HandleStamp(
-      {required this.day, required this.envelopeHash, required this.bits});
+  const HandleStamp({
+    required this.day,
+    required this.envelopeHash,
+    required this.bits,
+  });
 }
 
 /// The stamp an envelope delivered to the introduction mailbox [introRid]
@@ -454,12 +469,13 @@ class HandleStamp {
 /// the canonical 22 characters of `b64url` for 16 bytes, or a [powDay] that
 /// is neither the relay's day of the envelope's [serverTs] nor the day before
 /// — the only two days the relay takes a stamp for.
-Future<HandleStamp?> handleStampOf(
-    {required String introRid,
-    required String payload,
-    required String? pow,
-    required int? powDay,
-    required int serverTs}) async {
+Future<HandleStamp?> handleStampOf({
+  required String introRid,
+  required String payload,
+  required String? pow,
+  required int? powDay,
+  required int serverTs,
+}) async {
   if (pow == null || powDay == null) return null;
   final Uint8List nonce;
   final Uint8List rid;
@@ -475,10 +491,19 @@ Future<HandleStamp?> handleStampOf(
   if (powDay != relayDay && powDay != relayDay - 1) return null;
   if (powDay < 0 || powDay > 0xffffffff) return null;
   final envelopeHash = await sha256Bytes(utf8.encode(payload));
-  final h = await sha256Bytes(introPowInput(
-      ridBytes: rid, day: powDay, envelopeHash: envelopeHash, nonce: nonce));
+  final h = await sha256Bytes(
+    introPowInput(
+      ridBytes: rid,
+      day: powDay,
+      envelopeHash: envelopeHash,
+      nonce: nonce,
+    ),
+  );
   return HandleStamp(
-      day: powDay, envelopeHash: envelopeHash, bits: introPowZeroBits(h));
+    day: powDay,
+    envelopeHash: envelopeHash,
+    bits: introPowZeroBits(h),
+  );
 }
 
 /// How many introduction requests [HandleStampLedger] remembers for one day
@@ -540,13 +565,13 @@ const int handleStampDaysKept = 5;
 /// filed unremembered — are kept by the relay's day beside the digests, for
 /// the same days, so the handle screen can say what the drains did.
 class HandleStampLedger {
-  HandleStampLedger(
-      {Uint8List? salt,
-      this.perDay = handleStampDayCap,
-      this.chunk = handleStampChunk,
-      Iterable<HandleStampChunk> chunks = const [],
-      Map<int, HandleInboxTally>? tallies})
-      : salt = salt ?? randomBytes(16) {
+  HandleStampLedger({
+    Uint8List? salt,
+    this.perDay = handleStampDayCap,
+    this.chunk = handleStampChunk,
+    Iterable<HandleStampChunk> chunks = const [],
+    Map<int, HandleInboxTally>? tallies,
+  }) : salt = salt ?? randomBytes(16) {
     final byDay = <int, List<HandleStampChunk>>{};
     for (final c in chunks) {
       (byDay[c.day] ??= []).add(c);
@@ -637,7 +662,8 @@ class HandleStampLedger {
       return true;
     });
     _tallies.removeWhere(
-        (day, _) => (day + handleStampDaysKept) * dayMs <= nowMs);
+      (day, _) => (day + handleStampDaysKept) * dayMs <= nowMs,
+    );
     return gone;
   }
 
@@ -648,14 +674,15 @@ class HandleStampLedger {
         'salt': b64url(salt),
         'tally': {
           for (final e in _tallies.entries)
-            if (!e.value.isEmpty) '${e.key}': e.value.toJson()
+            if (!e.value.isEmpty) '${e.key}': e.value.toJson(),
         },
       };
 
   /// The salt and tallies [j] records; null when it is not a record this
   /// build wrote.
   static ({Uint8List salt, Map<int, HandleInboxTally> tallies})? readJson(
-      Object? j) {
+    Object? j,
+  ) {
     if (j is! Map || j['v'] != 2 || j['salt'] is! String) return null;
     final Uint8List salt;
     try {
@@ -681,8 +708,11 @@ class HandleStampLedger {
 /// [HandleStampLedger.digestBytes] each, big-endian, in the order they were
 /// added.
 class HandleStampChunk {
-  const HandleStampChunk(
-      {required this.day, required this.seq, required this.bytes});
+  const HandleStampChunk({
+    required this.day,
+    required this.seq,
+    required this.bytes,
+  });
   final int day;
   final int seq;
   final Uint8List bytes;
@@ -694,7 +724,7 @@ class HandleStampChunk {
         for (var i = 0;
             i + HandleStampLedger.digestBytes <= bytes.length;
             i += HandleStampLedger.digestBytes)
-          _StampDay.digestAt(bytes, i)
+          _StampDay.digestAt(bytes, i),
       ];
 }
 
@@ -706,8 +736,11 @@ const String handleStampRowPrefix = 'handle_stamps_';
 /// refused as copies of requests already decided, and filed without being
 /// remembered because the day's digests were full.
 class HandleInboxTally {
-  HandleInboxTally(
-      {this.unstamped = 0, this.copies = 0, this.unremembered = 0});
+  HandleInboxTally({
+    this.unstamped = 0,
+    this.copies = 0,
+    this.unremembered = 0,
+  });
   int unstamped;
   int copies;
   int unremembered;
@@ -721,7 +754,10 @@ class HandleInboxTally {
       return null;
     }
     return HandleInboxTally(
-        unstamped: j[0] as int, copies: j[1] as int, unremembered: j[2] as int);
+      unstamped: j[0] as int,
+      copies: j[1] as int,
+      unremembered: j[2] as int,
+    );
   }
 }
 
@@ -874,8 +910,11 @@ Duration handleUniform(Random r, Duration lo, Duration hi) {
 }
 
 /// [every], moved by up to [spread] of itself either way, uniformly.
-Duration handleJittered(Random r, Duration every,
-    {double spread = handleDrainSpread}) {
+Duration handleJittered(
+  Random r,
+  Duration every, {
+  double spread = handleDrainSpread,
+}) {
   final ms = every.inMilliseconds;
   final d = (ms * spread).round();
   if (d <= 0) return every;
@@ -884,8 +923,13 @@ Duration handleJittered(Random r, Duration every,
 
 /// When a pending claim is published, judged at a start: [publishAt] if it is
 /// still ahead, otherwise a moment drawn again from the start window.
-int handlePublishAtAfterStart(int? publishAt, int nowMs, Random r,
-    {Duration min = handleStartDelayMin, Duration max = handleStartDelayMax}) {
+int handlePublishAtAfterStart(
+  int? publishAt,
+  int nowMs,
+  Random r, {
+  Duration min = handleStartDelayMin,
+  Duration max = handleStartDelayMax,
+}) {
   if (publishAt != null && publishAt > nowMs) return publishAt;
   return nowMs + handleUniform(r, min, max).inMilliseconds;
 }
@@ -893,13 +937,15 @@ int handlePublishAtAfterStart(int? publishAt, int nowMs, Random r,
 /// The requests to drop to bring [held] to [cap]: the oldest UNSEEN ones, by
 /// arrival. A request that has been seen is never dropped for a newer one —
 /// when every older request has been seen, the one dropped is the newest.
-List<String> handleRequestsToEvict(Map<String, HandleRequestMeta> held,
-    {int cap = handleInboundCap}) {
+List<String> handleRequestsToEvict(
+  Map<String, HandleRequestMeta> held, {
+  int cap = handleInboundCap,
+}) {
   final over = held.length - cap;
   if (over <= 0) return const [];
   final unseen = [
     for (final e in held.entries)
-      if (!e.value.seen) e
+      if (!e.value.seen) e,
   ]..sort((a, b) => a.value.seq.compareTo(b.value.seq));
   return [for (final e in unseen.take(over)) e.key];
 }
@@ -1143,11 +1189,11 @@ class OutgoingHandleRequest {
   }) : link = null;
 
   /// One sent through [link] (ADR 0032 §3).
-  OutgoingHandleRequest.viaLink(
-      {required IntroLink this.link,
-      required this.creqIds,
-      required this.sentMs})
-      : handle = '',
+  OutgoingHandleRequest.viaLink({
+    required IntroLink this.link,
+    required this.creqIds,
+    required this.sentMs,
+  })  : handle = '',
         ownerPub = null,
         introPub = link.intro,
         xintroPub = link.xintro;
@@ -1180,18 +1226,17 @@ class OutgoingHandleRequest {
       return v;
     }
 
-    final ids = [
-      for (final i in (j['ids'] as List)) unb64(i as String),
-    ];
+    final ids = [for (final i in (j['ids'] as List)) unb64(i as String)];
     if (ids.isEmpty || ids.any((i) => i.length != 32)) {
       throw const FormatException('ids');
     }
     final code = j['link'];
     if (code is String) {
       return OutgoingHandleRequest.viaLink(
-          link: IntroLink.parse(code),
-          creqIds: ids,
-          sentMs: (j['at'] as num).toInt());
+        link: IntroLink.parse(code),
+        creqIds: ids,
+        sentMs: (j['at'] as num).toInt(),
+      );
     }
     Handle.parse(j['h'] as String);
     return OutgoingHandleRequest(
@@ -1249,16 +1294,27 @@ class HandleLookup {
   final _Unwitnessed? _unwitnessed;
 
   const HandleLookup._(
-      this.handle, this.state, this.label, this.version, this.record,
-      this.introRid,
-      {this.change, _Unwitnessed? unwitnessed})
-      : _unwitnessed = unwitnessed;
+    this.handle,
+    this.state,
+    this.label,
+    this.version,
+    this.record,
+    this.introRid, {
+    this.change,
+    _Unwitnessed? unwitnessed,
+  }) : _unwitnessed = unwitnessed;
 
   /// A lookup in [state] without a log behind it, for a test of a screen.
   @visibleForTesting
-  const HandleLookup.debug(this.handle, this.state,
-      {required this.label, this.version, this.record, this.introRid, this.change})
-      : _unwitnessed = null;
+  const HandleLookup.debug(
+    this.handle,
+    this.state, {
+    required this.label,
+    this.version,
+    this.record,
+    this.introRid,
+    this.change,
+  }) : _unwitnessed = null;
 }
 
 /// A head a lookup ended with that the witness's record did not cover: the
@@ -1321,23 +1377,23 @@ class _KeptHead {
   /// [HandleService.witnessReuse]. Null while nothing of it is pending.
   int? held;
 
-  _KeptHead(
-      {required this.head,
-      required this.at,
-      required this.handle,
-      required this.creqIds,
-      required this.keptAt,
-      int? backAt,
-      this.rid,
-      this.ext,
-      this.held,
-      this.back,
-      this.last,
-      this.tried,
-      this.backFail,
-      this.lastFail,
-      this.told = false})
-      : backAt = backAt ?? keptAt + handleWitnessCheckBack.inMilliseconds;
+  _KeptHead({
+    required this.head,
+    required this.at,
+    required this.handle,
+    required this.creqIds,
+    required this.keptAt,
+    int? backAt,
+    this.rid,
+    this.ext,
+    this.held,
+    this.back,
+    this.last,
+    this.tried,
+    this.backFail,
+    this.lastFail,
+    this.told = false,
+  }) : backAt = backAt ?? keptAt + handleWitnessCheckBack.inMilliseconds;
 
   Map<String, Object?> toJson() => {
         'sth': head.toJson(),
@@ -1361,8 +1417,9 @@ class _KeptHead {
   static _KeptHead fromJson(Map<String, Object?> j) {
     final head = KtTreeHead.fromJson((j['sth'] as Map).cast<String, Object?>());
     final e = j['ext'];
-    final ext =
-        e == null ? null : KtTreeHead.fromJson((e as Map).cast<String, Object?>());
+    final ext = e == null
+        ? null
+        : KtTreeHead.fromJson((e as Map).cast<String, Object?>());
     if (ext != null && ext.size < head.size) throw const FormatException('ext');
     int? when(String key) {
       final v = j[key];
@@ -1492,17 +1549,17 @@ class HandleForkWarning {
   /// warning, and a record that covers the head takes it away.
   final bool atFork;
 
-  HandleForkWarning(
-      {this.kind = HandleWarningKind.forked,
-      required this.handle,
-      required this.lookedUpMs,
-      required this.foundMs,
-      required this.creqIds,
-      this.rid,
-      required this.shown,
-      this.against,
-      this.atFork = false})
-      : assert((kind == HandleWarningKind.forked) == (against != null)),
+  HandleForkWarning({
+    this.kind = HandleWarningKind.forked,
+    required this.handle,
+    required this.lookedUpMs,
+    required this.foundMs,
+    required this.creqIds,
+    this.rid,
+    required this.shown,
+    this.against,
+    this.atFork = false,
+  })  : assert((kind == HandleWarningKind.forked) == (against != null)),
         assert(!atFork || kind == HandleWarningKind.unconfirmed);
 
   /// A fork, rather than an answer never confirmed.
@@ -1528,8 +1585,9 @@ class HandleForkWarning {
       _ => throw const FormatException('k'),
     };
     final a = j['against'];
-    final against =
-        a == null ? null : KtTreeHead.fromJson((a as Map).cast<String, Object?>());
+    final against = a == null
+        ? null
+        : KtTreeHead.fromJson((a as Map).cast<String, Object?>());
     if ((kind == HandleWarningKind.forked) != (against != null)) {
       throw const FormatException('against');
     }
@@ -1701,8 +1759,16 @@ class HandleClaimDraft {
   final String code;
   final RecoveryCode recoveryCode;
 
-  HandleClaimDraft._(this.handle, this.label, this.ownerSeed, this.introSeed,
-      this.rc, this.pow, this.code, this.recoveryCode);
+  HandleClaimDraft._(
+    this.handle,
+    this.label,
+    this.ownerSeed,
+    this.introSeed,
+    this.rc,
+    this.pow,
+    this.code,
+    this.recoveryCode,
+  );
 }
 
 /// A recovery between "the code is right" and "publish it": the recovery
@@ -1720,9 +1786,18 @@ class HandleRecoverDraft {
   final String code;
   final RecoveryCode recoveryCode;
 
-  HandleRecoverDraft._(this.handle, this.label, this.version, this.pow,
-      this.oldKey, this.ownerSeed, this.introSeed, this.rc, this.code,
-      this.recoveryCode);
+  HandleRecoverDraft._(
+    this.handle,
+    this.label,
+    this.version,
+    this.pow,
+    this.oldKey,
+    this.ownerSeed,
+    this.introSeed,
+    this.rc,
+    this.code,
+    this.recoveryCode,
+  );
 }
 
 /// What the handle service needs from the chat service.
@@ -1740,11 +1815,12 @@ abstract class HandleHost {
   bool get holdsRoot;
 
   /// A sealed envelope with a proof-of-work stamp, on the anonymous link.
-  Future<void> sendStamped(
-      {required String to,
-      required String id,
-      required String payload,
-      required String pow});
+  Future<void> sendStamped({
+    required String to,
+    required String id,
+    required String payload,
+    required String pow,
+  });
 
   /// File a verified request that reached the introduction mailbox for
   /// [handle] — or, [viaLink], the mailbox of the account's public link
@@ -1755,10 +1831,12 @@ abstract class HandleHost {
   /// that came by a code or an invite. False when it was dropped (blocked, a
   /// contact already, this account itself, refused by those rules, or pushed
   /// straight out by the cap).
-  Future<bool> addHandleRequest(ContactRequest request,
-      {required String requesterRid,
-      required String handle,
-      bool viaLink = false});
+  Future<bool> addHandleRequest(
+    ContactRequest request, {
+    required String requesterRid,
+    required String handle,
+    bool viaLink = false,
+  });
 
   /// patch 57's classifier: whether a failure while filing an inbound
   /// envelope may succeed on redelivery (so it is left with the relay).
@@ -1984,8 +2062,9 @@ class HandleService extends ChangeNotifier {
         random = random ?? Random.secure();
 
   /// True inside `flutter test`.
-  static final bool _inFlutterTest =
-      Platform.environment.containsKey('FLUTTER_TEST');
+  static final bool _inFlutterTest = Platform.environment.containsKey(
+    'FLUTTER_TEST',
+  );
 
   /// Under `flutter test` a handle log that is not on loopback is never
   /// contacted, whatever the defaults say — the rule `KeyTransparency` keeps
@@ -2061,7 +2140,7 @@ class HandleService extends ChangeNotifier {
   /// and is waiting on, newest first — a link's only where links are on.
   List<OutgoingHandleRequest> get outgoing => [
         for (final o in _outgoing.reversed)
-          if (linksEnabled || !o.viaLink) o
+          if (linksEnabled || !o.viaLink) o,
       ];
 
   /// What this device holds about the pending request from [rid] that came
@@ -2076,15 +2155,18 @@ class HandleService extends ChangeNotifier {
     final c = await vault.kvGet('handle_config');
     if (c != null) {
       try {
-        config =
-            HandleConfig.fromJson((jsonDecode(c) as Map).cast<String, Object?>());
+        config = HandleConfig.fromJson(
+          (jsonDecode(c) as Map).cast<String, Object?>(),
+        );
       } catch (_) {}
     }
     await _loadWitness();
     final o = await vault.kvGet('handle');
     if (o != null) {
       try {
-        own = OwnHandle.fromJson((jsonDecode(o) as Map).cast<String, Object?>());
+        own = OwnHandle.fromJson(
+          (jsonDecode(o) as Map).cast<String, Object?>(),
+        );
         await _deriveIntro(own!);
       } catch (_) {
         own = null; // a record this build cannot read is not one it can act on
@@ -2097,7 +2179,8 @@ class HandleService extends ChangeNotifier {
         for (final e in ((m['reqs'] as Map?) ?? const {}).entries) {
           try {
             final meta = HandleRequestMeta.fromJson(
-                (e.value as Map).cast<String, Object?>());
+              (e.value as Map).cast<String, Object?>(),
+            );
             _inbound[e.key as String] = meta;
             if (meta.seq > _seq) _seq = meta.seq;
           } catch (_) {}
@@ -2115,8 +2198,11 @@ class HandleService extends ChangeNotifier {
       try {
         for (final j in (jsonDecode(out) as List)) {
           try {
-            _outgoing.add(OutgoingHandleRequest.fromJson(
-                (j as Map).cast<String, Object?>()));
+            _outgoing.add(
+              OutgoingHandleRequest.fromJson(
+                (j as Map).cast<String, Object?>(),
+              ),
+            );
           } catch (_) {}
         }
       } catch (_) {}
@@ -2157,14 +2243,20 @@ class HandleService extends ChangeNotifier {
         stale.add(e.key);
         continue;
       }
-      chunks.add(HandleStampChunk(
+      chunks.add(
+        HandleStampChunk(
           day: int.parse(m!.group(1)!),
           seq: int.parse(m.group(2)!),
-          bytes: bytes));
+          bytes: bytes,
+        ),
+      );
     }
     if (head != null) {
       _ledger = HandleStampLedger(
-          salt: head.salt, chunks: chunks, tallies: head.tallies);
+        salt: head.salt,
+        chunks: chunks,
+        tallies: head.tallies,
+      );
       _ledgerWritten = true;
     }
     for (final e in _ledger.prune(now()).entries) {
@@ -2195,7 +2287,7 @@ class HandleService extends ChangeNotifier {
   Future<void> keepInboundFor(Set<String> pendingRids) async {
     final gone = [
       for (final r in _inbound.keys)
-        if (!pendingRids.contains(r)) r
+        if (!pendingRids.contains(r)) r,
     ];
     if (gone.isNotEmpty) {
       for (final r in gone) {
@@ -2212,8 +2304,13 @@ class HandleService extends ChangeNotifier {
     _started = true;
     final o = own;
     if (o != null && o.phase == HandlePhase.pending) {
-      final at = handlePublishAtAfterStart(o.publishAt, now(), random,
-          min: startDelayMin, max: startDelayMax);
+      final at = handlePublishAtAfterStart(
+        o.publishAt,
+        now(),
+        random,
+        min: startDelayMin,
+        max: startDelayMax,
+      );
       if (at != o.publishAt) {
         o.publishAt = at;
         unawaited(_saveOwn().then((_) {}, onError: (_) {}));
@@ -2290,8 +2387,11 @@ class HandleService extends ChangeNotifier {
   /// heads it is held against, the witness's address and its key — as the
   /// transparency client keys its own. Empty with no witness to ask.
   static String _witnessOf(HandleConfig c) => c.hasWitness
-      ? jsonEncode(
-          [c.logPubB64.trim(), c.witnessUrl.trim(), c.witnessPubB64.trim()])
+      ? jsonEncode([
+          c.logPubB64.trim(),
+          c.witnessUrl.trim(),
+          c.witnessPubB64.trim(),
+        ])
       : '';
 
   /// The witness's times from the vault, only when they were recorded under
@@ -2370,7 +2470,9 @@ class HandleService extends ChangeNotifier {
     witnessLastAskMs = null;
     witnessForkMs = null;
     await vault.kvPut(
-        _witnessOkKey, jsonEncode({'at': witnessOkMs, 'w': asked}));
+      _witnessOkKey,
+      jsonEncode({'at': witnessOkMs, 'w': asked}),
+    );
     await vault.kvDelete(_witnessSinceKey);
     await vault.kvDelete(_witnessForkKey);
     notifyListeners();
@@ -2386,7 +2488,9 @@ class HandleService extends ChangeNotifier {
     if (_witnessOf(config) != asked) return;
     witnessForkMs = now();
     await vault.kvPut(
-        _witnessForkKey, jsonEncode({'at': witnessForkMs, 'w': asked}));
+      _witnessForkKey,
+      jsonEncode({'at': witnessForkMs, 'w': asked}),
+    );
     notifyListeners();
   }
 
@@ -2399,8 +2503,10 @@ class HandleService extends ChangeNotifier {
     final t = now();
     witnessSinceMs ??= t;
     witnessLastAskMs = t;
-    await vault.kvPut(_witnessSinceKey,
-        jsonEncode({'at': witnessSinceMs, 'last': t, 'w': asked}));
+    await vault.kvPut(
+      _witnessSinceKey,
+      jsonEncode({'at': witnessSinceMs, 'last': t, 'w': asked}),
+    );
     notifyListeners();
   }
 
@@ -2433,7 +2539,7 @@ class HandleService extends ChangeNotifier {
   /// still waits on, or on a contact.
   List<HandleForkWarning> get forkWarnings => [
         for (final w in _warnings.reversed)
-          if (_relied(w.creqIds, w.rid)) w
+          if (_relied(w.creqIds, w.rid)) w,
       ]..sort((a, b) => b.foundMs.compareTo(a.foundMs));
 
   /// The warning on [o], a request this device waits on, when the lookup it
@@ -2443,14 +2549,16 @@ class HandleService extends ChangeNotifier {
     final ids = {for (final i in o.creqIds) b64(i)};
     return _shownOf([
       for (final w in _warnings)
-        if (w.creqIds.any((i) => ids.contains(b64(i)))) w
+        if (w.creqIds.any((i) => ids.contains(b64(i)))) w,
     ]);
   }
 
   /// The warning on the contact [rid]: one the acceptance of such a request
   /// added — or null.
-  HandleForkWarning? forkWarningForContact(String rid) =>
-      _shownOf([for (final w in _warnings) if (w.rid == rid) w]);
+  HandleForkWarning? forkWarningForContact(String rid) => _shownOf([
+        for (final w in _warnings)
+          if (w.rid == rid) w,
+      ]);
 
   /// Of the warnings on one request or contact, the one shown: a fork before
   /// an answer never confirmed, and of those the one found last.
@@ -2472,12 +2580,14 @@ class HandleService extends ChangeNotifier {
   Future<void> dismissForkWarning(HandleForkWarning w) async {
     final ids = {for (final i in w.creqIds) b64(i)};
     final before = _warnings.length;
-    _warnings.removeWhere((x) =>
-        identical(x, w) ||
-        (w.rid != null && x.rid == w.rid) ||
-        (w.rid == null &&
-            x.rid == null &&
-            x.creqIds.any((i) => ids.contains(b64(i)))));
+    _warnings.removeWhere(
+      (x) =>
+          identical(x, w) ||
+          (w.rid != null && x.rid == w.rid) ||
+          (w.rid == null &&
+              x.rid == null &&
+              x.creqIds.any((i) => ids.contains(b64(i)))),
+    );
     if (_warnings.length == before) return;
     await _saveWarnings();
     notifyListeners();
@@ -2487,7 +2597,7 @@ class HandleService extends ChangeNotifier {
   @visibleForTesting
   List<({String handle, int size, int atMs, String? rid})> get keptHeads => [
         for (final k in _kept)
-          (handle: k.handle, size: k.head.size, atMs: k.at, rid: k.rid)
+          (handle: k.handle, size: k.head.size, atMs: k.at, rid: k.rid),
       ];
 
   /// A warning as a fork found after the fact leaves one, for a test of a
@@ -2505,7 +2615,7 @@ class HandleService extends ChangeNotifier {
     if (rid != null) return true;
     final waiting = {
       for (final o in _outgoing)
-        for (final i in o.creqIds) b64(i)
+        for (final i in o.creqIds) b64(i),
     };
     return creqIds.any((i) => waiting.contains(b64(i)));
   }
@@ -2522,8 +2632,9 @@ class HandleService extends ChangeNotifier {
       try {
         for (final j in jsonDecode(warnings) as List) {
           try {
-            _warnings.add(HandleForkWarning.fromJson(
-                (j as Map).cast<String, Object?>()));
+            _warnings.add(
+              HandleForkWarning.fromJson((j as Map).cast<String, Object?>()),
+            );
           } catch (_) {}
         }
       } catch (_) {}
@@ -2564,11 +2675,12 @@ class HandleService extends ChangeNotifier {
       return;
     }
     await vault.kvPut(
-        _keptKey,
-        jsonEncode({
-          'w': _witnessOf(config),
-          'heads': [for (final k in _kept) k.toJson()],
-        }));
+      _keptKey,
+      jsonEncode({
+        'w': _witnessOf(config),
+        'heads': [for (final k in _kept) k.toJson()],
+      }),
+    );
   }
 
   Future<void> _saveWarnings() async {
@@ -2577,7 +2689,9 @@ class HandleService extends ChangeNotifier {
       return;
     }
     await vault.kvPut(
-        _warningsKey, jsonEncode([for (final w in _warnings) w.toJson()]));
+      _warningsKey,
+      jsonEncode([for (final w in _warnings) w.toJson()]),
+    );
   }
 
   /// The bound ([witnessKeptCap], [witnessKeepFor]) and what relies on each
@@ -2609,7 +2723,10 @@ class HandleService extends ChangeNotifier {
         }
       }
     }
-    final held = [for (final k in _kept) if (k.rid != null) k];
+    final held = [
+      for (final k in _kept)
+        if (k.rid != null) k,
+    ];
     while (held.length > witnessKeptCap) {
       var out = held.first;
       for (final k in held) {
@@ -2628,8 +2745,12 @@ class HandleService extends ChangeNotifier {
   /// head it was held to — unless the same one stands already; [atFork] for
   /// an answer said never confirmed while [k] is kept
   /// ([HandleForkWarning.atFork]). Whether one was added.
-  bool _warn(_KeptHead k, HandleWarningKind kind,
-      {KtTreeHead? against, bool atFork = false}) {
+  bool _warn(
+    _KeptHead k,
+    HandleWarningKind kind, {
+    KtTreeHead? against,
+    bool atFork = false,
+  }) {
     final ids = {for (final i in k.creqIds) b64(i)};
     for (final w in _warnings) {
       if (w.kind == kind &&
@@ -2640,7 +2761,8 @@ class HandleService extends ChangeNotifier {
         return false;
       }
     }
-    _warnings.add(HandleForkWarning(
+    _warnings.add(
+      HandleForkWarning(
         kind: kind,
         handle: k.handle,
         lookedUpMs: k.at,
@@ -2649,7 +2771,9 @@ class HandleService extends ChangeNotifier {
         rid: k.rid,
         shown: k.head,
         against: against,
-        atFork: atFork));
+        atFork: atFork,
+      ),
+    );
     return true;
   }
 
@@ -2660,19 +2784,24 @@ class HandleService extends ChangeNotifier {
   bool _unwarn(_KeptHead k) {
     final ids = {for (final i in k.creqIds) b64(i)};
     final before = _warnings.length;
-    _warnings.removeWhere((w) =>
-        w.atFork &&
-        w.handle == k.handle &&
-        w.lookedUpMs == k.at &&
-        w.shown.sameRootsAs(k.head) &&
-        w.creqIds.any((i) => ids.contains(b64(i))));
+    _warnings.removeWhere(
+      (w) =>
+          w.atFork &&
+          w.handle == k.handle &&
+          w.lookedUpMs == k.at &&
+          w.shown.sameRootsAs(k.head) &&
+          w.creqIds.any((i) => ids.contains(b64(i))),
+    );
     return _warnings.length != before;
   }
 
   /// What the checks and the bound changed, written — the warnings before
   /// the heads, so that a head is never gone from the vault before what was
   /// found of it is there.
-  Future<void> _saveAfterTheFact({bool kept = false, bool warned = false}) async {
+  Future<void> _saveAfterTheFact({
+    bool kept = false,
+    bool warned = false,
+  }) async {
     if (warned) await _saveWarnings();
     if (kept) await _saveKept();
   }
@@ -2687,8 +2816,9 @@ class HandleService extends ChangeNotifier {
     _warnings.removeWhere((w) => !_relied(w.creqIds, w.rid));
     try {
       await _saveAfterTheFact(
-          kept: pruned.kept,
-          warned: pruned.warned || _warnings.length != before);
+        kept: pruned.kept,
+        warned: pruned.warned || _warnings.length != before,
+      );
     } catch (_) {
       // The vault busy: what went is gone here, and the next write or load
       // takes it out of the vault as well.
@@ -2709,11 +2839,12 @@ class HandleService extends ChangeNotifier {
     final handle = found.handle.canonical;
     if (u.w != _witnessOf(config)) {
       final never = _KeptHead(
-          head: u.head,
-          at: u.at,
-          handle: handle,
-          creqIds: [creqId],
-          keptAt: now());
+        head: u.head,
+        at: u.at,
+        handle: handle,
+        creqIds: [creqId],
+        keptAt: now(),
+      );
       if (_warn(never, HandleWarningKind.unconfirmed)) {
         await _saveWarnings();
         notifyListeners();
@@ -2734,15 +2865,21 @@ class HandleService extends ChangeNotifier {
       }
     } else {
       final keptAt = now();
-      _kept.add(_KeptHead(
+      _kept.add(
+        _KeptHead(
           head: u.head,
           at: u.at,
           handle: handle,
           creqIds: [creqId],
           keptAt: keptAt,
           backAt: keptAt +
-              handleUniform(random, witnessCheckBack, witnessCheckBackMax)
-                  .inMilliseconds));
+              handleUniform(
+                random,
+                witnessCheckBack,
+                witnessCheckBackMax,
+              ).inMilliseconds,
+        ),
+      );
     }
     final pruned = _pruneKept();
     await _saveAfterTheFact(kept: true, warned: pruned.warned);
@@ -2755,7 +2892,9 @@ class HandleService extends ChangeNotifier {
   /// contact's now. Called before the request is forgotten
   /// ([completeOutgoing]), which would take them with it.
   Future<void> contactAddedThrough(
-      String rid, OutgoingHandleRequest answered) async {
+    String rid,
+    OutgoingHandleRequest answered,
+  ) async {
     final ids = {for (final i in answered.creqIds) b64(i)};
     bool theirs(List<Uint8List> c) => c.any((i) => ids.contains(b64(i)));
     var kept = false, warned = false;
@@ -2849,8 +2988,11 @@ class HandleService extends ChangeNotifier {
   /// for want of room or because a check of the head waited on the log
   /// within [witnessReuse] — which a check of their own has not made.
   Future<({bool pending, Set<_KeptHead> unanswered})> _holdKept(
-      String asked, KtTreeHead? head,
-      {KtTreeHead? witnessed, _WitnessVerdict? verdict}) async {
+    String asked,
+    KtTreeHead? head, {
+    KtTreeHead? witnessed,
+    _WitnessVerdict? verdict,
+  }) async {
     final pruned = _pruneKept();
     var kept = pruned.kept, warned = pruned.warned;
     final count = _kept.length;
@@ -2963,7 +3105,10 @@ class HandleService extends ChangeNotifier {
     if (warned || pruned.kept || _kept.length != count) notifyListeners();
     return (
       pending: _kept.any((k) => k.held != null),
-      unanswered: {for (final k in unanswered) if (_kept.contains(k)) k},
+      unanswered: {
+        for (final k in unanswered)
+          if (_kept.contains(k)) k,
+      },
     );
   }
 
@@ -2973,7 +3118,10 @@ class HandleService extends ChangeNotifier {
   /// Shown to extend it, [head] stands in for it from now on. And whether the
   /// log answered what decided it.
   Future<({_Hold hold, bool answered})> _holdOne(
-      _KeptHead k, KtTreeHead head, _KeptProofs proofs) async {
+    _KeptHead k,
+    KtTreeHead head,
+    _KeptProofs proofs,
+  ) async {
     final ext = k.ext;
     if (ext != null && ext.size > k.head.size && ext.size <= head.size) {
       final via = await _keptProof(ext, head, proofs);
@@ -3001,7 +3149,10 @@ class HandleService extends ChangeNotifier {
   /// asked all it may; `answered` false for the last two. The log, not the
   /// witness, is asked, as a lookup's own check asks it.
   Future<({bool? ok, bool answered})> _keptProof(
-      KtTreeHead from, KtTreeHead to, _KeptProofs proofs) async {
+    KtTreeHead from,
+    KtTreeHead to,
+    _KeptProofs proofs,
+  ) async {
     if (from.size == to.size) {
       return (ok: from.sameRootsAs(to), answered: true);
     }
@@ -3010,7 +3161,8 @@ class HandleService extends ChangeNotifier {
       if (proofs.left <= 0) return (ok: null, answered: false);
       proofs.left--;
       final c = await _askLog(
-          '$_base/kt/v1/consistency?first=${from.size}&second=${to.size}');
+        '$_base/kt/v1/consistency?first=${from.size}&second=${to.size}',
+      );
       if (!c.answered) {
         proofs.unanswered.add(key);
       } else {
@@ -3029,11 +3181,12 @@ class HandleService extends ChangeNotifier {
     if (proof == null) return (ok: null, answered: true);
     return (
       ok: await ktVerifyConsistency(
-          first: from.size,
-          second: to.size,
-          firstRoot: from.logRoot,
-          secondRoot: to.logRoot,
-          proof: proof),
+        first: from.size,
+        second: to.size,
+        firstRoot: from.logRoot,
+        secondRoot: to.logRoot,
+        proof: proof,
+      ),
       answered: true,
     );
   }
@@ -3051,7 +3204,7 @@ class HandleService extends ChangeNotifier {
               (k.tried == null ||
                   t < k.tried! ||
                   t - k.tried! >= witnessCheckAgain.inMilliseconds))
-            k
+            k,
       ];
 
   /// The first moment a check of a head's own may be asked for: the earliest
@@ -3105,8 +3258,11 @@ class HandleService extends ChangeNotifier {
     }
     final t = now();
     final target = max(next, t) +
-        handleUniform(random, foregroundDelayMin, foregroundDelayMax)
-            .inMilliseconds;
+        handleUniform(
+          random,
+          foregroundDelayMin,
+          foregroundDelayMax,
+        ).inMilliseconds;
     final armed = _checkBackTarget;
     if (_checkBackTimer != null &&
         armed != null &&
@@ -3184,12 +3340,16 @@ class HandleService extends ChangeNotifier {
         between = v.answered;
         if (_disposed || _witnessOf(config) != asked) return;
       }
-      final held = await _holdKept(asked, head,
-          witnessed: got?.record.head, verdict: verdict);
+      final held = await _holdKept(
+        asked,
+        head,
+        witnessed: got?.record.head,
+        verdict: verdict,
+      );
       if (_disposed || _witnessOf(config) != asked) return;
       final answers = got != null && log.answered && between;
       final was = {
-        for (final k in due) k: (k.back, k.last, k.backFail, k.lastFail)
+        for (final k in due) k: (k.back, k.last, k.backFail, k.lastFail),
       };
       final giveUp = witnessCheckFor.inMilliseconds;
       for (final k in due) {
@@ -3300,11 +3460,14 @@ class HandleService extends ChangeNotifier {
 
   /// A free handle for [nick] with random [digitCount] digits, trying a few
   /// draws; null when every draw was taken.
-  Future<Handle?> availableWithRandomDigits(String nick,
-      {int digitCount = 2, int tries = 5}) async {
+  Future<Handle?> availableWithRandomDigits(
+    String nick, {
+    int digitCount = 2,
+    int tries = 5,
+  }) async {
     for (var i = 0; i < tries; i++) {
       final digits = [
-        for (var d = 0; d < digitCount; d++) random.nextInt(10)
+        for (var d = 0; d < digitCount; d++) random.nextInt(10),
       ].join();
       final h = Handle.parse('$nick.$digits');
       if (await isAvailable(h)) return h;
@@ -3315,8 +3478,10 @@ class HandleService extends ChangeNotifier {
   /// Make everything a claim of [handle] needs, the recovery code included,
   /// without keeping any of it: the screen shows the code once, has it typed
   /// back, and only then [commitClaim]s.
-  Future<HandleClaimDraft> prepareClaim(Handle handle,
-      {int pow = handleDefaultPow}) async {
+  Future<HandleClaimDraft> prepareClaim(
+    Handle handle, {
+    int pow = handleDefaultPow,
+  }) async {
     _requireManage();
     final o = own;
     if (o != null && o.phase != HandlePhase.taken) {
@@ -3325,8 +3490,16 @@ class HandleService extends ChangeNotifier {
     final label = await handleLabelOffThread(handle);
     final code = await RecoveryCode.generate();
     final rk = await handleRecoveryKey(code, label);
-    return HandleClaimDraft._(handle, label, randomBytes(32), randomBytes(32),
-        rk.rc, pow, await formatHandleRecoveryCode(code), code);
+    return HandleClaimDraft._(
+      handle,
+      label,
+      randomBytes(32),
+      randomBytes(32),
+      rk.rc,
+      pow,
+      await formatHandleRecoveryCode(code),
+      code,
+    );
   }
 
   /// The claim, confirmed: kept as [HandlePhase.pending] and published at a
@@ -3347,7 +3520,8 @@ class HandleService extends ChangeNotifier {
           version: 0,
           phase: HandlePhase.pending,
           publishAt: now() +
-              handleUniform(random, claimDelayMin, claimDelayMax).inMilliseconds,
+              handleUniform(random, claimDelayMin, claimDelayMax)
+                  .inMilliseconds,
         );
         await _deriveIntro(next);
         own = next;
@@ -3389,8 +3563,10 @@ class HandleService extends ChangeNotifier {
     final o = own;
     if (_disposed || o == null || o.phase != HandlePhase.pending) return;
     final wait = max(0, (o.publishAt ?? now()) - now());
-    _publishTimer = Timer(Duration(milliseconds: wait),
-        () => unawaited(_publishPending().then((_) {}, onError: (_) {})));
+    _publishTimer = Timer(
+      Duration(milliseconds: wait),
+      () => unawaited(_publishPending().then((_) {}, onError: (_) {})),
+    );
   }
 
   /// Publish the pending claim. A refusal that time will not change ends it
@@ -3399,63 +3575,67 @@ class HandleService extends ChangeNotifier {
   Future<void> _publishPending() => _serial(_publishPendingNow);
 
   Future<void> _publishPendingNow() async {
-        final o = own;
-        if (_disposed || o == null || o.phase != HandlePhase.pending) return;
-        if (!available || !canManage) return;
-        final record = await _record(o, HandleRecordKind.claim);
-        final entry = await signHandleEntry(
-            label: o.label, version: 1, record: record, ownerSeed: o.ownerSeed);
-        final (int, String?) answer;
-        try {
-          answer = await _publish(entry);
-        } on HandleException {
-          _retryLater(o);
-          return;
-        }
-        final (status, code) = answer;
-        if (status == 201) {
-          o.version = 1;
-          o.phase = HandlePhase.live;
-          o.publishAt = null;
-          o.problem = null;
-          await _saveOwn();
-          notifyListeners();
-          _drainSoon();
-          return;
-        }
-        if (status == 429 || status >= 500) {
-          _retryLater(o);
-          return;
-        }
-        // Taken — or our own claim, accepted on an earlier try whose answer
-        // never arrived. The log says which.
-        final bool mine;
-        try {
-          mine = await _readBackOwn(o);
-        } on HandleException catch (e) {
-          // The read-back's head contradicted the witness (the only failure
-          // _readBackOwn passes on): whose the label is cannot be read from
-          // this log, so the claim is neither ours nor taken. It is held,
-          // with the fork as its problem, for the person to publish again.
-          o.phase = HandlePhase.held;
-          o.publishAt = null;
-          o.problem = e.failure.name;
-          await _saveOwn();
-          notifyListeners();
-          return;
-        }
-        if (mine) {
-          notifyListeners();
-          _drainSoon();
-          return;
-        }
-        o.phase = status == 409 && code == 'taken'
-            ? HandlePhase.taken
-            : HandlePhase.held;
-        o.publishAt = null;
-        o.problem = o.phase == HandlePhase.taken ? null : HandleFailure.refused.name;
-        await _saveOwn();
-        notifyListeners();
+    final o = own;
+    if (_disposed || o == null || o.phase != HandlePhase.pending) return;
+    if (!available || !canManage) return;
+    final record = await _record(o, HandleRecordKind.claim);
+    final entry = await signHandleEntry(
+      label: o.label,
+      version: 1,
+      record: record,
+      ownerSeed: o.ownerSeed,
+    );
+    final (int, String?) answer;
+    try {
+      answer = await _publish(entry);
+    } on HandleException {
+      _retryLater(o);
+      return;
+    }
+    final (status, code) = answer;
+    if (status == 201) {
+      o.version = 1;
+      o.phase = HandlePhase.live;
+      o.publishAt = null;
+      o.problem = null;
+      await _saveOwn();
+      notifyListeners();
+      _drainSoon();
+      return;
+    }
+    if (status == 429 || status >= 500) {
+      _retryLater(o);
+      return;
+    }
+    // Taken — or our own claim, accepted on an earlier try whose answer
+    // never arrived. The log says which.
+    final bool mine;
+    try {
+      mine = await _readBackOwn(o);
+    } on HandleException catch (e) {
+      // The read-back's head contradicted the witness (the only failure
+      // _readBackOwn passes on): whose the label is cannot be read from
+      // this log, so the claim is neither ours nor taken. It is held,
+      // with the fork as its problem, for the person to publish again.
+      o.phase = HandlePhase.held;
+      o.publishAt = null;
+      o.problem = e.failure.name;
+      await _saveOwn();
+      notifyListeners();
+      return;
+    }
+    if (mine) {
+      notifyListeners();
+      _drainSoon();
+      return;
+    }
+    o.phase =
+        status == 409 && code == 'taken' ? HandlePhase.taken : HandlePhase.held;
+    o.publishAt = null;
+    o.problem =
+        o.phase == HandlePhase.taken ? null : HandleFailure.refused.name;
+    await _saveOwn();
+    notifyListeners();
   }
 
   void _retryLater(OwnHandle o) {
@@ -3564,10 +3744,15 @@ class HandleService extends ChangeNotifier {
   ///   for [handlePowGrace] from when the log took the change — and paused
   ///   or not as it says.
   Future<_RecordVerdict> _applyRecord(
-      OwnHandle o, KtBucketLeaf leaf, HandleRecord rec) async {
+    OwnHandle o,
+    KtBucketLeaf leaf,
+    HandleRecord rec,
+  ) async {
     if (leaf.version < o.version) return _RecordVerdict.stale;
-    final ownerOk =
-        constantTimeEquals(rec.owner, await handleKeyPublic(o.ownerSeed));
+    final ownerOk = constantTimeEquals(
+      rec.owner,
+      await handleKeyPublic(o.ownerSeed),
+    );
     final intro = rec.intro;
     final introOk = intro == null ||
         constantTimeEquals(intro, await handleKeyPublic(o.introSeed));
@@ -3629,22 +3814,28 @@ class HandleService extends ChangeNotifier {
   /// One update by the owner (§21.4 rule 3): the log's current version + 1,
   /// the owner and rc unchanged, the introduction keys and difficulty as
   /// given — [introSeed] null pauses.
-  Future<void> _update(OwnHandle o,
-      {required Uint8List? introSeed, required int pow}) async {
+  Future<void> _update(
+    OwnHandle o, {
+    required Uint8List? introSeed,
+    required int pow,
+  }) async {
     final (leaf, rec) = await _current(o);
     final previous = o.pow;
-    final intro = introSeed == null ? null : await handleIntroIdentity(introSeed);
+    final intro =
+        introSeed == null ? null : await handleIntroIdentity(introSeed);
     final record = HandleRecord.update(
-        owner: rec.owner,
-        intro: intro?.edPub,
-        xintro: intro?.xPub,
-        pow: pow,
-        rc: rec.rc);
+      owner: rec.owner,
+      intro: intro?.edPub,
+      xintro: intro?.xPub,
+      pow: pow,
+      rc: rec.rc,
+    );
     final entry = await signHandleEntry(
-        label: o.label,
-        version: leaf.version + 1,
-        record: record,
-        ownerSeed: o.ownerSeed);
+      label: o.label,
+      version: leaf.version + 1,
+      record: record,
+      ownerSeed: o.ownerSeed,
+    );
     final (status, code) = await _publish(entry);
     if (status != 201) {
       throw HandleException(switch ((status, code)) {
@@ -3676,8 +3867,9 @@ class HandleService extends ChangeNotifier {
         await _saveOwn();
         notifyListeners();
         // What was waiting is read once more, and then nothing until resumed.
-        unawaited(_drainSeed(o.introSeed, renew: false)
-            .then((_) {}, onError: (_) {}));
+        unawaited(
+          _drainSeed(o.introSeed, renew: false).then((_) {}, onError: (_) {}),
+        );
         _drainTimer?.cancel();
       });
 
@@ -3699,8 +3891,11 @@ class HandleService extends ChangeNotifier {
         final old = o.introSeed;
         final oldRid = o.introRid;
         final fresh = randomBytes(32);
-        await _update(o,
-            introSeed: o.phase == HandlePhase.paused ? null : fresh, pow: o.pow);
+        await _update(
+          o,
+          introSeed: o.phase == HandlePhase.paused ? null : fresh,
+          pow: o.pow,
+        );
         o.introSeed = fresh;
         await _deriveIntro(o);
         _oldSeeds[oldRid] = old;
@@ -3720,9 +3915,11 @@ class HandleService extends ChangeNotifier {
           throw ArgumentError.value(pow, 'pow');
         }
         final o = _requirePublished();
-        await _update(o,
-            introSeed: o.phase == HandlePhase.paused ? null : o.introSeed,
-            pow: pow);
+        await _update(
+          o,
+          introSeed: o.phase == HandlePhase.paused ? null : o.introSeed,
+          pow: pow,
+        );
         await _saveOwn();
         notifyListeners();
         // The relay learns the new difficulty at the next `intro` frame.
@@ -3761,7 +3958,9 @@ class HandleService extends ChangeNotifier {
   /// nothing kept. Throws [HandleFormatException] for an input that is not a
   /// handle, and [HandleException] for everything else.
   Future<HandleRecoverDraft> prepareRecover(
-      String handleInput, String codeText) async {
+    String handleInput,
+    String codeText,
+  ) async {
     _requireManage();
     final handle = Handle.parse(handleInput);
     final o = own;
@@ -3773,7 +3972,8 @@ class HandleService extends ChangeNotifier {
     }
     // A backup code is a real code for something else (§21.3): said by name.
     final typed = codeText.toUpperCase().replaceAll(RegExp(r'[\s\-_]'), '');
-    if (typed.length == RecoveryCode.totalChars + 3 && typed.startsWith('ZBK')) {
+    if (typed.length == RecoveryCode.totalChars + 3 &&
+        typed.startsWith('ZBK')) {
       throw const HandleException(HandleFailure.backupCode);
     }
     final RecoveryCode code;
@@ -3785,9 +3985,9 @@ class HandleService extends ChangeNotifier {
     final label = await handleLabelOffThread(handle);
     final leaf = await _resolve(label);
     if (leaf == null) {
-      throw HandleException(_ownShown(handle)
-          ? HandleFailure.badAnswer
-          : HandleFailure.notClaimed);
+      throw HandleException(
+        _ownShown(handle) ? HandleFailure.badAnswer : HandleFailure.notClaimed,
+      );
     }
     final rec = await _checkedRecord(label, leaf);
     if (rec == null) throw const HandleException(HandleFailure.badAnswer);
@@ -3798,16 +3998,17 @@ class HandleService extends ChangeNotifier {
     final fresh = await RecoveryCode.generate();
     final newKey = await handleRecoveryKey(fresh, label);
     return HandleRecoverDraft._(
-        handle,
-        label,
-        leaf.version,
-        rec.pow,
-        oldKey,
-        randomBytes(32),
-        randomBytes(32),
-        newKey.rc,
-        await formatHandleRecoveryCode(fresh),
-        fresh);
+      handle,
+      label,
+      leaf.version,
+      rec.pow,
+      oldKey,
+      randomBytes(32),
+      randomBytes(32),
+      newKey.rc,
+      await formatHandleRecoveryCode(fresh),
+      fresh,
+    );
   }
 
   /// Publish the recovery at once — not after a delay like a claim: `rsig`
@@ -3820,21 +4021,27 @@ class HandleService extends ChangeNotifier {
         final intro = await handleIntroIdentity(d.introSeed);
         final v = d.version + 1;
         final rsig = await signHandleRecovery(
-            recoverySeed: d.oldKey.seed,
-            label: d.label,
-            version: v,
-            owner: ownerPub,
-            rc: d.rc);
+          recoverySeed: d.oldKey.seed,
+          label: d.label,
+          version: v,
+          owner: ownerPub,
+          rc: d.rc,
+        );
         final record = HandleRecord.recover(
-            owner: ownerPub,
-            intro: intro.edPub,
-            xintro: intro.xPub,
-            pow: d.pow,
-            rc: d.rc,
-            rpub: d.oldKey.pub,
-            rsig: rsig);
+          owner: ownerPub,
+          intro: intro.edPub,
+          xintro: intro.xPub,
+          pow: d.pow,
+          rc: d.rc,
+          rpub: d.oldKey.pub,
+          rsig: rsig,
+        );
         final entry = await signHandleEntry(
-            label: d.label, version: v, record: record, ownerSeed: d.ownerSeed);
+          label: d.label,
+          version: v,
+          record: record,
+          ownerSeed: d.ownerSeed,
+        );
         final (status, code) = await _publish(entry);
         if (status != 201) {
           throw HandleException(switch ((status, code)) {
@@ -3895,52 +4102,100 @@ class HandleService extends ChangeNotifier {
       // it is another history, not a handle nobody has claimed.
       if (known != null || _ownShown(handle)) {
         return HandleLookup._(
-            handle, HandleLookupState.changed, label, null, null, null,
-            change: HandleChange.history);
+          handle,
+          HandleLookupState.changed,
+          label,
+          null,
+          null,
+          null,
+          change: HandleChange.history,
+        );
       }
       return HandleLookup._(
-          handle, HandleLookupState.notFound, label, null, null, null);
+        handle,
+        HandleLookupState.notFound,
+        label,
+        null,
+        null,
+        null,
+      );
     }
     final rec = await _checkedRecord(label, leaf);
     if (rec == null) {
       return HandleLookup._(
-          handle, HandleLookupState.invalid, label, leaf.version, null, null);
+        handle,
+        HandleLookupState.invalid,
+        label,
+        leaf.version,
+        null,
+        null,
+      );
     }
     final o = own;
     if (o != null &&
         o.handle == handle &&
         constantTimeEquals(rec.owner, await handleKeyPublic(o.ownerSeed))) {
       return HandleLookup._(
-          handle, HandleLookupState.own, label, leaf.version, rec, null);
+        handle,
+        HandleLookupState.own,
+        label,
+        leaf.version,
+        rec,
+        null,
+      );
     }
     final hash = await sha256Bytes(leaf.value!);
     if (known != null) {
-      final change = await handleKnownChange(known,
-          version: leaf.version, hash: hash, rec: rec);
+      final change = await handleKnownChange(
+        known,
+        version: leaf.version,
+        hash: hash,
+        rec: rec,
+      );
       if (change != null) {
         return HandleLookup._(
-            handle, HandleLookupState.changed, label, leaf.version, rec, null,
-            change: change);
+          handle,
+          HandleLookupState.changed,
+          label,
+          leaf.version,
+          rec,
+          null,
+          change: change,
+        );
       }
     }
     mem.remember(
-        label,
-        KnownHandle(
-            owner: rec.owner,
-            rc: rec.rc,
-            version: leaf.version,
-            hash: hash,
-            atMs: now()));
+      label,
+      KnownHandle(
+        owner: rec.owner,
+        rc: rec.rc,
+        version: leaf.version,
+        hash: hash,
+        atMs: now(),
+      ),
+    );
     await _saveMemory(mem);
     if (rec.intro == null) {
       return HandleLookup._(
-          handle, HandleLookupState.paused, label, leaf.version, rec, null);
+        handle,
+        HandleLookupState.paused,
+        label,
+        leaf.version,
+        rec,
+        null,
+      );
     }
     // The one result a request can be sent on carries the head the witness
     // had not covered, for the request to keep (§21.8).
-    return HandleLookup._(handle, HandleLookupState.found, label, leaf.version,
-        rec, await introRoutingId(rec.intro!),
-        unwitnessed: unwitnessed);
+    return HandleLookup._(
+      handle,
+      HandleLookupState.found,
+      label,
+      leaf.version,
+      rec,
+      await introRoutingId(rec.intro!),
+      unwitnessed: unwitnessed,
+    );
   }
 
   /// Forget what this device found the last time it looked [lookup]'s handle
@@ -3976,18 +4231,19 @@ class HandleService extends ChangeNotifier {
     }
     final handle = found.handle.canonical;
     await _sendIntroRequest(
-        introRid: introRid,
-        xintro: rec.xintro!,
-        pow: rec.pow,
-        // The relay's day is not ours (near midnight): one stamp for its day,
-        // at the difficulty the record asks, and no more (§21.7).
-        restampBits: (_) => rec.pow,
-        remember: (creqId) async {
-          await _remember(handle, rec, creqId);
-          await _keepUnwitnessed(found, creqId); // §21.8, after the fact
-        },
-        forget: (creqId) =>
-            _forgetSent((o) => !o.viaLink && o.handle == handle, creqId));
+      introRid: introRid,
+      xintro: rec.xintro!,
+      pow: rec.pow,
+      // The relay's day is not ours (near midnight): one stamp for its day,
+      // at the difficulty the record asks, and no more (§21.7).
+      restampBits: (_) => rec.pow,
+      remember: (creqId) async {
+        await _remember(handle, rec, creqId);
+        await _keepUnwitnessed(found, creqId); // §21.8, after the fact
+      },
+      forget: (creqId) =>
+          _forgetSent((o) => !o.viaLink && o.handle == handle, creqId),
+    );
   }
 
   /// Send a contact request through the public link [link] (ADR 0032 §3):
@@ -4009,12 +4265,13 @@ class HandleService extends ChangeNotifier {
       throw const HandleException(HandleFailure.ownLink);
     }
     await _sendIntroRequest(
-        introRid: introRid,
-        xintro: link.xintro,
-        pow: link.pow,
-        restampBits: (bits) => introLinkRestampBits(link.pow, bits),
-        remember: (creqId) => _rememberLink(link, creqId),
-        forget: (creqId) => _forgetSent((o) => o.link == link, creqId));
+      introRid: introRid,
+      xintro: link.xintro,
+      pow: link.pow,
+      restampBits: (bits) => introLinkRestampBits(link.pow, bits),
+      remember: (creqId) => _rememberLink(link, creqId),
+      forget: (creqId) => _forgetSent((o) => o.link == link, creqId),
+    );
   }
 
   /// Whether [introRid] is one of this account's own introduction mailboxes
@@ -4048,17 +4305,24 @@ class HandleService extends ChangeNotifier {
   /// for it alone ([HandleHost.sendStamped]); on `pow_required`, ONE stamp
   /// more, for the relay's day, at [restampBits] of the refusal's bits, and
   /// no more. A failure forgets the request ([forget]) and says why.
-  Future<void> _sendIntroRequest(
-      {required String introRid,
-      required Uint8List xintro,
-      required int pow,
-      required int Function(int refusalBits) restampBits,
-      required Future<void> Function(Uint8List creqId) remember,
-      required Future<void> Function(Uint8List creqId) forget}) async {
+  Future<void> _sendIntroRequest({
+    required String introRid,
+    required Uint8List xintro,
+    required int pow,
+    required int Function(int refusalBits) restampBits,
+    required Future<void> Function(Uint8List creqId) remember,
+    required Future<void> Function(Uint8List creqId) forget,
+  }) async {
     final creq = await ContactRequest.create(
-        me: host.identity, toRid: introRid, displayName: host.displayName);
+      me: host.identity,
+      toRid: introRid,
+      displayName: host.displayName,
+    );
     final payload = await SealedEnvelope.seal(
-        toXPub: xintro, fromRid: host.myRid, payload: creq.encode());
+      toXPub: xintro,
+      fromRid: host.myRid,
+      payload: creq.encode(),
+    );
     final creqId = await contactRequestId(creq);
     await remember(creqId);
     final id = newMessageId();
@@ -4066,24 +4330,45 @@ class HandleService extends ChangeNotifier {
     final first = await _stamp(introRid, introPowDay(now()), envelope, pow);
     try {
       try {
-        await host.sendStamped(to: introRid, id: id, payload: payload, pow: first);
+        await host.sendStamped(
+          to: introRid,
+          id: id,
+          payload: payload,
+          pow: first,
+        );
       } on RelayPowRequired catch (e) {
-        final again = await _stamp(introRid, e.day, envelope, restampBits(e.bits));
-        await host.sendStamped(to: introRid, id: id, payload: payload, pow: again);
+        final again = await _stamp(
+          introRid,
+          e.day,
+          envelope,
+          restampBits(e.bits),
+        );
+        await host.sendStamped(
+          to: introRid,
+          id: id,
+          payload: payload,
+          pow: again,
+        );
       }
     } on RelayPowRequired {
       await forget(creqId);
       throw const HandleException(HandleFailure.powRefused);
     } on RelayException catch (e) {
       await forget(creqId);
-      throw HandleException(e.message == 'not connected'
-          ? HandleFailure.notConnected
-          : HandleFailure.relayRefused);
+      throw HandleException(
+        e.message == 'not connected'
+            ? HandleFailure.notConnected
+            : HandleFailure.relayRefused,
+      );
     }
   }
 
   Future<String> _stamp(
-      String introRid, int day, Uint8List envelope, int bits) async {
+    String introRid,
+    int day,
+    Uint8List envelope,
+    int bits,
+  ) async {
     stampsMade++;
     final s = b64url(await stampOffThread(introRid, day, envelope, bits));
     return debugStampFilter?.call(s) ?? s;
@@ -4094,40 +4379,53 @@ class HandleService extends ChangeNotifier {
   /// the closure the isolate is handed captures the four values it needs and
   /// nothing of this service.
   static Future<Uint8List> stampOffThread(
-          String introRid, int day, Uint8List envelope, int bits) =>
-      Isolate.run(() => createIntroPowStamp(
-          introRid: introRid, day: day, envelope: envelope, bits: bits));
+    String introRid,
+    int day,
+    Uint8List envelope,
+    int bits,
+  ) =>
+      Isolate.run(
+        () => createIntroPowStamp(
+          introRid: introRid,
+          day: day,
+          envelope: envelope,
+          bits: bits,
+        ),
+      );
 
   Future<void> _remember(String handle, HandleRecord rec, Uint8List creqId) =>
       _keepOutgoing(
-          (o) => !o.viaLink && o.handle == handle,
-          rec.intro!,
-          creqId,
-          (ids) => OutgoingHandleRequest(
-                handle: handle,
-                ownerPub: rec.owner,
-                introPub: rec.intro!,
-                xintroPub: rec.xintro!,
-                creqIds: ids,
-                sentMs: now(),
-              ));
+        (o) => !o.viaLink && o.handle == handle,
+        rec.intro!,
+        creqId,
+        (ids) => OutgoingHandleRequest(
+          handle: handle,
+          ownerPub: rec.owner,
+          introPub: rec.intro!,
+          xintroPub: rec.xintro!,
+          creqIds: ids,
+          sentMs: now(),
+        ),
+      );
 
   Future<void> _rememberLink(IntroLink link, Uint8List creqId) => _keepOutgoing(
-      (o) => o.link == link,
-      link.intro,
-      creqId,
-      (ids) => OutgoingHandleRequest.viaLink(
-          link: link, creqIds: ids, sentMs: now()));
+        (o) => o.link == link,
+        link.intro,
+        creqId,
+        (ids) => OutgoingHandleRequest.viaLink(
+            link: link, creqIds: ids, sentMs: now()),
+      );
 
   /// Keep [creqId] in the outgoing list under the entry [same] picks — the
   /// three latest ids of it, while its introduction key is [introPub] — as
   /// the newest entry, [make] building it; at most [handleOutgoingCap]
   /// entries, handles' and links' together, the oldest going first.
   Future<void> _keepOutgoing(
-      bool Function(OutgoingHandleRequest) same,
-      Uint8List introPub,
-      Uint8List creqId,
-      OutgoingHandleRequest Function(List<Uint8List> ids) make) async {
+    bool Function(OutgoingHandleRequest) same,
+    Uint8List introPub,
+    Uint8List creqId,
+    OutgoingHandleRequest Function(List<Uint8List> ids) make,
+  ) async {
     final i = _outgoing.indexWhere(same);
     final ids = <Uint8List>[
       if (i >= 0 && constantTimeEquals(_outgoing[i].introPub, introPub))
@@ -4135,9 +4433,13 @@ class HandleService extends ChangeNotifier {
       creqId,
     ];
     if (i >= 0) _outgoing.removeAt(i);
-    _outgoing.add(make(ids.length > handleOutgoingIdsPerHandle
-        ? ids.sublist(ids.length - handleOutgoingIdsPerHandle)
-        : ids));
+    _outgoing.add(
+      make(
+        ids.length > handleOutgoingIdsPerHandle
+            ? ids.sublist(ids.length - handleOutgoingIdsPerHandle)
+            : ids,
+      ),
+    );
     while (_outgoing.length > handleOutgoingCap) {
       _outgoing.removeAt(0);
     }
@@ -4146,7 +4448,9 @@ class HandleService extends ChangeNotifier {
   }
 
   Future<void> _forgetSent(
-      bool Function(OutgoingHandleRequest) same, Uint8List creqId) async {
+    bool Function(OutgoingHandleRequest) same,
+    Uint8List creqId,
+  ) async {
     final i = _outgoing.indexWhere(same);
     if (i < 0) return;
     final o = _outgoing[i];
@@ -4177,17 +4481,20 @@ class HandleService extends ChangeNotifier {
   /// [ownerAccountEdPub] and one of its request ids. Null when none does —
   /// and then the acceptance is an ordinary request. A link's entry is
   /// matched only where links are on.
-  Future<OutgoingHandleRequest?> matchAcknowledgement(
-      {required String ia, required Uint8List ownerAccountEdPub}) async {
+  Future<OutgoingHandleRequest?> matchAcknowledgement({
+    required String ia,
+    required Uint8List ownerAccountEdPub,
+  }) async {
     for (final o in _outgoing.reversed) {
       if (o.viaLink && !linksEnabled) continue;
       for (final id in o.creqIds) {
         if (await verifyIntroAck(
-            ia: ia,
-            introPub: o.introPub,
-            requesterRid: host.myRid,
-            ownerAccountEdPub: ownerAccountEdPub,
-            creqId: id)) {
+          ia: ia,
+          introPub: o.introPub,
+          requesterRid: host.myRid,
+          ownerAccountEdPub: ownerAccountEdPub,
+          creqId: id,
+        )) {
           return o;
         }
       }
@@ -4210,18 +4517,21 @@ class HandleService extends ChangeNotifier {
   /// cap is the chat service's, applied as it files the request
   /// ([HandleHost.addHandleRequest]); a request it pushes out is forgotten
   /// here through [forgetInbound].
-  Future<void> recordInbound(String rid,
-      {required String handle,
-      required String introRid,
-      required Uint8List creqId,
-      bool link = false}) async {
+  Future<void> recordInbound(
+    String rid, {
+    required String handle,
+    required String introRid,
+    required Uint8List creqId,
+    bool link = false,
+  }) async {
     _inbound[rid] = HandleRequestMeta(
-        handle: handle,
-        link: link,
-        introRid: introRid,
-        creqId: creqId,
-        at: now(),
-        seq: ++_seq);
+      handle: handle,
+      link: link,
+      introRid: introRid,
+      creqId: creqId,
+      at: now(),
+      seq: ++_seq,
+    );
     _pruneSeeds();
     await _saveInbound();
     await _pruneLinkSeeds();
@@ -4254,18 +4564,21 @@ class HandleService extends ChangeNotifier {
   /// the introduction key of the mailbox it reached — the handle's, or the
   /// public link's (ADR 0032 §4); null when it came through neither, or that
   /// key is no longer held.
-  Future<String?> acknowledgement(String requesterRid,
-      {required Uint8List ownerAccountEdPub}) async {
+  Future<String?> acknowledgement(
+    String requesterRid, {
+    required Uint8List ownerAccountEdPub,
+  }) async {
     if (debugOmitAcknowledgement) return null;
     final meta = _inbound[requesterRid];
     if (meta == null) return null;
     final seed = _seedFor(meta.introRid);
     if (seed == null) return null;
     return signIntroAck(
-        introSeed: seed,
-        requesterRid: requesterRid,
-        ownerAccountEdPub: ownerAccountEdPub,
-        creqId: meta.creqId);
+      introSeed: seed,
+      requesterRid: requesterRid,
+      ownerAccountEdPub: ownerAccountEdPub,
+      creqId: meta.creqId,
+    );
   }
 
   Uint8List? _seedFor(String introRid) {
@@ -4395,13 +4708,19 @@ class HandleService extends ChangeNotifier {
     // for a while after a change the previous one (§21.8).
     final floorBits = o == null
         ? handlePowMinBits
-        : handleStampFloor(o.pow,
-            prevPow: o.prevPow, prevPowUntil: o.prevPowUntil, nowMs: now());
-    final decided = await _readMailbox(seed,
-        flag: flag,
-        door: handle == null ? null : _IntroDoor.handle(handle),
-        floorBits: floorBits,
-        onGuard: (g) => relayGuard = g);
+        : handleStampFloor(
+            o.pow,
+            prevPow: o.prevPow,
+            prevPowUntil: o.prevPowUntil,
+            nowMs: now(),
+          );
+    final decided = await _readMailbox(
+      seed,
+      flag: flag,
+      door: handle == null ? null : _IntroDoor.handle(handle),
+      floorBits: floorBits,
+      onGuard: (g) => relayGuard = g,
+    );
     if (renew) {
       drains++;
       lastDrainMs = now();
@@ -4420,11 +4739,13 @@ class HandleService extends ChangeNotifier {
   /// decided acknowledged. What opens as a request is filed through [door];
   /// with no door, nothing is. [onGuard] hears the relay's answer to the
   /// flag. Returns how many envelopes it decided.
-  Future<int> _readMailbox(Uint8List seed,
-      {required int? flag,
-      required _IntroDoor? door,
-      required int floorBits,
-      void Function(HandleRelayGuard)? onGuard}) async {
+  Future<int> _readMailbox(
+    Uint8List seed, {
+    required int? flag,
+    required _IntroDoor? door,
+    required int floorBits,
+    void Function(HandleRelayGuard)? onGuard,
+  }) async {
     final id = await handleIntroIdentity(seed);
     final rid = await id.routingId();
     final client = await RelayClient.connect(host.relayUrl, id);
@@ -4505,16 +4826,22 @@ class HandleService extends ChangeNotifier {
   /// again — through the handle or the public link, one ledger for both; and
   /// then, opened, one not sealed for this key, not a request, not addressed
   /// to this mailbox, or not signed by the identity it names.
-  Future<bool> _onIntroEnvelope(RelayInbound m, String introRid, ZIdentity id,
-      _IntroDoor? door, int floorBits) async {
+  Future<bool> _onIntroEnvelope(
+    RelayInbound m,
+    String introRid,
+    ZIdentity id,
+    _IntroDoor? door,
+    int floorBits,
+  ) async {
     try {
       if (m.from.isNotEmpty || door == null) return true;
       final stamp = await handleStampOf(
-          introRid: introRid,
-          payload: m.payload,
-          pow: m.pow,
-          powDay: m.powDay,
-          serverTs: m.serverTs);
+        introRid: introRid,
+        payload: m.payload,
+        pow: m.pow,
+        powDay: m.powDay,
+        serverTs: m.serverTs,
+      );
       if (stamp == null || stamp.bits < floorBits) {
         droppedUnstamped++;
         _ledger.tally(introPowDay(m.serverTs)).unstamped++;
@@ -4546,9 +4873,16 @@ class HandleService extends ChangeNotifier {
   /// then made of it; false for one that can never be a request; throws for
   /// a failure that may pass.
   Future<bool> _decideIntroEnvelope(
-      RelayInbound m, String introRid, ZIdentity id, _IntroDoor door) async {
+    RelayInbound m,
+    String introRid,
+    ZIdentity id,
+    _IntroDoor door,
+  ) async {
     final opened = await SealedEnvelope.open(
-        myXSeed: id.xSeed, myXPub: id.xPub, blob: m.payload);
+      myXSeed: id.xSeed,
+      myXPub: id.xPub,
+      blob: m.payload,
+    );
     if (opened == null) return false;
     final creq = ContactRequest.tryParse(opened.payload);
     if (creq == null) return false;
@@ -4556,14 +4890,20 @@ class HandleService extends ChangeNotifier {
       return false;
     }
     final rid = opened.fromRid;
-    final filed = await host.addHandleRequest(creq,
-        requesterRid: rid, handle: door.handle ?? '', viaLink: door.link);
+    final filed = await host.addHandleRequest(
+      creq,
+      requesterRid: rid,
+      handle: door.handle ?? '',
+      viaLink: door.link,
+    );
     if (filed) {
-      await recordInbound(rid,
-          handle: door.handle ?? '',
-          link: door.link,
-          introRid: introRid,
-          creqId: await contactRequestId(creq));
+      await recordInbound(
+        rid,
+        handle: door.handle ?? '',
+        link: door.link,
+        introRid: introRid,
+        creqId: await contactRequestId(creq),
+      );
     }
     return true;
   }
@@ -4678,8 +5018,11 @@ class HandleService extends ChangeNotifier {
   /// fails from then on, in silence.
   Future<void> replaceLink() => _serial(() async {
         final l = _requireLink();
-        final fresh = await OwnIntroLink.make(randomBytes(32),
-            pow: l.askedPow, nowMs: now());
+        final fresh = await OwnIntroLink.make(
+          randomBytes(32),
+          pow: l.askedPow,
+          nowMs: now(),
+        );
         await _retireLink(l, next: fresh);
         _scheduleLinkDrain(first: true);
       });
@@ -4703,8 +5046,10 @@ class HandleService extends ChangeNotifier {
   /// stamps counted at the work it printed, and its seed kept from the
   /// pruning meanwhile, since what the read files may need it; after it, the
   /// seed goes unless a pending request needs it ([_pruneLinkSeeds]).
-  Future<void> _retireLink(OwnIntroLink l,
-      {required OwnIntroLink? next}) async {
+  Future<void> _retireLink(
+    OwnIntroLink l, {
+    required OwnIntroLink? next,
+  }) async {
     _linkDrainTimer?.cancel();
     _linkDrainTimer = null;
     await _linkQuiet();
@@ -4716,8 +5061,12 @@ class HandleService extends ChangeNotifier {
       await _saveLink();
       notifyListeners();
       try {
-        await _readMailbox(l.seed,
-            flag: null, door: const _IntroDoor.link(), floorBits: l.printedPow);
+        await _readMailbox(
+          l.seed,
+          flag: null,
+          door: const _IntroDoor.link(),
+          floorBits: l.printedPow,
+        );
       } catch (_) {
         // Unreachable now: what it held expires at the relay.
       }
@@ -4804,11 +5153,13 @@ class HandleService extends ChangeNotifier {
   }
 
   Future<int> _drainLinkNow(OwnIntroLink l) async {
-    final decided = await _readMailbox(l.seed,
-        flag: l.askedPow,
-        door: const _IntroDoor.link(),
-        floorBits: l.printedPow,
-        onGuard: (g) => linkRelayGuard = g);
+    final decided = await _readMailbox(
+      l.seed,
+      flag: l.askedPow,
+      door: const _IntroDoor.link(),
+      floorBits: l.printedPow,
+      onGuard: (g) => linkRelayGuard = g,
+    );
     linkDrains++;
     lastLinkDrainMs = now();
     notifyListeners();
@@ -4822,7 +5173,8 @@ class HandleService extends ChangeNotifier {
     if (text == null) return;
     try {
       final row = await IntroLinkRow.read(
-          (jsonDecode(text) as Map).cast<String, Object?>());
+        (jsonDecode(text) as Map).cast<String, Object?>(),
+      );
       link = row.link;
       _oldLinkSeeds.addAll(row.old);
     } catch (_) {
@@ -4900,10 +5252,14 @@ class HandleService extends ChangeNotifier {
     for (var attempt = 0;; attempt++) {
       final estimate = mem.bits ?? await _probeBits(lookup, bySize);
       mem.bits = estimate;
-      final k = min(min(estimate, bySize), lookup.recommended ?? ktMaxBucketBits);
+      final k = min(
+        min(estimate, bySize),
+        lookup.recommended ?? ktMaxBucketBits,
+      );
       final asked = handleLookupBuckets(mem.key, label, k);
-      final answers =
-          await Future.wait([for (final q in asked) _bucket(lookup, q)]);
+      final answers = await Future.wait([
+        for (final q in asked) _bucket(lookup, q),
+      ]);
       if (answers.contains(null)) {
         mem.bits = null;
         if (attempt == 0) continue;
@@ -4930,8 +5286,9 @@ class HandleService extends ChangeNotifier {
           rethrow;
         }
       }
-      mem.bits = handleNextBits(
-          estimate, k, [for (final a in answers) a!.bucket.leaves.length]);
+      mem.bits = handleNextBits(estimate, k, [
+        for (final a in answers) a!.bucket.leaves.length,
+      ]);
       if (mem.bits != held) await _saveMemory(mem);
       final mine = answers.firstWhere((a) => a!.bucket.query.holds(label))!;
       final leaf = mine.bucket.leafFor(label);
@@ -5013,7 +5370,10 @@ class HandleService extends ChangeNotifier {
     _requireFresh(head);
     final rb = sth['bucketBits'];
     return _HandleLookupHead(
-        pub, head, rb is int && rb >= 0 && rb <= ktMaxBucketBits ? rb : null);
+      pub,
+      head,
+      rb is int && rb >= 0 && rb <= ktMaxBucketBits ? rb : null,
+    );
   }
 
   /// A head signed more than [handleStaleHead] ago, by this device's clock,
@@ -5048,7 +5408,8 @@ class HandleService extends ChangeNotifier {
       throw const HandleException(HandleFailure.badAnswer);
     }
     final c = await _getJson(
-        '$_base/kt/v1/consistency?first=${held.size}&second=${fresh.size}');
+      '$_base/kt/v1/consistency?first=${held.size}&second=${fresh.size}',
+    );
     final List<Uint8List> proof;
     try {
       proof = [for (final h in (c['proof'] as List)) unb64(h as String)];
@@ -5056,11 +5417,12 @@ class HandleService extends ChangeNotifier {
       throw const HandleException(HandleFailure.badAnswer);
     }
     if (!await ktVerifyConsistency(
-        first: held.size,
-        second: fresh.size,
-        firstRoot: held.logRoot,
-        secondRoot: fresh.logRoot,
-        proof: proof)) {
+      first: held.size,
+      second: fresh.size,
+      firstRoot: held.logRoot,
+      secondRoot: fresh.logRoot,
+      proof: proof,
+    )) {
       throw const HandleException(HandleFailure.badAnswer);
     }
     lookup.head = fresh;
@@ -5124,10 +5486,18 @@ class HandleService extends ChangeNotifier {
       return _Unwitnessed(lookup.head, asked, at);
     }
     final rec = got.record;
-    final verdict =
-        (await _witnessVerdict(lookup.head, rec.head, lookup.pub)).verdict;
-    final pending = (await _holdKept(asked, lookup.head,
-            witnessed: rec.head, verdict: verdict))
+    final verdict = (await _witnessVerdict(
+      lookup.head,
+      rec.head,
+      lookup.pub,
+    ))
+        .verdict;
+    final pending = (await _holdKept(
+      asked,
+      lookup.head,
+      witnessed: rec.head,
+      verdict: verdict,
+    ))
         .pending;
     switch (verdict) {
       case _WitnessVerdict.forked:
@@ -5165,8 +5535,10 @@ class HandleService extends ChangeNotifier {
   /// before the head was kept cannot cover it. Null when it cannot be fetched
   /// or does not verify, which is not kept.
   Future<({KtWitnessRecord record, bool fresh})?> _witnessRecord(
-      String asked, Uint8List logPub,
-      {bool fresh = false}) async {
+    String asked,
+    Uint8List logPub, {
+    bool fresh = false,
+  }) async {
     final t = now();
     final held = _witnessHeld;
     if (!fresh &&
@@ -5186,8 +5558,12 @@ class HandleService extends ChangeNotifier {
     } catch (_) {
       return null;
     }
-    if (!await ktVerifyWitnessRecord(rec,
-        logPub: logPub, expectedWitnessPub: pinned, mode: KtLogMode.handles)) {
+    if (!await ktVerifyWitnessRecord(
+      rec,
+      logPub: logPub,
+      expectedWitnessPub: pinned,
+      mode: KtLogMode.handles,
+    )) {
       return null;
     }
     if (_witnessOf(config) == asked) {
@@ -5209,7 +5585,10 @@ class HandleService extends ChangeNotifier {
   /// what it was asked — a refusal is an answer, no answer at all is not
   /// ([_checkBack]).
   Future<({_WitnessVerdict verdict, bool answered})> _witnessVerdict(
-      KtTreeHead held, KtTreeHead witnessed, Uint8List logPub) async {
+    KtTreeHead held,
+    KtTreeHead witnessed,
+    Uint8List logPub,
+  ) async {
     if (witnessed.size == held.size) {
       return (
         verdict: witnessed.sameRootsAs(held)
@@ -5221,8 +5600,10 @@ class HandleService extends ChangeNotifier {
     final behind = witnessed.size < held.size;
     final first = behind ? witnessed : held;
     final second = behind ? held : witnessed;
-    final c = await _askLog('$_base/kt/v1/consistency'
-        '?first=${first.size}&second=${second.size}');
+    final c = await _askLog(
+      '$_base/kt/v1/consistency'
+      '?first=${first.size}&second=${second.size}',
+    );
     final cj = c.json;
     if (cj != null) {
       final List<Uint8List> proof;
@@ -5233,11 +5614,12 @@ class HandleService extends ChangeNotifier {
       }
       return (
         verdict: await ktVerifyConsistency(
-                first: first.size,
-                second: second.size,
-                firstRoot: first.logRoot,
-                secondRoot: second.logRoot,
-                proof: proof)
+          first: first.size,
+          second: second.size,
+          firstRoot: first.logRoot,
+          secondRoot: second.logRoot,
+          proof: proof,
+        )
             ? _WitnessVerdict.consistent
             : _WitnessVerdict.forked,
         answered: true,
@@ -5266,7 +5648,9 @@ class HandleService extends ChangeNotifier {
   /// caller's to accept ([_accept]) — buckets asked side by side come back
   /// in any order.
   Future<_HandleBucketAnswer?> _bucket(
-      _HandleLookupHead lookup, KtBucketQuery q) async {
+    _HandleLookupHead lookup,
+    KtBucketQuery q,
+  ) async {
     final KtResponse r;
     try {
       r = await fetcher.get(Uri.parse('$_base${q.path}'));
@@ -5283,8 +5667,12 @@ class HandleService extends ChangeNotifier {
     }
     final KtVerifiedBuckets v;
     try {
-      v = await ktVerifyBucketAnswer(json,
-          asked: [q], logPub: lookup.pub, mode: KtLogMode.handles);
+      v = await ktVerifyBucketAnswer(
+        json,
+        asked: [q],
+        logPub: lookup.pub,
+        mode: KtLogMode.handles,
+      );
     } on KtVerifyException {
       throw const HandleException(HandleFailure.badAnswer);
     } on FormatException {
@@ -5336,7 +5724,10 @@ class HandleService extends ChangeNotifier {
   /// signs, for a claim, an update (which keeps the owner) and a recover
   /// (which names the new one) alike — and, on a recover, the recovery
   /// key's. Null when any fails.
-  Future<HandleRecord?> _checkedRecord(Uint8List label, KtBucketLeaf leaf) async {
+  Future<HandleRecord?> _checkedRecord(
+    Uint8List label,
+    KtBucketLeaf leaf,
+  ) async {
     final value = leaf.value, sig = leaf.sig;
     if (value == null || sig == null || leaf.version < 1) return null;
     final HandleRecord rec;
@@ -5349,11 +5740,18 @@ class HandleService extends ChangeNotifier {
       return null;
     }
     final input = await handlePublishInput(
-        label: label, version: leaf.version, value: value);
+      label: label,
+      version: leaf.version,
+      value: value,
+    );
     if (!await _verifyEd(rec.owner, input, sig)) return null;
     if (rec.kind == HandleRecordKind.recover) {
       final rInput = handleRecoverInput(
-          label: label, version: leaf.version, owner: rec.owner, rc: rec.rc);
+        label: label,
+        version: leaf.version,
+        owner: rec.owner,
+        rc: rec.rc,
+      );
       if (!await _verifyEd(rec.rpub!, rInput, rec.rsig!)) return null;
     }
     return rec;
@@ -5364,7 +5762,9 @@ class HandleService extends ChangeNotifier {
     final KtResponse r;
     try {
       r = await fetcher.post(
-          Uri.parse('$_base/kt/v1/publish'), jsonEncode(e.toPublishJson()));
+        Uri.parse('$_base/kt/v1/publish'),
+        jsonEncode(e.toPublishJson()),
+      );
     } catch (_) {
       throw const HandleException(HandleFailure.unreachable);
     }
@@ -5393,7 +5793,8 @@ class HandleService extends ChangeNotifier {
   /// request that reached nobody is not ([_checkBack]). The body when it was
   /// a `200` that parsed.
   Future<({bool answered, Map<String, Object?>? json})> _askLog(
-      String url) async {
+    String url,
+  ) async {
     final KtResponse r;
     try {
       r = await fetcher.get(Uri.parse(url));
@@ -5432,13 +5833,15 @@ class HandleService extends ChangeNotifier {
             intro: intro.edPub,
             xintro: intro.xPub,
             pow: o.pow,
-            rc: o.rc)
+            rc: o.rc,
+          )
         : HandleRecord.update(
             owner: owner,
             intro: intro.edPub,
             xintro: intro.xPub,
             pow: o.pow,
-            rc: o.rc);
+            rc: o.rc,
+          );
   }
 
   // ---------------------------------------------------------------------------
@@ -5459,15 +5862,18 @@ class HandleService extends ChangeNotifier {
   }
 
   Future<void> _saveInbound() => vault.kvPut(
-      'handle_in',
-      jsonEncode({
-        'reqs': {for (final e in _inbound.entries) e.key: e.value.toJson()},
-        'seeds': {for (final e in _oldSeeds.entries) e.key: b64(e.value)},
-      }));
+        'handle_in',
+        jsonEncode({
+          'reqs': {for (final e in _inbound.entries) e.key: e.value.toJson()},
+          'seeds': {for (final e in _oldSeeds.entries) e.key: b64(e.value)},
+        }),
+      );
 
   Future<void> _saveOutgoing() async {
     await vault.kvPut(
-        'handle_out', jsonEncode([for (final o in _outgoing) o.toJson()]));
+      'handle_out',
+      jsonEncode([for (final o in _outgoing) o.toJson()]),
+    );
     await _settleWitness(); // what relied on a request goes with it (§21.8)
   }
 
@@ -5597,7 +6003,9 @@ abstract final class HandleBackup {
   /// publishes nothing by itself (it may have been published since, from the
   /// device the backup was taken on, or overtaken there).
   static Map<String, String> restore(
-      Map<String, Object?> record, Set<String> pendingRids) {
+    Map<String, Object?> record,
+    Set<String> pendingRids,
+  ) {
     final out = <String, String>{};
     final kv = record['kv'];
     if (kv is! Map) return out;
@@ -5622,7 +6030,8 @@ abstract final class HandleBackup {
           if (e.key is! String || !pendingRids.contains(e.key)) continue;
           try {
             final m = HandleRequestMeta.fromJson(
-                (e.value as Map).cast<String, Object?>());
+              (e.value as Map).cast<String, Object?>(),
+            );
             reqs[e.key as String] = m.toJson();
           } catch (_) {}
         }
@@ -5642,7 +6051,8 @@ abstract final class HandleBackup {
         final metas = {
           for (final e in reqs.entries)
             e.key: HandleRequestMeta.fromJson(
-                (e.value as Map).cast<String, Object?>())
+              (e.value as Map).cast<String, Object?>(),
+            ),
         };
         for (final rid in handleRequestsToEvict(metas)) {
           reqs.remove(rid);
@@ -5656,9 +6066,11 @@ abstract final class HandleBackup {
       final kept = <Object?>[];
       for (final j in outgoing) {
         try {
-          kept.add(OutgoingHandleRequest.fromJson(
-                  (j as Map).cast<String, Object?>())
-              .toJson());
+          kept.add(
+            OutgoingHandleRequest.fromJson(
+              (j as Map).cast<String, Object?>(),
+            ).toJson(),
+          );
         } catch (_) {}
       }
       if (kept.length > handleOutgoingCap) {
@@ -5686,7 +6098,10 @@ abstract final class HandleBackup {
       // Those of the requests restored, which bound them; and of those on
       // contacts, no more than the service keeps.
       kept.sort((a, b) => a.at.compareTo(b.at));
-      final held = [for (final k in kept) if (k.rid != null) k];
+      final held = [
+        for (final k in kept)
+          if (k.rid != null) k,
+      ];
       if (held.length > handleWitnessKeptCap) {
         final out = held.take(held.length - handleWitnessKeptCap).toSet();
         kept.removeWhere(out.contains);
@@ -5706,7 +6121,9 @@ abstract final class HandleBackup {
       final onRequests = <HandleForkWarning>[];
       for (final j in warnings) {
         try {
-          final w = HandleForkWarning.fromJson((j as Map).cast<String, Object?>());
+          final w = HandleForkWarning.fromJson(
+            (j as Map).cast<String, Object?>(),
+          );
           if (!relied(w.creqIds, w.rid)) continue;
           final rid = w.rid;
           final had = rid == null ? null : byContact[rid];
@@ -5722,15 +6139,17 @@ abstract final class HandleBackup {
       final restored = [...onRequests, ...byContact.values]
         ..sort((a, b) => a.foundMs.compareTo(b.foundMs));
       if (restored.isNotEmpty) {
-        out[HandleService._warningsKey] =
-            jsonEncode([for (final w in restored) w.toJson()]);
+        out[HandleService._warningsKey] = jsonEncode([
+          for (final w in restored) w.toJson(),
+        ]);
       }
     }
     final config = kv['handle_config'];
     if (config is Map) {
       try {
         out['handle_config'] = jsonEncode(
-            HandleConfig.fromJson(config.cast<String, Object?>()).toJson());
+          HandleConfig.fromJson(config.cast<String, Object?>()).toJson(),
+        );
       } catch (_) {}
     }
     final lookups = kv[handleLookupKey];
