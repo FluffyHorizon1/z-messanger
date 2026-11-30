@@ -1,16 +1,19 @@
 'use strict';
 
 // A flood of tiny fragments costs only the socket that sends it
-// (GHSA-96hv-2xvq-fx4p / CVE-2026-48779, fixed in ws 8.21.0).
+// (GHSA-96hv-2xvq-fx4p / CVE-2026-48779; the advisory names ws 8.21.0, but
+// the fix only fully landed in 8.21.1).
 //
-// Before ws 8.21.0 a peer could open a fragmented message (FIN clear) and
+// Before ws 8.21.1 a peer could open a fragmented message (FIN clear) and
 // follow it with continuation frames of one byte, or none, for as long as it
 // liked. Each one is a few bytes on the wire but a Buffer and an array slot
 // in the receiver, and maxPayload only counts payload bytes, so modest
 // traffic could grow the relay's heap until the process died — and the relay
-// keeps every queued envelope in that process's memory. ws 8.21.0 caps the
-// fragments of one message (WebSocketServer `maxFragments`, 16384 by
-// default) and closes the socket with 1008 once a peer goes past it.
+// keeps every queued envelope in that process's memory. ws 8.21.0 added a
+// cap on the fragments of one message, but at 131072 by default and without
+// counting empty fragments; ws 8.21.1 (f197ac6514, a2f4e7c046) lowered the
+// default `maxFragments` to 16384 and counts every fragment, empty ones
+// included, and closes the socket with 1008 once a peer goes past it.
 //
 // Like hostile_frames.test.js, the relay runs as a CHILD PROCESS (`node
 // server.js`), so "the relay survived" is a fact about a process. The flood is
@@ -19,7 +22,8 @@
 //
 // Criteria, each asserted below:
 //   1. the resolved ws in package-lock.json, and the one the relay actually
-//      loads, is at least 8.21.0 (the first 8.x release with the fix);
+//      loads, is at least 8.23.0 (the floor package.json declares, which has
+//      both fragment fixes from 8.21.1 and the pending auto-pong fix);
 //   2. a text message opened with FIN clear and followed by more continuation
 //      frames (FIN clear, one byte each) than the cap: the relay closes that
 //      socket with 1008, keeps running, and a fresh connection completes the
@@ -49,9 +53,11 @@ const SERVER_JS = path.join(__dirname, '..', 'server.js');
 const LOCKFILE = path.join(__dirname, '..', 'package-lock.json');
 const V2 = Buffer.from('z-relay-auth-v2:', 'utf8');
 
-// The first release of each line that is not affected by the advisory. The
-// relay depends on 8.x, so 8.21.0 is the floor that matters.
-const WS_FIXED = [8, 21, 0];
+// The lowest ws this relay accepts: the floor of package.json's ^8.23.0. The
+// fragment fixes fully landed in 8.21.1 (8.21.0 still defaulted maxFragments
+// to 131072 and did not count empty fragments), and 8.23.0 also carries the
+// pending auto-pong fix, so anything older fails here.
+const WS_FIXED = [8, 23, 0];
 // More continuation frames than ws's default maxFragments (16384).
 const FLOOD = 20000;
 
@@ -316,16 +322,16 @@ function atLeast(a, b) {
 
 // --------------------------------------------------------------------------
 
-test('1 the ws the relay resolves and loads is at least 8.21.0 (GHSA-96hv-2xvq-fx4p)', () => {
+test('1 the ws the relay resolves and loads is at least 8.23.0, the package.json floor (GHSA-96hv-2xvq-fx4p fully fixed in 8.21.1)', () => {
   const lock = JSON.parse(fs.readFileSync(LOCKFILE, 'utf8'));
   const entries = Object.entries(lock.packages || {}).filter(([k]) => k === 'node_modules/ws' || k.endsWith('/node_modules/ws'));
   assert.ok(entries.length > 0, 'package-lock.json resolves ws');
   for (const [where, meta] of entries) {
-    assert.ok(atLeast(semver(meta.version), WS_FIXED), `${where} in package-lock.json is ${meta.version}, below ${WS_FIXED.join('.')} (GHSA-96hv-2xvq-fx4p)`);
+    assert.ok(atLeast(semver(meta.version), WS_FIXED), `${where} in package-lock.json is ${meta.version}, below the package.json floor ${WS_FIXED.join('.')} (GHSA-96hv-2xvq-fx4p is only fully fixed from 8.21.1)`);
   }
   // What `npm install` actually put on disk, in case it drifted from the lock.
   const loaded = require('ws/package.json').version;
-  assert.ok(atLeast(semver(loaded), WS_FIXED), `the installed ws is ${loaded}, below ${WS_FIXED.join('.')}`);
+  assert.ok(atLeast(semver(loaded), WS_FIXED), `the installed ws is ${loaded}, below the package.json floor ${WS_FIXED.join('.')} (GHSA-96hv-2xvq-fx4p is only fully fixed from 8.21.1)`);
 });
 
 let shared = null;
