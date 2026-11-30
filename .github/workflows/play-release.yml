@@ -190,6 +190,15 @@ jobs:
           path: z/app/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
+      # Release notes ("What's new") for this upload, one file per Play
+      # listing language (whatsnew-<locale>, at most 500 characters). Kept in
+      # the repo so every upload carries reviewed, truthful notes.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: play-whatsnew
+          path: z/app/distribution/whatsnew
+          if-no-files-found: error
+          retention-days: 14
 
   internal:
     name: Upload to Play internal testing
@@ -200,12 +209,17 @@ jobs:
         with:
           name: play-aab
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: play-whatsnew
+          path: whatsnew
       - name: Upload to the internal testing track
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: ${{ env.PACKAGE_NAME }}
           releaseFiles: dist/app-release.aab
+          whatsNewDirectory: whatsnew
           releaseName: ${{ needs.build.outputs.version_name }} (${{ needs.build.outputs.version_code }})
           track: internal
           status: completed

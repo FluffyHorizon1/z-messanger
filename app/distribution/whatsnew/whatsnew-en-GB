@@ -1,0 +1,3 @@
+- The relay that carries your messages is harder to knock over: malformed or hostile data can no longer stop it.
+- App dependency and security updates, including secure storage, voice recording and video playback.
+This update adds no new post-quantum protection. Post-quantum protection in Z is still partial and does not yet cover message encryption.
