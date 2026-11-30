@@ -77,7 +77,11 @@ test('it has the fields RFC 9116 requires', () => {
   // A policy link is what turns a contact address into a disclosure process:
   // without it a reporter cannot tell whether they are safe to look.
   assert.ok(field('Policy'), 'Policy should point at the VDP');
-  assert.ok(field('Canonical'), 'Canonical states where this file belongs');
+  assert.strictEqual(
+    field('Canonical'),
+    'https://www.zmessengers.com/.well-known/security.txt',
+    'Canonical must be the host that returns 200; the apex 301s to www'
+  );
 });
 
 test('Expires is in the future — this test is the anti-rot mechanism', () => {

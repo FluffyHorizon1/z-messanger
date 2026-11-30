@@ -157,6 +157,15 @@ const STYLE = `
   .note p:first-child { margin-top: 0; }
   .note p:last-child { margin-bottom: 0; }
 
+  /* Off-screen until focused, so keyboard users can skip the nav. */
+  .skip {
+    position: absolute; left: 8px; top: 8px; z-index: 2;
+    padding: 8px 12px; border-radius: 6px;
+    background: var(--accent); color: var(--on-accent); font-weight: 650;
+    transform: translateY(-200%);
+  }
+  .skip:focus { transform: none; }
+
   footer { margin-top: 60px; border-top: 1px solid var(--divider); padding-top: 20px; }
   footer .cols { display: flex; flex-wrap: wrap; gap: 7px 20px; margin-bottom: 14px; }
   footer a { font-size: 13.5px; color: var(--text-dim); }
@@ -214,8 +223,14 @@ const nav = (here) =>
 const footer = () =>
   `<footer><div class="cols">` +
   PAGES.map(([href, label]) => `<a href="${href}">${label}</a>`).join('') +
-  `</div><p class="muted">Z is made by Secured Cyber Solutions in London. ` +
+  `</div><p class="muted">Z is made by Secured Cyber Solutions Limited in London. ` +
   `<a href="${REPO}">Source on GitHub</a> · relay status <a href="/health">/health</a></p></footer>`;
+
+// The apex 301s to www (render.ha.yaml). Canonical and Open Graph must name
+// the URL that answers 200, or search results keep the redirect.
+const ORIGIN = 'https://www.zmessengers.com';
+
+const canonicalUrl = (path) => `${ORIGIN}${path === '/' ? '/' : path}`;
 
 const page = (path, title, description, body) => `<!doctype html>
 <html lang="en">
@@ -228,14 +243,20 @@ const page = (path, title, description, body) => `<!doctype html>
 <link rel="apple-touch-icon" href="/favicon.svg">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#050810">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F3F7FB">
-<link rel="canonical" href="https://zmessengers.com${path === '/' ? '/' : path}">
+<link rel="canonical" href="${canonicalUrl(path)}">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
 <meta property="og:type" content="website">
+<meta property="og:url" content="${canonicalUrl(path)}">
+<meta property="og:site_name" content="Z">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${description}">
 <title>${title}</title>
 <style>${STYLE}</style>
 </head>
-<body><div class="wrap">${nav(path)}${body}${footer()}</div></body>
+<body><div class="wrap"><a class="skip" href="#content">Skip to content</a>${nav(path)}<main id="content">${body}</main>${footer()}</div></body>
 </html>`;
 
 // ---------------------------------------------------------------------------
@@ -290,8 +311,10 @@ const LANDING_HTML = page(
 
     <div class="card"><h3>Your devices, one identity</h3>
     <p>Link a laptop to your phone by comparing a short code. Both send and
-    receive, history syncs end-to-end encrypted, and a lost device can be
-    revoked — your contacts stop trusting it the moment they hear.</p></div>
+    receive, and later messages are mirrored end-to-end encrypted. A newly
+    linked device starts with recent text, not every attachment, and a lost
+    device can be revoked — your contacts stop trusting it once they receive
+    the new list.</p></div>
   </div>
 
   <h2>What we don't collect</h2>
@@ -299,7 +322,8 @@ const LANDING_HTML = page(
     <li class="no">No phone number or email address, and no username unless you choose to claim a handle — there is no sign-up.</li>
     <li class="no">No contact list stored on our servers, and no access to your address book — though the transparency log learns which groups of accounts your app checks (<a href="/privacy">privacy policy</a>).</li>
     <li class="no">No analytics, no advertising SDKs, no crash reporting.</li>
-    <li class="yes">Only ciphertext, briefly, in memory. <a href="/privacy">Read the full data map</a>.</li>
+    <li class="yes">Only ciphertext, briefly, in memory. <a href="/privacy">Privacy policy</a>
+    · <a href="${REPO}/blob/main/docs/DATA_MAP.md">the published data map</a>.</li>
   </ul>
 
   <h2>Run it yourself</h2>
@@ -399,9 +423,10 @@ const FEATURES_HTML = page(
     <p>Record and play voice messages. Audio is captured and played back in
     memory — plaintext audio never touches your disk.</p></div>
 
-    <div class="card"><h3>Files and photos</h3>
+    <div class="card"><h3>Files, photos and video</h3>
     <p>Attachments are encrypted under a per-file key and streamed in uniform
-    chunks, in direct chats and in groups.</p></div>
+    chunks, in direct chats and in groups. Video plays inline on Android;
+    elsewhere the file card and Save stay.</p></div>
 
     <div class="card"><h3>Groups</h3>
     <p>Text, attachments and voice notes. No group key to leak: every message
@@ -418,8 +443,9 @@ const FEATURES_HTML = page(
 
     <div class="card"><h3>App lock</h3>
     <p>Require a fingerprint, face or your device PIN to open Z, and again after
-    a chosen time in the background. On Android the key is bound to the
-    hardware keystore.</p></div>
+    a chosen time in the background, on Android, macOS and Windows. Linux
+    builds do not offer it. On Android the key is bound to the hardware
+    keystore.</p></div>
 
     <div class="card"><h3>Light and dark</h3>
     <p>Follows your system, or pick one. Every text and background pair in both
@@ -550,7 +576,7 @@ const SECURITY_HTML = page(
     them. The app asks for groups of 32 to 64 accounts at a time, among decoy
     groups it keeps, and never for anyone by name — so whoever runs it, us for
     the built-in log, learns which groups you ask about, not who your contacts
-    are; versions before this one asked by name. It is on by default;
+    are; versions before 4.1.0 asked by name. It is on by default;
     Developer mode in Settings turns it off.</li>
     <li class="no"><b>Cloudflare sits in front of this service.</b> It
     terminates the encrypted connection to the relay and the log, so it sees
@@ -763,11 +789,11 @@ docker compose up -d</code></pre>
 
 const ABOUT_HTML = page(
   '/about',
-  'About Z — built in London by Secured Cyber Solutions',
-  'Built in London by Secured Cyber Solutions, an independent security company.',
+  'About Z — built in London by Secured Cyber Solutions Limited',
+  'Built in London by Secured Cyber Solutions Limited, an independent security company.',
   `
   <h1>About</h1>
-  <p class="lead">Z is built by <b>Secured Cyber Solutions</b>, an independent
+  <p class="lead">Z is built by <b>Secured Cyber Solutions Limited</b>, an independent
   security company in London.</p>
 
   <h2>Why it exists</h2>
@@ -791,7 +817,7 @@ const ABOUT_HTML = page(
 
   <h2>Contact</h2>
   <p>Security reports and everything else:
-  <a href="mailto:support@securedcybersolutions.co.uk">support@securedcybersolutions.co.uk</a>. If you are
+  <!--email_off--><a href="mailto:support@securedcybersolutions.co.uk">support@securedcybersolutions.co.uk</a><!--email_on-->. If you are
   reporting a vulnerability, say so in the subject line and we will reply
   before doing anything else.</p>
 `
@@ -803,7 +829,7 @@ const PRIVACY_HTML = page(
   "No number, email or contacts. See the full data map of what exists and where it lives.",
   `
   <h1>Privacy policy</h1>
-  <p class="muted">Effective 9 October 2026 · applies to the Z app, the relay
+  <p class="muted">Effective 29 November 2026 · applies to the Z app, the relay
   service at zmessengers.com and the transparency log at kt.zmessengers.com</p>
 
   <p>Z is built so that, wherever it can be, we <i>cannot</i> know things about
@@ -867,7 +893,7 @@ const PRIVACY_HTML = page(
   add a contact outside them, and, since on a phone the check almost always
   runs just after you open the app, roughly when you open it, up to four
   times a day — but not your contact list. Versions of the app
-  before this one asked for each contact by name, which did show it. The log
+  before 4.1.0 asked for each contact by name, which did show it. The log
   keeps what is published for good; that is what makes it a log. The log
   service does not record requests;
   the infrastructure in front of it keeps request logs under its own terms. You
@@ -876,11 +902,13 @@ const PRIVACY_HTML = page(
 
   <h2 id="handles">Handles (optional)</h2>
   <p>A handle is a name, like @alex.42, that people can look up to send you a
-  contact request. The app never asks you for one: you can claim one in
-  Settings, pause it, give it a new inbox or give it up, and nothing about
-  handles is sent anywhere until you claim one or look one up. Handles need a
-  handle service, which is not running yet; until it is, the app says handles
-  are not available.</p>
+  contact request. The app never asks you for one. This build is not pointed
+  at a handle service, so it says handles are not available and sends nothing
+  about them. A handle service can be running without this build using it.
+  You can claim one, pause it, give it a new inbox or give it up only once a
+  build is configured for a service, or you set one yourself in Settings once
+  Developer mode is on. Nothing about handles is sent anywhere until you
+  claim one or look one up.</p>
   <p>If you claim a handle, the app publishes a record of it to a public
   handle log: keys made for the handle — never your account's key — how much
   work a request to it must cost, and a commitment to its recovery code, under
@@ -957,7 +985,7 @@ const PRIVACY_HTML = page(
   <h2>Changes &amp; contact</h2>
   <p>Material changes to this policy will be published at this address with an
   updated effective date. Questions:
-  <a href="mailto:support@securedcybersolutions.co.uk">support@securedcybersolutions.co.uk</a>.</p>
+  <!--email_off--><a href="mailto:support@securedcybersolutions.co.uk">support@securedcybersolutions.co.uk</a><!--email_on-->.</p>
 `
 );
 
@@ -1163,13 +1191,35 @@ Contact: https://github.com/FluffyHorizon1/z-messanger/security/advisories/new
 Contact: mailto:support@securedcybersolutions.co.uk
 Expires: 2027-09-09T00:00:00.000Z
 Preferred-Languages: en
-Canonical: https://zmessengers.com/.well-known/security.txt
+Canonical: https://www.zmessengers.com/.well-known/security.txt
 Policy: https://github.com/FluffyHorizon1/z-messanger/blob/main/docs/VDP.md
 Acknowledgments: https://github.com/FluffyHorizon1/z-messanger/blob/main/docs/VDP.md#thanks
+`;
+
+// Crawlers. Cloudflare may prepend its own content-signals comment when the
+// origin does not serve this file; a real robots.txt is what carries the
+// sitemap. /health and /metrics are operational, not pages.
+const ROBOTS_TXT = `User-agent: *
+Allow: /
+
+Disallow: /health
+Disallow: /metrics
+Disallow: /latest.json
+
+Sitemap: ${ORIGIN}/sitemap.xml
+`;
+
+const SITEMAP_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${['/', ...PAGES.map(([path]) => path), '/i', '/c']
+  .map((path) => `  <url><loc>${canonicalUrl(path)}</loc></url>`)
+  .join('\n')}
+</urlset>
 `;
 
 module.exports = {
   LANDING_HTML, PRIVACY_HTML, SECURITY_TXT,
   FAVICON_SVG, FAVICON_ICO,
   ROUTES, PAGES, STYLE, androidAssetLinks, latestJson,
+  ROBOTS_TXT, SITEMAP_XML, ORIGIN,
 };

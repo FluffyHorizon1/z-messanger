@@ -98,9 +98,11 @@ test('every page in the site list is served as HTML, with nav and footer', async
     assert.strictEqual(r.status, 200, `${path} (${label}) did not serve`);
     assert.ok(r.type.includes('text/html'), `${path} is not HTML`);
     assert.ok(r.body.includes('<nav>'), `${path} has no nav`);
+    assert.ok(r.body.includes('<main id="content">'), `${path} has no main landmark`);
+    assert.ok(r.body.includes('class="skip" href="#content"'), `${path} has no skip link`);
     assert.ok(r.body.includes('<footer>'), `${path} has no footer`);
     assert.ok(
-      r.body.includes(`<link rel="canonical" href="https://zmessengers.com${path}">`),
+      r.body.includes(`<link rel="canonical" href="https://www.zmessengers.com${path}">`),
       `${path} has no canonical URL`
     );
     assert.ok(/<meta name="description" content="[^"]{40,}">/.test(r.body),
@@ -417,6 +419,8 @@ test('17.4 (1): /i and /i/ both serve the invite page, like every other route',
       assert.ok(r.type.includes('text/html'), `${path} is not HTML`);
       assert.ok(/<h1>[^<]{20,}<\/h1>/.test(r.body), `${path} has no headline`);
       assert.ok(r.body.includes('<nav>'), `${path} has no nav`);
+      assert.ok(r.body.includes('<main id="content">'), `${path} has no main landmark`);
+      assert.ok(r.body.includes('class="skip" href="#content"'), `${path} has no skip link`);
       assert.ok(r.body.includes('<footer>'), `${path} has no footer`);
       assert.ok(/<meta name="description" content="[^"]{40,}">/.test(r.body),
         `${path} has no usable meta description`);
@@ -427,7 +431,7 @@ test('17.4 (1): /i and /i/ both serve the invite page, like every other route',
     const slashed = await get('/i/');
     assert.strictEqual(slashed.body, bare.body);
     assert.ok(
-      bare.body.includes('<link rel="canonical" href="https://zmessengers.com/i">'),
+      bare.body.includes('<link rel="canonical" href="https://www.zmessengers.com/i">'),
       'no canonical URL'
     );
   });
@@ -532,6 +536,8 @@ test('39.2 (1): /c and /c/ serve the public-link page', async () => {
     assert.ok(r.type.includes('text/html'), `${path} is not HTML`);
     assert.ok(/<h1>[^<]{20,}<\/h1>/.test(r.body), `${path} has no headline`);
     assert.ok(r.body.includes('<nav>'), `${path} has no nav`);
+    assert.ok(r.body.includes('<main id="content">'), `${path} has no main landmark`);
+    assert.ok(r.body.includes('class="skip" href="#content"'), `${path} has no skip link`);
     assert.ok(r.body.includes('<footer>'), `${path} has no footer`);
     assert.ok(/<meta name="description" content="[^"]{40,}">/.test(r.body),
       `${path} has no usable meta description`);
@@ -540,7 +546,7 @@ test('39.2 (1): /c and /c/ serve the public-link page', async () => {
   const slashed = await get('/c/');
   assert.strictEqual(slashed.body, bare.body);
   assert.ok(
-    bare.body.includes('<link rel="canonical" href="https://zmessengers.com/c">'),
+    bare.body.includes('<link rel="canonical" href="https://www.zmessengers.com/c">'),
     'no canonical URL'
   );
   const invite = await get('/i');
@@ -568,11 +574,18 @@ test('39.2 (2): /c is served with exactly the headers /i is', async () => {
   assert.deepStrictEqual(ch, ih, 'the two pages carry different header values');
   assert.strictEqual(ch['content-type'], 'text/html; charset=utf-8');
   assert.strictEqual(ch['cache-control'], 'public, max-age=300');
-  // No policy header on either: the relay sets none on any page, and the
-  // property it would add here — no script reads the fragment — is the
-  // site's own, asserted over every route (17.4 (2), and 3 below).
-  assert.strictEqual(ch['content-security-policy'], undefined);
-  assert.strictEqual(ih['content-security-policy'], undefined);
+  // The same policy on both. It forbids scripts, so a fragment still cannot
+  // be read even if a later edit adds one (17.4 (2) asserts there is none
+  // today). style-src allows the inline stylesheet the pages are built with.
+  const csp = ch['content-security-policy'];
+  assert.ok(csp && csp.includes("script-src 'none'"), csp);
+  assert.ok(csp.includes("frame-ancestors 'none'"), csp);
+  assert.strictEqual(ch['x-content-type-options'], 'nosniff');
+  assert.strictEqual(ch['referrer-policy'], 'no-referrer');
+  assert.strictEqual(ch['x-frame-options'], 'DENY');
+  assert.ok(ch['permissions-policy'] && ch['permissions-policy'].includes('camera=()'));
+  assert.strictEqual(ch['strict-transport-security'], 'max-age=15552000');
+  assert.ok(!/includesubdomains/i.test(ch['strict-transport-security']));
 });
 
 test('39.2 (3): nothing on /c can read the fragment, and a code is never echoed',
@@ -622,6 +635,54 @@ test('39.2 (4): /c says what a public link is, how to open it, and that it verif
     assert.ok(/trademarks of\s+Google LLC/.test(r.body),
       'Play trademark attribution missing');
   });
+
+test('the home page canonical is the www host that returns 200', async () => {
+  const r = await get('/');
+  assert.ok(
+    r.body.includes('<link rel="canonical" href="https://www.zmessengers.com/">'),
+    'home canonical must not be the apex, which 301s to www'
+  );
+  assert.ok(
+    r.body.includes('<meta property="og:url" content="https://www.zmessengers.com/">'),
+    'og:url missing'
+  );
+  assert.ok(!r.body.includes('https://zmessengers.com/'), 'an apex canonical survived');
+});
+
+test('mailto links are marked so Cloudflare does not rewrite them', async () => {
+  // Email Address Obfuscation rewrites a bare mailto into
+  // /cdn-cgi/l/email-protection and injects a script. That path 404s without
+  // the script, and a script on these pages is what the no-script tests
+  // exist to prevent. The email_off marker is Cloudflare's own opt-out.
+  for (const path of ['/about', '/privacy']) {
+    const r = await get(path);
+    assert.ok(r.body.includes('<!--email_off-->'), `${path} email is not opted out`);
+    assert.ok(
+      r.body.includes('mailto:support@securedcybersolutions.co.uk'),
+      `${path} lost the support address`
+    );
+  }
+});
+
+test('/robots.txt and /sitemap.xml list the public pages', async () => {
+  const robots = await get('/robots.txt');
+  assert.strictEqual(robots.status, 200);
+  assert.ok(robots.type.includes('text/plain'), robots.type);
+  assert.ok(robots.body.includes('Sitemap: https://www.zmessengers.com/sitemap.xml'));
+  assert.ok(robots.body.includes('Disallow: /health'));
+  assert.ok(robots.body.includes('Disallow: /metrics'));
+
+  const map = await get('/sitemap.xml');
+  assert.strictEqual(map.status, 200);
+  assert.ok(map.type.includes('application/xml') || map.type.includes('text/xml'), map.type);
+  for (const path of ['/', ...PAGES.map(([p]) => p), '/i', '/c']) {
+    const loc = path === '/'
+      ? 'https://www.zmessengers.com/'
+      : `https://www.zmessengers.com${path}`;
+    assert.ok(map.body.includes(`<loc>${loc}</loc>`), `${loc} missing from sitemap`);
+  }
+  assert.ok(!map.body.includes('/health'), 'sitemap must not list /health');
+});
 
 test('39.2 (5): /c is unlisted, like /i', async () => {
   const paths = PAGES.map(([path]) => path);
