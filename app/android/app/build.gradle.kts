@@ -98,10 +98,10 @@ flutter {
 
 dependencies {
     // Backports java.time etc. so flutter_local_notifications works on old APIs.
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     // Theme.AppCompat.* parents in res/values/styles.xml (needed by the
     // biometric prompt on Android 8.1 and below).
-    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
     // BioKey.kt (7.8b): BiometricPrompt with a CryptoObject for the
     // hardware-bound pass key. Same version local_auth_android ships.
     implementation("androidx.biometric:biometric:1.1.0")
