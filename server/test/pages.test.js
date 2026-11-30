@@ -259,6 +259,31 @@ test('nothing the site serves carries a personal address', async () => {
   );
 });
 
+function getBuf(path) {
+  return new Promise((resolve, reject) => {
+    http
+      .get(`http://127.0.0.1:${port}${path}`, (res) => {
+        const chunks = [];
+        res.on('data', (d) => chunks.push(d));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode,
+            type: res.headers['content-type'],
+            length: Number(res.headers['content-length']),
+            body: Buffer.concat(chunks),
+          })
+        );
+      })
+      .on('error', reject);
+  });
+}
+
+function pngSize(buf) {
+  assert.strictEqual(buf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.strictEqual(buf.toString('ascii', 12, 16), 'IHDR');
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
 test('the tab icon is served in both formats, and every page points at it', async () => {
   const svg = await get('/favicon.svg');
   assert.strictEqual(svg.status, 200);
@@ -275,7 +300,65 @@ test('the tab icon is served in both formats, and every page points at it', asyn
       r.body.includes('<link rel="icon" href="/favicon.svg"'),
       `${path} has no tab icon`
     );
+    assert.ok(
+      r.body.includes('<link rel="apple-touch-icon" href="/apple-touch-icon.png"'),
+      `${path} still points the home-screen icon at the SVG`
+    );
+    assert.ok(!r.body.includes('apple-touch-icon" href="/favicon.svg"'),
+      `${path} still uses the SVG as an apple touch icon`);
   }
+});
+
+test('the share image and the home-screen icon are small PNGs of the right size', async () => {
+  const { OG_PNG, APPLE_TOUCH_PNG } = require('../pages.js');
+  const og = await getBuf('/og.png');
+  assert.strictEqual(og.status, 200);
+  assert.ok(og.type.includes('image/png'), og.type);
+  assert.deepStrictEqual(pngSize(og.body), { width: 1200, height: 630 });
+  assert.ok(og.body.equals(OG_PNG));
+  // A flat card. Well under a photo, so a share fetch is not a download.
+  assert.ok(og.body.length < 80 * 1024, `og.png is ${og.body.length} bytes`);
+
+  const icon = await getBuf('/apple-touch-icon.png');
+  assert.strictEqual(icon.status, 200);
+  assert.ok(icon.type.includes('image/png'), icon.type);
+  assert.deepStrictEqual(pngSize(icon.body), { width: 180, height: 180 });
+  assert.ok(icon.body.equals(APPLE_TOUCH_PNG));
+  assert.ok(icon.body.length < 16 * 1024, `touch icon is ${icon.body.length} bytes`);
+
+  const share = 'https://www.zmessengers.com/og.png';
+  for (const path of ALL_PAGES) {
+    const r = await get(path);
+    assert.ok(r.body.includes(`<meta property="og:image" content="${share}">`), `${path} og:image`);
+    assert.ok(r.body.includes('<meta property="og:image:width" content="1200">'), `${path} width`);
+    assert.ok(r.body.includes('<meta property="og:image:height" content="630">'), `${path} height`);
+    assert.ok(
+      r.body.includes('<meta property="og:image:alt" content="Z. A messenger whose server has nothing worth taking.">'),
+      `${path} alt`
+    );
+    assert.ok(r.body.includes('<meta name="twitter:card" content="summary_large_image">'), `${path} card`);
+    assert.ok(r.body.includes(`<meta name="twitter:image" content="${share}">`), `${path} twitter image`);
+    // The image is same-origin, which is what img-src 'self' allows.
+    assert.ok(!/og:image" content="https?:\/\/(?!www\.zmessengers\.com)/.test(r.body),
+      `${path} share image is not same-origin`);
+  }
+  const home = await getWithHeaders('/');
+  assert.ok(home.headers['content-security-policy'].includes("img-src 'self'"));
+});
+
+test('the features page states the group cap and the file-to-group cap', async () => {
+  const r = await get('/features');
+  const text = r.body.replace(/\s+/g, ' ');
+  assert.ok(/at most 128 people/.test(text), 'group size');
+  assert.ok(/you included/.test(text), '128 counts you');
+  assert.ok(/no broadcast channel/.test(text), 'no broadcast');
+  assert.ok(/more than 256 MB/.test(text), 'file cap');
+  assert.ok(/about 2\.4 times/.test(text), 'per-copy expansion');
+  assert.ok(/24 MiB file/.test(text) && /four recipients/.test(text), 'largest file');
+  assert.ok(/1 MiB photo to 91/.test(text), 'photo fan-out');
+  assert.ok(/your own devices counted/.test(text), 'own devices count');
+  assert.ok(/file to one person is not/.test(text), 'direct files are not capped this way');
+  assert.ok(/people who are offline/.test(text), 'the cap is one send, not the whole relay');
 });
 
 // ---------------------------------------------------------------------------
