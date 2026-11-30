@@ -35,6 +35,8 @@ const {
   SECURITY_TXT,
   FAVICON_SVG,
   FAVICON_ICO,
+  OG_PNG,
+  APPLE_TOUCH_PNG,
   ROBOTS_TXT,
   SITEMAP_XML,
 } = require('./pages.js');
@@ -3789,6 +3791,19 @@ function createServer(opts = {}) {
         'content-length': FAVICON_ICO.length,
       });
       res.end(FAVICON_ICO);
+      return;
+    }
+    // Share card and the iOS home-screen icon. Same origin as the pages, so
+    // img-src 'self' covers a browser that fetches either. Not inlined: a
+    // page stays the text it was.
+    if (req.url === '/og.png' || req.url === '/apple-touch-icon.png') {
+      const png = req.url === '/og.png' ? OG_PNG : APPLE_TOUCH_PNG;
+      res.writeHead(200, {
+        'content-type': 'image/png',
+        'cache-control': 'public, max-age=604800',
+        'content-length': png.length,
+      });
+      res.end(png);
       return;
     }
     // RFC 9116. Both paths: the well-known one is the standard, and the bare
