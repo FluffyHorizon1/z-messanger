@@ -26,8 +26,16 @@
 //      WS_MAX_BUFFERED_CHUNKS closes that socket with 1008 (run with a low
 //      limit, so it does not depend on how the kernel batches reads);
 //   5. a near-maximum message (about MAX_ENVELOPE_BYTES) is accepted, both
-//      as one write and written in many segment-sized pieces;
-//   6. a client connected alongside a closed socket keeps its session.
+//      as one write and written in minimum-size TCP segments (536 bytes),
+//      one write at a time, each after the previous one has been flushed;
+//   6. a client connected alongside a closed socket keeps its session;
+//   7. WS_MAX_FRAGMENTS and WS_MAX_BUFFERED_CHUNKS are read strictly: only a
+//      decimal integer from 1 to 2147483647 (whitespace trimmed) is taken;
+//      unset or empty is the default without a warning; 0, a negative number,
+//      hex, an exponent, trailing text or a value past the 32-bit range is
+//      the default with one warning naming the variable;
+//   8. in a running relay, a value that is not taken leaves the default
+//      limit in force (and says so on stderr), and a valid one is applied.
 //
 // Criteria 2, 3 and 6 share a test (one relay, in sequence).
 
@@ -40,7 +48,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const WebSocket = require('ws');
 
-const { CFG } = require('../server.js');
+const { CFG, positiveIntEnv } = require('../server.js');
 
 const SERVER_JS = path.join(__dirname, '..', 'server.js');
 
@@ -96,6 +104,7 @@ async function startRelay(extra = {}) {
   const exited = new Promise((r) => child.once('exit', (code, signal) => r({ code, signal })));
   const relay = {
     port,
+    stderr: () => stderr,
     alive: () => child.exitCode === null && child.signalCode === null,
     stop: async () => {
       if (relay.alive()) {
@@ -240,7 +249,7 @@ function pingPieces(size, parts) {
 
 test('1. framing limits are explicit and far below ws defaults', () => {
   assert.strictEqual(CFG.wsMaxFragments, 64);
-  assert.strictEqual(CFG.wsMaxBufferedChunks, 1024);
+  assert.strictEqual(CFG.wsMaxBufferedChunks, 2048);
   assert.ok(CFG.wsMaxFragments < 16384 && CFG.wsMaxBufferedChunks < 262144);
   const src = require('fs').readFileSync(SERVER_JS, 'utf8');
   const setup = src.slice(src.indexOf('new WebSocketServer({'), src.indexOf('wssRef = wss;'));
@@ -290,8 +299,7 @@ test('4. a frame held across more reads than the buffered-chunk limit closes tha
   try {
     const bad = new Raw(relay.port);
     await bad.open();
-    // A frame header announcing more payload than will arrive, then one byte
-    // per write, with a pause so each lands as a read of its own.
+    // A frame whose bytes arrive across more reads than the limit.
     const hdr = frame(0x2, true, Buffer.alloc(100_000)).subarray(0, 14);
     await bad.write(hdr);
     for (let i = 0; i < LIMIT * 8 && bad.closeCode === null && !bad.ended; i++) {
@@ -319,18 +327,102 @@ test('5. a near-maximum message is accepted, in one write and in segment-sized w
     await waitUntil(() => c.frames.slice(before).some((f) => f.t === 'pong'), { what: 'a pong to a large ping' });
     c.ws.close();
 
-    // The same frame written in 1460-byte pieces (a typical TCP segment).
+    // The same frame in minimum-size TCP segments (536 bytes), one write at
+    // a time: each is flushed to the kernel, and a tick passes, before the
+    // next, so the relay sees them as separate reads rather than one batch.
     const r = new Raw(relay.port);
     await r.open();
     const wire = frame(0x1, true, text);
+    const SEG = 536;
+    assert.ok(Math.ceil(wire.length / SEG) <= CFG.wsMaxBufferedChunks, 'the default leaves room for this');
     const at = r.texts.length;
-    for (let o = 0; o < wire.length; o += 1460) {
-      await r.write(wire.subarray(o, o + 1460));
-      if ((o / 1460) % 64 === 0) await sleep(1);
+    for (let o = 0; o < wire.length; o += SEG) {
+      await r.write(wire.subarray(o, o + SEG));
+      await new Promise((res) => setImmediate(res));
     }
     await r.pong(at);
     assert.strictEqual(r.closeCode, null, 'not closed');
     r.destroy();
+  } finally {
+    await relay.stop();
+  }
+});
+
+test('7. the two limits are read strictly from the environment', () => {
+  const read = (value) => {
+    const warnings = [];
+    const env = value === undefined ? {} : { WS_MAX_FRAGMENTS: value };
+    const v = positiveIntEnv('WS_MAX_FRAGMENTS', 64, env, (m) => warnings.push(m));
+    return { v, warnings };
+  };
+  // Taken.
+  for (const [raw, want] of [
+    ['1', 1],
+    ['8', 8],
+    [' 128 ', 128],
+    ['4096', 4096],
+    ['2147483647', 2147483647],
+  ]) {
+    const { v, warnings } = read(raw);
+    assert.strictEqual(v, want, `${JSON.stringify(raw)} is taken`);
+    assert.strictEqual(warnings.length, 0);
+  }
+  // The default, silently.
+  for (const raw of [undefined, '', '   ']) {
+    const { v, warnings } = read(raw);
+    assert.strictEqual(v, 64, `${JSON.stringify(raw)} is the default`);
+    assert.strictEqual(warnings.length, 0, `${JSON.stringify(raw)} is not warned about`);
+  }
+  // The default, with one warning that names the variable.
+  for (const raw of ['0', '00', '-1', '-64', '+64', '0x40', '1e3', '64abc', '6 4', '64.0', 'abc',
+    '2147483648', '4294967296', '99999999999999999999']) {
+    const { v, warnings } = read(raw);
+    assert.strictEqual(v, 64, `${JSON.stringify(raw)} falls back to the default`);
+    assert.strictEqual(warnings.length, 1, `${JSON.stringify(raw)} is warned about once`);
+    assert.match(warnings[0], /WS_MAX_FRAGMENTS/);
+  }
+  // The same rule for the other variable, with its own name in the warning.
+  const warnings = [];
+  assert.strictEqual(
+    positiveIntEnv('WS_MAX_BUFFERED_CHUNKS', 2048, { WS_MAX_BUFFERED_CHUNKS: '0' }, (m) => warnings.push(m)),
+    2048
+  );
+  assert.strictEqual(warnings.length, 1);
+  assert.match(warnings[0], /WS_MAX_BUFFERED_CHUNKS/);
+});
+
+test('8. a running relay keeps the default for a value it does not take, and applies a valid one', async () => {
+  /** Sends a message in `n` fragments; resolves 'pong' or the close code. */
+  async function fragments(port, n) {
+    const r = new Raw(port);
+    await r.open();
+    const at = r.texts.length;
+    const { out } = pingPieces(400, n);
+    await r.write(Buffer.concat(out.map((p, i) => frame(i === 0 ? 0x1 : 0x0, i === out.length - 1, p))));
+    await waitUntil(() => r.closeCode !== null || r.ended || r.texts.slice(at).some((f) => f.t === 'pong'), {
+      what: 'a pong or a close',
+    });
+    r.destroy();
+    return r.closeCode !== null ? r.closeCode : 'pong';
+  }
+  // Values that would turn ws's limit off if taken: the default stays.
+  for (const raw of ['0', '-1', '0x40', '2147483648']) {
+    const relay = await startRelay({ WS_MAX_FRAGMENTS: raw, WS_MAX_BUFFERED_CHUNKS: raw });
+    try {
+      await waitUntil(() => /WS_MAX_BUFFERED_CHUNKS/.test(relay.stderr()), { what: 'the warning' });
+      assert.match(relay.stderr(), /WS_MAX_FRAGMENTS/, `the ${raw} warning names WS_MAX_FRAGMENTS`);
+      assert.strictEqual(await fragments(relay.port, CFG.wsMaxFragments), 'pong');
+      assert.strictEqual(await fragments(relay.port, CFG.wsMaxFragments + 1), 1008, `${raw}: the default holds`);
+    } finally {
+      await relay.stop();
+    }
+  }
+  // A valid override is applied, without a warning.
+  const relay = await startRelay({ WS_MAX_FRAGMENTS: '8' });
+  try {
+    assert.strictEqual(await fragments(relay.port, 8), 'pong');
+    assert.strictEqual(await fragments(relay.port, 9), 1008);
+    assert.doesNotMatch(relay.stderr(), /WS_MAX_FRAGMENTS/);
   } finally {
     await relay.stop();
   }

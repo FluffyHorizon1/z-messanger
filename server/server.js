@@ -267,12 +267,14 @@ const CFG = {
   // an intermediary that re-frames. ws's own default (16384) is sized for a
   // general-purpose server, not for a relay whose clients never fragment.
   // WS_MAX_BUFFERED_CHUNKS bounds the socket reads ws holds while it waits
-  // for the rest of a frame (ws's default is 262144). The largest frame
-  // (MAX_ENVELOPE_BYTES plus framing) is about 62 TLS records of 16 KiB, or
-  // about 690 reads even if every 1460-byte TCP segment arrived as a read of
-  // its own; behind a proxy (Render) reads are far larger than either.
-  wsMaxFragments: intEnv('WS_MAX_FRAGMENTS', 64),
-  wsMaxBufferedChunks: intEnv('WS_MAX_BUFFERED_CHUNKS', 1024),
+  // for the rest of a frame (ws's default is 262144). It is sized so that the
+  // largest frame (MAX_ENVELOPE_BYTES plus framing) still arrives whole when
+  // every read is one minimum-size TCP segment; behind a proxy (Render)
+  // reads are far larger.
+  // Both are read strictly (positiveIntEnv): ws treats 0 or a negative value
+  // as "no limit", so a value that is not a positive integer is not taken.
+  wsMaxFragments: positiveIntEnv('WS_MAX_FRAGMENTS', 64),
+  wsMaxBufferedChunks: positiveIntEnv('WS_MAX_BUFFERED_CHUNKS', 2048),
   // How often the relay pings its sockets, refreshes presence, and checks the
   // idle timeout above. 25 s against the 60 s presence TTL; configurable so a
   // test can exercise the idle close without waiting on the wall clock.
@@ -316,6 +318,35 @@ const CFG = {
 function intEnv(name, dflt) {
   const v = parseInt(process.env[name] ?? '', 10);
   return Number.isFinite(v) ? v : dflt;
+}
+
+/**
+ * A limit read from the environment that must be a positive integer: only a
+ * plain decimal from 1 to 2147483647 (surrounding whitespace allowed) is
+ * taken. Unset or empty is the default, silently. Anything else — 0, a
+ * negative number, hex, an exponent, trailing text, a value past the 32-bit
+ * range — is the default too, with one warning on stderr naming the variable,
+ * because for these options a 0 or a wrapped value would mean "no limit".
+ * Runs while CFG is being built, so it cannot use log().
+ */
+function positiveIntEnv(name, dflt, env = process.env, warn = (m) => console.warn(m)) {
+  // The largest value ws's limits accept: it reads them as `value | 0`, so
+  // anything past a signed 32-bit integer wraps to zero or a negative number.
+  // (A literal, not a module constant: this runs before one would exist.)
+  const POSITIVE_INT_ENV_MAX = 2147483647;
+  const raw = env[name];
+  if (raw === undefined) return dflt;
+  const v = String(raw).trim();
+  if (v === '') return dflt;
+  if (/^[1-9][0-9]*$/.test(v)) {
+    const n = Number(v);
+    if (Number.isSafeInteger(n) && n <= POSITIVE_INT_ENV_MAX) return n;
+  }
+  warn(
+    `${new Date().toISOString()} config: ${name} must be an integer from 1 to ` +
+      `${POSITIVE_INT_ENV_MAX}; ignoring it and using the default (${dflt})`
+  );
+  return dflt;
 }
 
 /**
@@ -4649,6 +4680,7 @@ if (require.main === module) {
 module.exports = {
   createServer,
   CFG,
+  positiveIntEnv,
   normalizeAuthority,
   isLocalAuthority,
   routingIdFromPub,
