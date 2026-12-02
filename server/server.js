@@ -28,6 +28,7 @@ const http = require('http');
 const https = require('https');
 const { WebSocketServer } = require('ws');
 const { PushSender } = require('./push.js');
+const { createReportsHandler, reportsConfig } = require('./reports.js');
 const {
   ROUTES,
   androidAssetLinks,
@@ -3726,6 +3727,13 @@ function createServer(opts = {}) {
   // Tests can inject a fake via opts.pushSender; pass null to force-disable.
   const pushSender = 'pushSender' in opts ? opts.pushSender : PushSender.fromEnv();
 
+  // User reports (docs/reporting.md): off unless REPORTS_TOKEN is set, RAM
+  // only, no address kept. Tests inject a config via opts.reports.
+  const reports = createReportsHandler({
+    config: opts.reports || reportsConfig(),
+    addressOf: clientIp,
+  });
+
   let wssRef = null; // set once the WebSocket server exists, below
   const requestListener = (req, res) => {
     // Set on every HTTP response, including 404s. The same values on every
@@ -3747,6 +3755,7 @@ function createServer(opts = {}) {
       'content-security-policy',
       "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
     );
+    if (reports.handle(req, res)) return;
     if (req.url === '/robots.txt') {
       res.writeHead(200, {
         'content-type': 'text/plain; charset=utf-8',
@@ -4646,6 +4655,7 @@ if (require.main === module) {
           'can authenticate; set it to the name(s) clients dial'
   );
   if (!CFG.metricsToken) log('METRICS_TOKEN unset: /metrics answers 404');
+  if (!process.env.REPORTS_TOKEN) log('REPORTS_TOKEN unset: /reports answers 404');
   if (CFG.sendBufferCapBytes < 2 * CFG.flushHighWaterBytes + CFG.maxEnvelopeBytes) {
     log(
       `SEND_BUFFER_CAP_BYTES (${CFG.sendBufferCapBytes}) is below what a paged flush may hold ` +
