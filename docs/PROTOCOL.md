@@ -4332,12 +4332,24 @@ A receiver MUST:
 * check that `acct` is the account key it holds for that contact;
 * refuse a `ver` lower than one it has already accepted, and hold a claim
   to the highest *verified* version rather than the highest received (THREAT_MODEL
-  R3). The reference client, from the release after 4.9.2, always takes a
-  signature that verifies over the list it holds against the contact's
-  established key; one that does not is taken only at a `ver` the list can
-  be at — the list held, or a later one a device of theirs has claimed
-  (§7.7a) — and one held above that holds no genuine one back and meets no
-  claim. Through 4.9.2 it held the highest `ver` stored, verified or not,
+  R3). The reference client, from the release after 4.9.2:
+  * always takes a signature that verifies over the list it holds against
+    the contact's established key;
+  * while the signature it holds verifies, never puts one that does not in
+    its place. One at a `ver` above the list held and within reach (below)
+    is kept beside it, for an update still on its way, and takes its place
+    only once that list is installed and it verifies over it; of two such,
+    the lower `ver` is kept. Any other is refused;
+  * where nothing it holds can be checked — the key not established, the
+    list not held, or the signature held not verifying — takes one that
+    does not verify only at a `ver` from the one held up to reach, and one
+    held above reach holds no genuine one back and meets no claim;
+  * computes reach as the version of the list held, or the latest version
+    claimed (§7.7a) by a device on that list, if higher. A device no longer
+    on the list, and a version a device no longer claims, do not count;
+  * judges and stores signatures from one contact one at a time.
+
+  Through 4.9.2 it held the highest `ver` stored, verified or not,
   and took a claim as met by it, so a signature sent by one of their own
   devices at a `ver` above any their account had signed left every genuine
   one refused as lower and their list classical, with nothing reported;
@@ -4409,10 +4421,16 @@ request, among others), of one whose list update was still on its way, and
 of one whose account had drawn a new post‑quantum key. At a start the
 reference client drops a stored report it would not raise itself: one over
 a contact whose key nothing here commits to, or one where a signature is
-held at or above the highest list version any device of theirs has claimed
-(§7.7a), and not above the list held or that version. The first can be a report an earlier build made of a signature
+held at or above the highest list version any device on their list has
+claimed (§7.7a), and not above the list held or that version — unless it is
+held at the version of the list held, their key is established, and it does
+not verify, which keeps the report. The first can be a report an earlier build made of a signature
 really withheld; it is made again once something commits to their key, if
-the signature is still missing then. The list stays `classical`
+the signature is still missing then. Likewise a claim is met by a signature
+held at the version of the list held only if it verifies, wherever the key
+it is checked against is established and not in question; one that does
+not is asked for again and, past the grace, reported. A signature kept
+beside the held one for an update still on its way counts as arrived. The list stays `classical`
 throughout: nothing is ever accepted on the strength of a claim. A claim is
 judged only over a list the receiver holds. A list goes to contacts only at a
 later version than 1 — once a device is linked or removed, or a migration
