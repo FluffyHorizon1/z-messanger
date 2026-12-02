@@ -76,6 +76,10 @@ updates:
         update-types:
           - minor
           - patch
+    # Runtime majors need a reviewed decision, and Node 26 is not an LTS line.
+    ignore:
+      - dependency-name: node
+        versions: [">=23"]
 
   - package-ecosystem: docker
     directory: /kt
@@ -87,6 +91,10 @@ updates:
         update-types:
           - minor
           - patch
+    # Runtime majors need a reviewed decision, and Node 26 is not an LTS line.
+    ignore:
+      - dependency-name: node
+        versions: [">=23"]
 
   - package-ecosystem: github-actions
     directory: /
