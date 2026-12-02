@@ -388,6 +388,13 @@ test('7 /metrics needs a bearer token (404 unset, 401 wrong, 200 right); /health
   const ok = await get(sec.port, '/metrics', { authorization: 'Bearer the-secret' });
   assert.strictEqual(ok.status, 200, 'right token → 200');
   assert.ok(/^# TYPE z_connections /m.test(ok.body), 'and the metrics are served');
+  assert.strictEqual((await get(sec.port, '/metrics', { authorization: 'Bearer  the-secret' })).status, 200, 'extra spaces still separate the scheme');
+  assert.strictEqual((await get(sec.port, '/metrics', { authorization: 'bearer\tthe-secret' })).status, 200, 'a tab still separates the scheme');
+  assert.strictEqual((await get(sec.port, '/metrics', { authorization: 'BEARER the-secret' })).status, 200, 'the scheme is case-insensitive');
+  CFG.metricsToken = 'the secret';
+  assert.strictEqual((await get(sec.port, '/metrics', { authorization: 'Bearer the secret' })).status, 200, 'a token may contain a space');
+  CFG.metricsToken = 'the-secret';
+  assert.strictEqual((await get(sec.port, '/metrics', { authorization: 'Bearer' })).status, 401, 'a scheme with no value is refused');
 });
 
 test('10 #42: an envelope id cannot be squatted to dedupe an honest envelope away', async (t) => {
