@@ -36,6 +36,16 @@ BRIEF = ROOT / "docs" / "AUDIT_SCOPE.md"
 # Test files that deliberately back no public claim. Each needs a reason: an
 # exemption without one is how this check gets hollowed out.
 UNCITED_OK = {
+    # Reporting (docs/reporting.md). What a report carries, and that the relay
+    # keeps it in RAM only and refuses any other field, is the claim of
+    # docs/reporting.md, which these hold; the brief makes no claim about
+    # reporting yet, and an auditor would read that page for it.
+    "app/test/reporting_test.dart":
+        "the report payload and its transport; docs/reporting.md is the claim",
+    "app/test/report_flow_test.dart":
+        "the report screens; docs/reporting.md is the claim",
+    "server/test/reports.test.js":
+        "the relay's /reports endpoint; docs/reporting.md is the claim",
     "app/test/screenshots_test.dart":
         "renders theme screenshots for the README; asserts no security property",
     "app/test/a11y_test.dart":
