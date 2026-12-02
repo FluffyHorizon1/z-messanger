@@ -734,10 +734,12 @@ const LANDING_HTML = page(
 
     <div class="card"><h3>Verifiable, not just promised</h3>
     <p>The protocol is published in full, pinned by test vectors that three
-    independent implementations reproduce on every change. You can check the
-    claims rather than take them.</p></div>
+    independent implementations re-derive on every change. That is the
+    vectors, not the installers. Reproducible Android builds — rebuilding
+    the universal release APK byte for byte — are the only ones measured.
+    The desktop builds have not been, and there is no iOS build.</p></div>
 
-    <div class="card"><h3>Ready for quantum</h3>
+    <div class="card"><h3>Post-quantum after the first round trip</h3>
     <p>From a conversation's first round trip, every message key mixes in an
     ML-KEM-768 secret, so the messages after it, captured today, stay closed to
     a future quantum computer. The opening exchange and a few other steps —
@@ -755,7 +757,7 @@ const LANDING_HTML = page(
 
   <h2>What we don't collect</h2>
   <ul>
-    <li class="no">No phone number or email address, and no username unless you choose to claim a handle — there is no sign-up.</li>
+    <li class="no">No phone number, no email address, and no username. This version of Z does not offer handles, and there is no sign-up.</li>
     <li class="no">No contact list stored on our servers, and no access to your address book — though the transparency log learns which groups of accounts your app checks (<a href="/privacy">privacy policy</a>).</li>
     <li class="no">No analytics, no advertising SDKs, no crash reporting.</li>
     <li class="yes">Only ciphertext, briefly, in memory. <a href="/privacy">Privacy policy</a>
@@ -827,7 +829,8 @@ const HOW_IT_WORKS_HTML = page(
   that keeps timestamps can work out which mailboxes belong together — we
   measured it, and the threat model says so (R18). Files and voice notes are
   encrypted once under a random per-file key that travels inside the
-  conversation, then relayed as fixed-size chunks.</p>
+  conversation, then relayed as fixed-size chunks. The largest file Z sends
+  is 24 MiB.</p>
 
   <h2>What this does not protect against</h2>
   <p>A compromised device. If someone controls your phone, encryption in
@@ -861,9 +864,11 @@ const FEATURES_HTML = page(
 
     <div class="card"><h3>Files, photos and video</h3>
     <p>Attachments are encrypted under a per-file key and streamed in uniform
-    chunks, in direct chats and in groups. Video plays inline on Android;
-    elsewhere the file card and Save stay. A file to one person is not
-    limited this way.</p></div>
+    chunks, in direct chats and in groups. A received video plays inline on
+    Android and macOS. On Windows and Linux it stays a file card with Save.
+    Taking a photo or a video with the camera, or picking one from the
+    gallery, is Android only. A file to one person is not limited this way.
+    The largest file Z sends is 24 MiB.</p></div>
 
     <div class="card"><h3>Groups</h3>
     <p>Text, attachments and voice notes. No group key to leak: every message
@@ -927,8 +932,9 @@ const DOWNLOAD_HTML = page(
   the APK is there if you would rather not use Play. It is built from the same
   source, but it is not the same file: Google re-signs the Play copy, so neither
   installs over the other — to switch, make a backup, uninstall, install the
-  other and restore. Play can also be several versions behind the APK. Desktop
-  builds are unsigned for now, so your system may warn on first run.</p>
+  other and restore. Play can also be several versions behind the APK.
+  Windows, macOS and Linux builds are unsigned, so your system may warn on
+  first run. There is no iOS build.</p>
 
   <h2>Verify what you downloaded</h2>
   <p>Every release publishes <code>SHA256SUMS.txt</code> alongside the files.
@@ -936,17 +942,22 @@ const DOWNLOAD_HTML = page(
   built:</p>
   <pre><code>sha256sum -c SHA256SUMS.txt --ignore-missing</code></pre>
   <p class="muted">On macOS use <code>shasum -a 256</code>; on Windows,
-  <code>Get-FileHash</code> in PowerShell.</p>
+  <code>Get-FileHash</code> in PowerShell. The checksums cover every file in
+  the release. They are not a reproducible-build claim.</p>
+  <p>The SHA-256 fingerprints of the Android signing certificates — the upload
+  key for the APK on the releases page, and the keys Google uses for the Play
+  copy — are in
+  <a href="${REPO}/blob/main/SECURITY.md">SECURITY.md</a> on the main branch.</p>
 
   <h2>Google Play</h2>
   <p>Z is on Google Play as
   <a href="${PLAY}">Z Messenger</a>. The Play build comes from the same source
   but is not the APK above: Google re-signs it with the key it holds (Play App
   Signing) and serves its own split of it, so it cannot be checked against the
-  published checksums. The APK above can be, and it can be rebuilt from the
-  source and compared, as
-  <a href="${REPO}/blob/main/docs/REPRODUCIBLE_BUILDS.md">reproducible builds</a>
-  describes.</p>
+  published checksums. The universal Android release APK can be rebuilt from
+  the source and compared. That measurement is
+  <a href="${REPO}/blob/main/docs/REPRODUCIBLE_BUILDS.md">reproducible Android builds</a>
+  only. The desktop builds have not been measured, and there is no iOS build.</p>
   <p class="muted">Google Play and the Google Play logo are trademarks of
   Google LLC.</p>
 
@@ -1037,7 +1048,9 @@ const SECURITY_HTML = page(
   three independent implementations: the app's own, a clean-room implementation
   written from the specification alone that shares no code with it, and
   reference implementations of the post-quantum primitives. If any of them
-  disagrees, the build fails.</p>
+  disagrees, the build fails. That check is the vectors. Reproducible Android
+  builds, measured byte for byte, are the universal release APK only. The
+  desktop builds have not been measured, and there is no iOS build.</p>
 
   <h2>Independent audit</h2>
   <p>Z has <b>not yet</b> had an external security audit. The scope brief and
@@ -1256,9 +1269,9 @@ const ABOUT_HTML = page(
   its correction.</p>
 
   <h2>Licence</h2>
-  <p>Source-available under the Z Messenger Licence: you may read it, build it
-  and self-host it for personal use. Commercial use and redistribution need
-  written permission.</p>
+  <p>Proprietary and source-available under the Z Messenger Licence, not open
+  source. You may read it, build it and self-host it for personal use.
+  Commercial use and redistribution need written permission.</p>
 
   <h2>Contact</h2>
   <p>Security reports and everything else:
@@ -1274,7 +1287,7 @@ const PRIVACY_HTML = page(
   "No number, email or contacts. See the full data map of what exists and where it lives.",
   `
   <h1>Privacy policy</h1>
-  <p class="muted">Effective 29 November 2026 · applies to the Z app, the relay
+  <p class="muted">Effective 2 December 2026 · applies to the Z app, the relay
   service at zmessengers.com and the transparency log at kt.zmessengers.com</p>
 
   <p>Z is built so that, wherever it can be, we <i>cannot</i> know things about
@@ -1286,8 +1299,8 @@ const PRIVACY_HTML = page(
   <h2>What we never collect</h2>
   <ul>
     <li>No accounts, passwords, phone numbers or email addresses — the app has
-    no registration at all. A <a href="#handles">handle</a>, a public name
-    people can find you by, exists only if you choose to claim one.</li>
+    no registration at all. A <a href="#handles">handle</a> is not offered in
+    this version.</li>
     <li>No message content: every message and attachment is end-to-end
     encrypted on your device (double-ratchet, forward-secret). The relay can
     never decrypt it and holds no keys.</li>
@@ -1346,15 +1359,13 @@ const PRIVACY_HTML = page(
   is on.</p>
 
   <h2 id="handles">Handles (optional)</h2>
-  <p>A handle is a name, like @alex.42, that people can look up to send you a
-  contact request. The app never asks you for one. This build is not pointed
-  at a handle service, so it says handles are not available and sends nothing
-  about them. A handle service can be running without this build using it.
-  You can claim one, pause it, give it a new inbox or give it up only once a
-  build is configured for a service, or you set one yourself in Settings once
-  Developer mode is on. Nothing about handles is sent anywhere until you
-  claim one or look one up.</p>
-  <p>If you claim a handle, the app publishes a record of it to a public
+  <p>A handle would be a name, like @alex.42, that people could look up to send
+  a contact request. This version of Z is not pointed at a handle service, so
+  handles are not available: the app says so, and it sends nothing about
+  them. You cannot claim, pause or give one up in the build you install
+  today.</p>
+  <p>If a later build is configured for a handle service and you claim one, the
+  app publishes a record of it to a public
   handle log: keys made for the handle — never your account's key — how much
   work a request to it must cost, and a commitment to its recovery code, under
   a label computed from the handle, with the hour it was published. The
@@ -1413,14 +1424,14 @@ const PRIVACY_HTML = page(
     who write to you then see one tick, never two.</li>
     <li>Turn the transparency log off, or point it at your own, in Settings
     once Developer mode is on.</li>
-    <li>Claim a handle only if you want to be found by one; pause it or give
-    it up in Settings at any time.</li>
+    <li>Handles are not in this version, so there is nothing to claim, pause
+    or give up.</li>
     <li><a href="/self-host">Point the app at your own relay</a> so no traffic
     touches ours.</li>
     <li>Delete everything at any time with Settings → Wipe everything. There is
-    nothing server-side to request deletion of — except a handle's public
-    record, if you claimed one, which the handle log keeps; wiping the app
-    does not give the handle up, so give it up first.</li>
+    nothing server-side to request deletion of. This version cannot claim a
+    handle. A record published by a build that could would stay in the handle
+    log, and wiping the app would not give it up.</li>
   </ul>
 
   <h2>Children</h2>
@@ -1552,21 +1563,20 @@ const INVITE_HTML = page(
  * the same page for every link, and no script on it could read the code even
  * if one were added (none is: the site has no scripts, which
  * server/test/pages.test.js holds over every route). No build's Android
- * filter claims /c yet — the release that turns links on adds it — so this
- * is what a tap opens until then, and what a build too old to read a link
- * opens after: it says to open the link in Z, or update Z, and paste it there.
- * And it says, as the app does before anything is sent, that a link verifies
- * nothing.
+ * filter claims /c, and introLinksEnabled is false, so the shipped app does
+ * not open a public link. This page says that, rather than telling someone
+ * to update and paste.
+ * And it says that a link verifies nothing.
  */
 const LINK_HTML = page(
   '/c',
   'A public link to someone on Z',
-  'This is a public link to someone on Z, a messenger with no account and no phone number. Open it in Z, or update Z and paste it there. A link verifies nothing.',
+  'This address is the shape of a public link to someone on Z. This version of Z does not open public links. A link verifies nothing.',
   `
   <h1>A public link to someone on Z</h1>
-  <p class="lead">Somebody published this link so that people can ask to
-  connect with them on Z, a messenger with no account, no phone number and a
-  relay that holds nothing. Open it in Z to send them a request.</p>
+  <p class="lead">This address is the shape of a public introduction link.
+  This version of Z does not open public links, and the build you can install
+  today will not send a request from one.</p>
 
   <div class="btns">
     <a class="btn" href="${PLAY}">Get Z — Google Play</a>
@@ -1575,17 +1585,16 @@ const LINK_HTML = page(
   <p class="muted">Android 7.0 or newer. Windows, macOS and Linux builds are
   on the <a href="/download">download page</a>.</p>
 
-  <h2>Already have Z, and it did not open?</h2>
-  <p>Copy this page's address, open Z, go to <strong>Add contact →
-  Paste</strong>, paste it and tap the button. If Z says it cannot read it,
-  update Z first: public links are newer than the version you have. The link
-  is the part after the <code>#</code>; Z reads it there and sends nothing
-  until you say so.</p>
+  <h2>This version cannot open it</h2>
+  <p>Public links are switched off in the app you can install today. Installing
+  Z does not turn them on. The link is the part after the <code>#</code>,
+  which this page never receives.</p>
 
   <h2>A link verifies nothing</h2>
   <p>Anyone can put a link on a page, and whoever controls the page can change
-  it. If you send a request, whoever made the link sees your name and your
-  contact code, and nothing else happens unless they accept. If they do,
+  it. If a later version sent a request, whoever made the link would see your
+  name and your contact code, and nothing else would happen unless they
+  accepted. If they did,
   compare safety numbers with them before you trust that they are who the page
   says. <a href="/verify">How verifying works</a>.</p>
 
