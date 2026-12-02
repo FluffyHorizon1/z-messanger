@@ -10,6 +10,7 @@ import '../core/chat_service.dart';
 import '../core/key_transparency.dart';
 import '../core/models.dart';
 import 'disappearing_timer.dart';
+import 'report_screen.dart';
 import 'theme.dart';
 
 class ContactInfoScreen extends StatefulWidget {
@@ -422,6 +423,16 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                 ).showSnackBar(SnackBar(content: Text(l.ciResetSessionDone)));
               }
             },
+          ),
+          // Online Safety Act / store policy: a way to report the account
+          // (docs/reporting.md). Opens the report flow; nothing is sent
+          // until its review screen's button is pressed.
+          ListTile(
+            key: const ValueKey('ci-report'),
+            leading: Icon(Icons.flag_outlined, color: context.z.danger),
+            title: Text(l.rptReportContact(contact.name)),
+            subtitle: Text(l.rptReportContactHelp),
+            onTap: () => openReport(context, svc, widget.rid),
           ),
           ListTile(
             leading: Icon(Icons.delete_outline, color: context.z.danger),

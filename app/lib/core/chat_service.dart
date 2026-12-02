@@ -2664,6 +2664,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     notifyListeners();
   }
 
+  /// Block a CONTACT (the report flow's "also block", docs/reporting.md):
+  /// `contacts` and `blocked` never both name one id (ADR 0011), so the
+  /// contact is deleted as [deleteContact] deletes one, and then blocked as
+  /// a request is ([blockRequest]) — any request they send again is refused
+  /// without a trace, on every device of this account.
+  Future<void> blockContact(String rid) async {
+    if (contacts.containsKey(rid)) await deleteContact(rid);
+    await blockRequest(rid);
+  }
+
   /// [rid]'s request goes from the list, with the record of which of my
   /// devices it was sent to ([acceptRequest]). Its mark goes too unless
   /// [keepMark] — a decline, whose request must not come back (ADR 0024);

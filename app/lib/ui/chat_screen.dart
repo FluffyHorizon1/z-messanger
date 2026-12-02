@@ -25,6 +25,7 @@ import '../core/picked_file.dart';
 import 'disappearing_timer.dart';
 import '../core/voice.dart';
 import 'contact_info_screen.dart';
+import 'report_screen.dart';
 import 'group_screens.dart';
 import 'theme.dart';
 import 'video_widgets.dart';
@@ -941,6 +942,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   onEdit: () => _editMessage(msg),
                   onDelete: () => _deleteForEveryone(msg),
                   onForward: () => _forward(msg),
+                  // A message someone else sent, in a conversation with one
+                  // contact: the report names its sender's account. A group
+                  // message's sender is reported from their own contact.
+                  onReport: (isGroup || msg.outgoing || msg.kind == 'system')
+                      ? null
+                      : () =>
+                          openReport(context, svc, widget.rid, mid: msg.mid),
                 );
               },
             ),
@@ -1158,6 +1166,7 @@ class _MessageRow extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final VoidCallback? onForward;
+  final VoidCallback? onReport;
 
   const _MessageRow({
     super.key,
@@ -1170,6 +1179,7 @@ class _MessageRow extends StatelessWidget {
     this.onEdit,
     this.onDelete,
     this.onForward,
+    this.onReport,
   });
 
   @override
@@ -1454,6 +1464,15 @@ class _MessageRow extends StatelessWidget {
                   onTap: () {
                     Navigator.pop(ctx);
                     onForward!();
+                  },
+                ),
+              if (onReport != null)
+                ListTile(
+                  leading: Icon(Icons.flag_outlined, color: ctx.z.danger),
+                  title: Text(l.rptReportMessage),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    onReport!();
                   },
                 ),
               // Editing and deleting for everyone are for my own messages.
