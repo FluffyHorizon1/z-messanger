@@ -810,4 +810,154 @@ void main() {
       reason: 'and still kept',
     );
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  // THREAT_MODEL R3: a claim is held to the highest VERIFIED version. Through
+  // 4.9.2 the highest version received was held, verified or not, so a
+  // device on the contact's own list — stolen, or their app changed — could
+  // send a signature at a version above any their account had signed: every
+  // genuine one after it was refused as older, their list stayed classical
+  // and the claim was met, so nothing was ever reported.
+
+  /// A list signature from [y]'s account at [version] that no account key
+  /// made: what a device of theirs running changed code can send.
+  Future<InnerMessage> forgedListSignature(ChatService y, int version) async {
+    final acct = (await y.accountIdentity()).accountEdPub;
+    return InnerMessage(
+      kind: 'dlpq',
+      mid: newMessageId(),
+      ts: DateTime.now().millisecondsSinceEpoch,
+      data: {
+        'sig': jsonEncode({
+          'acct': base64Encode(acct),
+          'ver': version,
+          'mlsig': base64Encode(List<int>.filled(mlDsaSignatureBytes, 7)),
+        }),
+      },
+    );
+  }
+
+  /// [y] links one more device, [id]: its list moves on a version.
+  Future<void> linkDevice(ChatService y, String id) async {
+    final acct = await y.accountIdentity();
+    final d = await ZIdentity.generate();
+    await y.addMyDevice(
+      await acct.signDeviceCert(
+        deviceEdPub: d.edPub,
+        deviceXPub: d.xPub,
+        deviceId: id,
+      ),
+    );
+  }
+
+  Future<int> heldPqVersion(ChatService x, String rid) async =>
+      int.parse(await x.vault.kvGet('cdev_pq_ver_$rid') ?? '0');
+
+  test(
+      'R3: a signature above any version their list has reached neither '
+      'displaces the verified one nor holds back a later genuine one',
+      () async {
+    final (alice, ben) = await pairWithDevice('r3a', 'r3b');
+    await waitUntil(
+      () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
+      what: 'settles',
+    );
+    final verified = await heldPqVersion(alice, ben.myRid);
+    expect(verified, greaterThan(1), reason: 'the premise: a list signed');
+
+    await ben.debugSendRawInner(
+        alice.myRid, await forgedListSignature(ben, 99));
+    await ben.sendText(alice.myRid, 'after the forgery');
+    await waitUntil(
+      () => (alice.messagesByChat[ben.myRid] ?? const <ChatMessage>[])
+          .any((m) => m.body == 'after the forgery'),
+      what: 'alice read past the forged signature',
+    );
+    expect(
+      await heldPqVersion(alice, ben.myRid),
+      verified,
+      reason: 'the unverified higher version is not held over the verified',
+    );
+    expect(
+      alice.deviceAssuranceWith(ben.myRid),
+      DeviceAssurance.hybrid,
+      reason: 'and the list stays post-quantum verified',
+    );
+
+    // Ben's list moves on: his genuine signature over the new version is
+    // taken, where 4.9.2 refused it as older than the forged 99.
+    await linkDevice(ben, 'tablet');
+    final deadline = DateTime.now().add(const Duration(seconds: 25));
+    var n = 0;
+    while (await heldPqVersion(alice, ben.myRid) != verified + 1 ||
+        alice.deviceAssuranceWith(ben.myRid) != DeviceAssurance.hybrid) {
+      if (DateTime.now().isAfter(deadline)) {
+        fail("Ben's genuine signature over his next list was not taken");
+      }
+      await ben.sendText(alice.myRid, 'next ${n++}');
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    expect(alice.pqListAlerts[ben.myRid], isNull);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test(
+      'R3: a signature above any version their list has reached does not '
+      'meet the claim, and the genuine one still lands', () async {
+    final (alice, ben) = await pairWithDevice(
+      'r3c',
+      'r3d',
+      mode: PqListSuppression.claimOnly,
+    );
+    // Ben's genuine signature never arrives; a forged one far above his
+    // list does.
+    await ben.debugSendRawInner(
+        alice.myRid, await forgedListSignature(ben, 99));
+    var pinging = true;
+    final pings = () async {
+      for (var i = 0; pinging && i < 80; i++) {
+        try {
+          await ben.sendText(alice.myRid, 'ping $i');
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+    }();
+    addTearDown(() => pinging = false);
+    try {
+      await waitUntil(
+        () => alice.pqListAlerts[ben.myRid] != null,
+        timeout: const Duration(seconds: 40),
+        what: 'the claim is not met by the forged signature',
+      );
+      expect(
+        alice.pqListAlerts[ben.myRid],
+        devlistAlertBody(DevlistAlertKind.pqSignatureMissing),
+      );
+      expect(
+        alice.pqListRequestsSent(ben.myRid),
+        3,
+        reason: 'asked for three times first',
+      );
+      expect(
+        alice.deviceAssuranceWith(ben.myRid),
+        DeviceAssurance.classical,
+        reason: 'and the forged signature verified nothing',
+      );
+
+      // Delivery resumes and Ben's list moves on: his genuine signature
+      // replaces the forged one, the list is verified and the banner goes.
+      ben.debugSuppressPqList = PqListSuppression.none;
+      await linkDevice(ben, 'tablet');
+      await waitUntil(
+        () => alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
+        what: "Ben's genuine signature taken over the forged one",
+      );
+      await waitUntil(
+        () => alice.pqListAlerts[ben.myRid] == null,
+        what: 'the next claim, met, clears the banner',
+      );
+      expect(await heldPqVersion(alice, ben.myRid), lessThan(99));
+    } finally {
+      pinging = false;
+      await pings;
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

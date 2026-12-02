@@ -4330,15 +4330,17 @@ once per contact per list version.
 A receiver MUST:
 
 * check that `acct` is the account key it holds for that contact;
-* refuse a `ver` lower than one it has already accepted. The reference
-  client holds the highest `ver` it has stored, verified or not, and from
-  4.9.2 takes a claim as met by it: so a device on the contact's own list —
-  one stolen, or their own app changed — can send a signature with a `ver`
-  above any their account has signed, and from then on every genuine one is
-  refused as lower, their list stays classical here, and nothing is
-  reported, revoking that device undoing none of it. That needs one of
-  their own devices, which can speak for them already; holding a claim to
-  the highest *verified* version instead is for the release after 4.9.2;
+* refuse a `ver` lower than one it has already accepted, and hold a claim
+  to the highest *verified* version rather than the highest received (THREAT_MODEL
+  R3). The reference client, from the release after 4.9.2, always takes a
+  signature that verifies over the list it holds against the contact's
+  established key; one that does not is taken only at a `ver` the list can
+  be at — the list held, or a later one a device of theirs has claimed
+  (§7.7a) — and one held above that holds no genuine one back and meets no
+  claim. Through 4.9.2 it held the highest `ver` stored, verified or not,
+  and took a claim as met by it, so a signature sent by one of their own
+  devices at a `ver` above any their account had signed left every genuine
+  one refused as lower and their list classical, with nothing reported;
 * **store it even when it cannot yet be verified.** The contact's account
   ML‑DSA key arrives on its own independent schedule (§18.2) and may not be
   here yet. Discarding an early signature would make the two schedules depend
@@ -4408,7 +4410,7 @@ of one whose account had drawn a new post‑quantum key. At a start the
 reference client drops a stored report it would not raise itself: one over
 a contact whose key nothing here commits to, or one where a signature is
 held at or above the highest list version any device of theirs has claimed
-(§7.7a). The first can be a report an earlier build made of a signature
+(§7.7a), and not above the list held or that version. The first can be a report an earlier build made of a signature
 really withheld; it is made again once something commits to their key, if
 the signature is still missing then. The list stays `classical`
 throughout: nothing is ever accepted on the strength of a claim. A claim is
