@@ -1,0 +1,15 @@
+# Reviewed osv-scanner ignores. CI (ci.yml, "Dependency audit") fails on an
+# advisory of any severity; this file is the only way past one.
+#
+# Each entry needs all three keys, and CI rejects one that lacks them:
+#   id              the advisory id (GHSA-..., CVE-..., OSV-...)
+#   reason          why it cannot be fixed yet, and the tracking issue or PR
+#   effectiveUntil  expiry date, at most 90 days out. After it, the
+#                   advisory fails the audit again.
+#
+# Add an entry in its own reviewed PR, never alongside the change it unblocks.
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# effectiveUntil = 2027-02-28
+# reason = "No fixed release yet; tracked in #NN."
