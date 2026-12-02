@@ -662,6 +662,41 @@ const canonicalUrl = (path) => `${ORIGIN}${path === '/' ? '/' : path}`;
 // preview cannot claim something the page does not.
 const SHARE_ALT = 'Z. A messenger whose server has nothing worth taking.';
 
+// Organization and SoftwareApplication, on the three pages a person looks up
+// (home, about, download). Every value is already stated on the site: the
+// name Z, this origin, the Play listing, and the publisher. Nothing else.
+//
+// The element is <script type="application/ld+json">, a data block, not a
+// script. HTML's "prepare the script element" returns when the type is not
+// classic, module, importmap or speculationrules — before it consults
+// Content-Security-Policy — so script-src 'none' does not apply and is not
+// loosened. Loosening it ('unsafe-inline', a nonce, a hash of an executable
+// script) would let an inline script run, which is what the no-script tests
+// exist to prevent. /i and /c get no block: a data block is still a script
+// tag, and those two pages are held to having none. `<` is escaped so the
+// JSON cannot close the element.
+const JSON_LD_PATHS = new Set(['/', '/about', '/download']);
+const JSON_LD = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      name: 'Secured Cyber Solutions Limited',
+      url: ORIGIN,
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: 'Z',
+      url: ORIGIN,
+      installUrl: PLAY,
+      publisher: {
+        '@type': 'Organization',
+        name: 'Secured Cyber Solutions Limited',
+      },
+    },
+  ],
+}).replace(/</g, '\\u003c');
+
 const page = (path, title, description, body) => `<!doctype html>
 <html lang="en">
 <head>
@@ -688,7 +723,7 @@ const page = (path, title, description, body) => `<!doctype html>
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
 <meta name="twitter:image" content="${ORIGIN}/og.png">
-<meta name="twitter:image:alt" content="${SHARE_ALT}">
+<meta name="twitter:image:alt" content="${SHARE_ALT}">${JSON_LD_PATHS.has(path) ? `\n<script type="application/ld+json">${JSON_LD}</script>` : ''}
 <title>${title}</title>
 <style>${STYLE}</style>
 </head>
@@ -1550,8 +1585,9 @@ const INVITE_HTML = page(
  * Unlisted, like /i: a link is something somebody published, not a place to
  * browse to. The code is in the fragment, which no browser sends, so this is
  * the same page for every link, and no script on it could read the code even
- * if one were added (none is: the site has no scripts, which
- * server/test/pages.test.js holds over every route). No build's Android
+ * if one were added (none is: /c and /i have no script tag, which
+ * server/test/pages.test.js holds; the JSON-LD blocks elsewhere are data
+ * the browser does not run). No build's Android
  * filter claims /c yet — the release that turns links on adds it — so this
  * is what a tap opens until then, and what a build too old to read a link
  * opens after: it says to open the link in Z, or update Z, and paste it there.

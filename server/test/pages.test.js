@@ -521,11 +521,25 @@ test('17.4 (1): /i and /i/ both serve the invite page, like every other route',
 
 test('17.4 (2): nothing on the site can read an invite fragment, and the relay never reflects one',
   async () => {
-    // No page has a script, so no page can read location.hash — asserted over
-    // every route rather than just /i, because the guarantee is only worth
-    // having if it cannot be lost by someone adding a script elsewhere later.
+    // No page has an executable script, so no page can read location.hash —
+    // asserted over every route rather than just /i, because the guarantee
+    // is only worth having if it cannot be lost by someone adding a script
+    // elsewhere later. A JSON-LD data block is not executed (HTML returns
+    // before the CSP check). Only the documents for /, /about and /download
+    // carry one — including /index.html and the trailing-slash aliases,
+    // which are the same HTML — and /i and /c are still held to no script
+    // tag at all.
+    const jsonLdHtml = new Set(['/', '/about', '/download'].map((p) => ROUTES.get(p)));
     for (const [path, html] of ROUTES) {
-      assert.ok(!/<script/i.test(html), `${path} has a script tag`);
+      const tags = [...html.matchAll(/<script\b([^>]*)>/gi)];
+      if (jsonLdHtml.has(html)) {
+        assert.strictEqual(tags.length, 1, `${path} should carry exactly one JSON-LD block`);
+        assert.match(tags[0][1], /^\s*type="application\/ld\+json"\s*$/);
+      } else {
+        assert.strictEqual(tags.length, 0, `${path} has a script tag`);
+      }
+      assert.ok(!/<script(?![^>]*\btype="application\/ld\+json")/i.test(html),
+        `${path} has an executable script tag`);
       assert.ok(!/\son[a-z]+=/i.test(html), `${path} has an inline event handler`);
       assert.ok(!/javascript:/i.test(html), `${path} has a javascript: URL`);
       assert.ok(
@@ -548,6 +562,53 @@ test('17.4 (2): nothing on the site can read an invite fragment, and the relay n
       'the 404 body must be a constant: anything built from the request could carry an invite'
     );
   });
+
+test('JSON-LD on /, /about and /download parses, and /i and /c have no script', async () => {
+  // script-src stays 'none'. The data block is not an executable script, so
+  // the policy does not have to allow one.
+  const homeHeaders = await getWithHeaders('/');
+  const csp = homeHeaders.headers['content-security-policy'];
+  // style-src keeps 'unsafe-inline' for the pages' own stylesheet. script-src
+  // stays exactly 'none': the data block does not need an exception.
+  const scriptSrc = /(?:^|;)\s*script-src\s+([^;]+)/.exec(csp);
+  assert.ok(scriptSrc, csp);
+  assert.strictEqual(scriptSrc[1].trim(), "'none'");
+
+  const expected = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        name: 'Secured Cyber Solutions Limited',
+        url: 'https://www.zmessengers.com',
+      },
+      {
+        '@type': 'SoftwareApplication',
+        name: 'Z',
+        url: 'https://www.zmessengers.com',
+        installUrl: PLAY_URL,
+        publisher: {
+          '@type': 'Organization',
+          name: 'Secured Cyber Solutions Limited',
+        },
+      },
+    ],
+  };
+  let raw;
+  for (const path of ['/', '/about', '/download']) {
+    const r = await get(path);
+    const blocks = [...r.body.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    assert.strictEqual(blocks.length, 1, path);
+    assert.deepStrictEqual(JSON.parse(blocks[0][1]), expected);
+    if (raw === undefined) raw = blocks[0][1];
+    else assert.strictEqual(blocks[0][1], raw, `${path} JSON-LD differs from /`);
+  }
+
+  for (const path of ['/i', '/i/', '/c', '/c/']) {
+    const r = await get(path);
+    assert.ok(!/<script/i.test(r.body), `${path} has a script tag`);
+  }
+});
 
 test('17.4 (3): the invite page links to Play and to how-it-works, and the route text stays unique',
   async () => {
