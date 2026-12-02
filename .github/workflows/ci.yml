@@ -105,33 +105,17 @@ jobs:
       # osv-scanner fails on an advisory of any severity, and that stays.
       # It has no severity threshold, and filtering its output by CVSS would
       # silently pass advisories that carry no score. An advisory that cannot
-      # be fixed yet goes in osv-scanner.toml as a reviewed, expiring ignore;
-      # this step rejects an entry without an id, a reason, or an
-      # effectiveUntil date at most 90 days out.
+      # be fixed yet goes in osv-scanner.toml as a reviewed, expiring ignore.
+      # tool/check_osv_ignores.py is an allowlist: only [[IgnoredVulns]]
+      # (exact case) entries with exactly id, reason and a plain-date
+      # effectiveUntil at most 90 days out. Anything else osv-scanner would
+      # honour, such as [[PackageOverrides]] ignore = true or a lowercase
+      # [[ignoredvulns]], fails here. Its tests run first.
       - name: Check the osv-scanner ignore file
         run: |
-          python3 - <<'PY'
-          import datetime, sys, tomllib
-          with open("osv-scanner.toml", "rb") as f:
-              entries = tomllib.load(f).get("IgnoredVulns", [])
-          today = datetime.date.today()
-          limit = today + datetime.timedelta(days=90)
-          bad = 0
-          for e in entries:
-              vid = e.get("id")
-              until = e.get("effectiveUntil")
-              reason = str(e.get("reason", "")).strip()
-              if not vid or not reason or not isinstance(until, datetime.date):
-                  print(f"::error::ignore entry {vid!r} needs id, reason and effectiveUntil")
-                  bad = 1
-              elif until > limit:
-                  print(f"::error::ignore for {vid} runs to {until}; the limit is 90 days ({limit})")
-                  bad = 1
-              elif until < today:
-                  print(f"::warning::ignore for {vid} expired on {until} and no longer applies")
-          print(f"{len(entries)} reviewed ignore(s)")
-          sys.exit(bad)
-          PY
+          set -eu
+          python3 tool/test_check_osv_ignores.py
+          python3 tool/check_osv_ignores.py osv-scanner.toml
       - name: osv-scanner on the lockfiles
         run: |
           osv-scanner scan source \
