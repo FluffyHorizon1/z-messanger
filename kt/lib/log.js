@@ -125,12 +125,13 @@ function sign(privateKey, data) {
   return crypto.sign(null, data, privateKey);
 }
 
+// The one signature rule (PROTOCOL §21.4) for every signature the log checks,
+// not whatever crypto.verify makes of a key or R of small order, which is not
+// the same on every Node runtime. `handles.verifyStrict` states the rule in
+// bytes first, so the answer does not depend on the runtime. An honest key and
+// signature always pass it.
 function verify(rawPub, data, sig) {
-  try {
-    return crypto.verify(null, data, publicKeyFromRaw(rawPub), sig);
-  } catch {
-    return false;
-  }
+  return handles.verifyStrict(rawPub, data, sig);
 }
 
 // --- The bytes -----------------------------------------------------------------
@@ -803,6 +804,13 @@ class KtLog {
     this._sth = null;
     /** Index of the first entry that carried a signature, or null. */
     this._signedFrom = null;
+    /**
+     * Indices of replayed entries whose signature the one rule refuses because
+     * the key or R is a point of small order — under such a key a signature is
+     * no evidence of anything. Settled against the signed head at the end of
+     * the replay (`_settleRuleRefused`).
+     */
+    this._ruleRefused = [];
     /** The `ts` of the last head written to the store, or null. */
     this._recordedTs = null;
     // When this start began — before the replay, which at a few hundred
@@ -888,6 +896,7 @@ class KtLog {
       );
     }
     const last = this.store.readHead();
+    if (!last) this._settleRuleRefused(0);
     if (!last) {
       // No head: a new log, or a file from before the head existed
       // (2026-09-13), or a head somebody removed. KT_MIN_SIZE is the floor
@@ -926,6 +935,7 @@ class KtLog {
           'the file is not a prefix of the history this key has already committed to'
       );
     }
+    this._settleRuleRefused(last.size);
     if (this.readOnly) {
       // A tool asking whether the file replays. The head's signatures are the
       // log's business, at its next start, and so is writing one.
@@ -1092,7 +1102,7 @@ class KtLog {
    * and appending an unsigned line after that — the forgery — is refused by
    * the entry that precedes it rather than by anything about itself.
    */
-  _checkSignature(entry) {
+  _checkSignature(entry, replaying = false) {
     if (!entry.sig) {
       if (this._boundary !== undefined && entry.index >= this._boundary) {
         throw new Error(`entry ${entry.index}: no signature at or past the recorded boundary ${this._boundary}`);
@@ -1106,8 +1116,60 @@ class KtLog {
       return;
     }
     const ok = verify(entry.acct, publishInput(entry), entry.sig);
-    if (!ok) throw new Error(`entry ${entry.index}: the signature is not the account key's over this publish`);
+    if (!ok) {
+      // A line written before the rule was applied in bytes on every runtime
+      // may sit under a key (or an R) the rule refuses; no live publish can
+      // now. Replay does not throw for it here: whether it may stay depends on
+      // whether a signed head already covers it, which is known only after the
+      // replay (`_settleRuleRefused`). Anything else that fails is a bad line.
+      if (replaying && this._refusedByRuleOnly(entry)) this._ruleRefused.push(entry.index);
+      else throw new Error(`entry ${entry.index}: the signature is not the account key's over this publish`);
+    }
     if (this._signedFrom === null) this._signedFrom = entry.index;
+  }
+
+  /** Whether [entry]'s key or R is one the strong-key rule refuses (§21.4): no signature under it proves anything. */
+  _refusedByRuleOnly(entry) {
+    const { acct, sig } = entry;
+    if (!Buffer.isBuffer(acct) || acct.length !== 32 || !Buffer.isBuffer(sig) || sig.length !== 64) return false;
+    return !handles.strongEdKey(acct) || !handles.strongEdKey(sig.subarray(0, 32));
+  }
+
+  /**
+   * What replay does with an entry the one rule refuses (see `_checkSignature`).
+   *
+   * The log is append-only and every signed head commits to a root over ALL
+   * its entries, so an entry cannot be skipped or dropped: the root would
+   * stop matching and the log would be refused for forking. An entry that the
+   * signed head at [coveredSize] already covers stays: the head, signed by
+   * this log's key, vouches for its content, and a signature under a key of
+   * small order proves nothing either way. The log starts and serves it, and
+   * says so on the operational log, once per entry (the first twenty, then a
+   * count). No new publish is accepted under such a key, and a client that
+   * applies the rule refuses the entry as well.
+   *
+   * An entry NOT covered by a signed head — past the head, or in a file with
+   * no head — is a line nothing has vouched for, and under such a key anyone
+   * could have written it: the log refuses to start, naming the entry, as it
+   * does for any line it cannot vouch for. The recovery is in
+   * docs/SELF_HOSTING.md: cut the file back to the head's size and start.
+   */
+  _settleRuleRefused(coveredSize) {
+    const open = this._ruleRefused.filter((i) => i >= coveredSize);
+    if (open.length > 0) {
+      throw new Error(
+        `entry ${open[0]}: signed under a key or R the signature rule refuses, and no signed head covers it ` +
+          `(the last head covers ${coveredSize} entries): refusing to start. ` +
+          `Recovery: stop the log, truncate the entries file back to the head's size (${coveredSize} lines) and start it again`
+      );
+    }
+    for (const i of this._ruleRefused.slice(0, 20)) {
+      console.warn(
+        `z-kt: entry ${i} is signed under a key the signature rule refuses; kept because the signed head at size ${coveredSize} covers it, ` +
+          'and no new publish is accepted under that key'
+      );
+    }
+    if (this._ruleRefused.length > 20) console.warn(`z-kt: ${this._ruleRefused.length - 20} more entries kept the same way`);
   }
 
   /**
@@ -1158,7 +1220,7 @@ class KtLog {
     }
     if (!labelFor(entry.acct).equals(entry.label)) throw new Error(`entry ${entry.index}: label does not match account`);
     if (!sha256(entry.value).equals(entry.valueHash)) throw new Error(`entry ${entry.index}: value hash does not match value`);
-    this._checkSignature(entry);
+    this._checkSignature(entry, replaying);
     const prev = this.latest(entry.label);
     if (prev && !(entry.version > prev.version)) {
       throw new Error(`entry ${entry.index}: version ${entry.version} does not exceed ${prev.version}`);

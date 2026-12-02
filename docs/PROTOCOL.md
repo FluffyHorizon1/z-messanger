@@ -6303,6 +6303,12 @@ a code's, a request's, a certificate's, a list's, a pairing hello's (§2.3,
 and S = 0, which the Dart verifier took under a key of small order over any
 message, verifies at no client.
 
+The relay (§12.1 authentication, §12.7 `ikey`) and the transparency log (every
+signature it checks, §19) hold what they verify to the same rule. They state
+it in bytes — strong key, S below L, R strong — before calling OpenSSL, so that the
+answer is the same on every runtime and does not depend on the runtime's own
+`crypto.verify`.
+
 An accepted entry makes `(v, record)` the label's state: its owner, its
 `rc`, its introduction keys and its difficulty. The rule compares `owner`
 and `rc`, never `intro` or `xintro`, which an update may change freely. Changing the owner is a
