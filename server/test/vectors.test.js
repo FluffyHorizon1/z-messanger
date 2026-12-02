@@ -7,6 +7,9 @@
 // Dart library and this file agree on every vector, the spec is implementable
 // from the document alone — which is the point of Phase 5.1.
 //
+// The exception is the crafted handle signatures. The relay does not verify
+// handle-log entries; kt's verifyStrict does, and that check calls it.
+//
 // Run: `npm test` (from server/). Requires Node >= 20 (Ed25519, X25519, HKDF
 // and chacha20-poly1305 are all built in; XChaCha20 is derived below).
 
@@ -15,6 +18,10 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+// The relay does not verify handle-log entries. The handle log does, in
+// kt's verifyStrict. Used for the crafted signatures below; the rest of
+// this file still reimplements §21.4 on its own.
+const { verifyStrict } = require('../../kt/lib/handles');
 
 const VECTORS_DIR = path.join(__dirname, '..', '..', 'docs', 'vectors', 'v1');
 const load = (name) => JSON.parse(fs.readFileSync(path.join(VECTORS_DIR, `${name}.json`), 'utf8'));
@@ -2273,7 +2280,7 @@ function applyHandleEntry(state, e) {
   return { label: e.label, v: e.v, owner: r.owner, rc: r.rc, intro: r.intro, pow: r.pow };
 }
 
-test('handles: every entry\'s bytes, and the owner rule over every history, from §21.4 alone', () => {
+test('handles: every entry\'s bytes, and the owner rule over every history; kt verifyStrict refuses a crafted signature', () => {
   const v = loadHd('handles');
   // The strong-key lists the record rules give are the small-order points'
   // own, and OpenSSL's X25519 refuses to agree with each u.
@@ -2294,18 +2301,12 @@ test('handles: every entry\'s bytes, and the owner rule over every history, from
     const pi = cat(utf8('z-handle-publish-v1:'), entry.label, u64be(e.v), sha256(entry.value));
     assert.equal(hex(pi), e.publish_input, e.name);
     if (e.sig_made) {
-      // Made by the signer's key to show what §21.4's one rule refuses: R of
-      // small order (the identity), or S not below L. The strict rule refuses
-      // both on those checks alone. What OpenSSL's verify returns for an
-      // identity-R signature changed between Node 22 and Node 24, and the
-      // production image is node:26-alpine, so the verdict is the rule's.
-      const rPoint = entry.sig.subarray(0, 32);
-      const s = entry.sig.subarray(32);
-      assert.ok(
-        !strongEd(rPoint) || !(leBig(s) < ED_L),
-        `${e.name}: the relay's rule refuses it before OpenSSL is asked`,
-      );
-      assert.equal(edStrict(pubOf[e.signer], pi, entry.sig), false, `${e.name}: refused by the one rule`);
+      // Made by the signer's key so §21.4 refuses it: R of small order (the
+      // identity), or S not below L. The relay does not check handle-log
+      // entries. kt's verifyStrict does, and it refuses these before OpenSSL
+      // is asked. Node 24 and 26 reject an identity-R signature that Node
+      // 22's verify accepts, so the verdict is verifyStrict, not crypto.verify.
+      assert.equal(verifyStrict(pubOf[e.signer], pi, entry.sig), false, `${e.name}: kt verifyStrict refuses it`);
     } else {
       assert.ok(edStrict(pubOf[e.signer], pi, entry.sig), `${e.name}: signed by ${e.signer}`);
     }
