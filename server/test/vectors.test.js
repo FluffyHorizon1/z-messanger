@@ -2294,10 +2294,18 @@ test('handles: every entry\'s bytes, and the owner rule over every history, from
     const pi = cat(utf8('z-handle-publish-v1:'), entry.label, u64be(e.v), sha256(entry.value));
     assert.equal(hex(pi), e.publish_input, e.name);
     if (e.sig_made) {
-      // Made by the signer's key to show what §21.4's one rule refuses; R the
-      // identity is one OpenSSL alone would take.
+      // Made by the signer's key to show what §21.4's one rule refuses: R of
+      // small order (the identity), or S not below L. The strict rule refuses
+      // both on those checks alone. What OpenSSL's verify returns for an
+      // identity-R signature changed between Node 22 and Node 24, and the
+      // production image is node:26-alpine, so the verdict is the rule's.
+      const rPoint = entry.sig.subarray(0, 32);
+      const s = entry.sig.subarray(32);
+      assert.ok(
+        !strongEd(rPoint) || !(leBig(s) < ED_L),
+        `${e.name}: the relay's rule refuses it before OpenSSL is asked`,
+      );
       assert.equal(edStrict(pubOf[e.signer], pi, entry.sig), false, `${e.name}: refused by the one rule`);
-      assert.equal(edOk(pubOf[e.signer], pi, entry.sig), e.sig_made === 'identity_r', `${e.name}: what OpenSSL alone says`);
     } else {
       assert.ok(edStrict(pubOf[e.signer], pi, entry.sig), `${e.name}: signed by ${e.signer}`);
     }
