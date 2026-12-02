@@ -22,7 +22,7 @@ dependencies:
   # 0.4.1's. The next one need not be. protocol/pubspec.lock is committed so
   # the pin cannot drift in CI; Dependabot is told not to bump this package.
   # Move this pin and both lockfiles together.
-  pqcrypto: 0.4.1
+  pqcrypto: 0.4.5
 
 dev_dependencies:
   lints: ^6.1.0
