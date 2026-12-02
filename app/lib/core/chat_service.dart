@@ -3415,6 +3415,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
     _sealKeys.remove(rid);
     _deviceAssurance.remove(rid);
+    _pqListNext.remove(rid);
     _devListCoversKeys.remove(rid);
     _verification.remove(rid);
     // ADR 0028: and the receipts owed to them. Dropped before the sweep
@@ -16487,6 +16488,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     }
   }
 
+  /// Test-only: the list version this device's messages claim (§7.7a), in
+  /// place of its own, to model a device claiming a list it never received.
+  @visibleForTesting
+  int? debugListClaimVersion;
+
   /// Test-only: model a network attacker dropping the signature (§18.9).
   PqListSuppression debugSuppressPqList = PqListSuppression.none;
 
@@ -16502,6 +16508,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// Which list version we have sent each contact (§18.9), in memory so the
   /// outbound decoration costs nothing. Loaded once at startup.
   final Map<String, int> _dlpqSent = {};
+
+  /// R3 (§18.9): a contact's list signature for a list version this device
+  /// does not hold yet, kept BESIDE the one held while that one verifies, and
+  /// taken in its place once the list it covers installs and it verifies
+  /// over it ([_promotePqListNext]). In memory only: one lost with a restart
+  /// is asked for again, as any missing signature is ([_observePqListClaim]).
+  final Map<String, ({int version, String raw})> _pqListNext = {};
   final Map<String, DateTime> _pqMissingSince = {};
   static const int _maxPqListRequests = 3;
 
@@ -16563,8 +16576,33 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // here, or one a device of theirs has claimed ([_pqListReach]). Through
     // 4.9.2 any held signature met the claim, so one sent at a version above
     // any their account had signed silenced it for good.
-    if (held >= claimed &&
-        held <= _pqListReach(await vault.kvGet('cdev_$rid'), rid)) {
+    //
+    // R3: a signature kept beside the held one for a list still on its way
+    // ([_pqListNext]) counts as arrived, as one held at that version did.
+    // And where it can be checked here — their key established and not in
+    // question, and the list it covers held — one held at exactly the
+    // version of that list meets the claim only if it verifies: one that
+    // does not is not the signature they sent, and is asked for again.
+    final list = _parseDeviceList(await vault.kvGet('cdev_$rid'));
+    final reach = await _pqListReach(list, rid);
+    var have = held;
+    final next = _pqListNext[rid];
+    if (next != null && next.version > reach) {
+      // Over a list no device of theirs claims any longer: not on its way.
+      _pqListNext.remove(rid);
+    } else if (next != null && next.version > have) {
+      have = next.version;
+    }
+    var met = have >= claimed && have <= reach;
+    if (met &&
+        contact.pqPub != null &&
+        !contact.pqMismatch &&
+        list != null &&
+        have == list.version &&
+        deviceAssuranceWith(rid) != DeviceAssurance.hybrid) {
+      met = false;
+    }
+    if (met) {
       _pqMissingSince.remove(rid);
       _pqReqSent.remove(rid);
       if (pqListAlerts.remove(rid) != null) {
@@ -16656,71 +16694,201 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     if (base64Encode(sig.accountEdPub) != base64Encode(contact.accountEd)) {
       return; // not this contact's account
     }
-    if (!await _mayHoldPqListSignature(contact, sig)) return;
-    await vault.kvPut('cdev_pq_${contact.rid}', raw, sensitive: false);
-    await vault.kvPut(
-      'cdev_pq_ver_${contact.rid}',
-      '${sig.version}',
-      sensitive: false,
-    );
-    await _refreshDeviceAssurance(contact.rid);
+    final rid = contact.rid;
+    // R3: judged and written as one step per contact, so two signatures read
+    // at once — from two of their devices, say — cannot both pass the check
+    // and leave one's signature beside the other's version.
+    await _withLock(_pqSigLock(rid), () async {
+      switch (await _pqListSignatureFate(contact, sig)) {
+        case _PqSigFate.refuse:
+          return;
+        case _PqSigFate.next:
+          // Of two for lists not held yet, the one nearer the list held is
+          // kept: it is the next to install. Any other is asked for again
+          // once its own list is held, if it is still missing then.
+          final kept = _pqListNext[rid];
+          if (kept != null && sig.version > kept.version) return;
+          _pqListNext[rid] = (version: sig.version, raw: raw);
+          return;
+        case _PqSigFate.hold:
+          await vault.kvPut('cdev_pq_$rid', raw, sensitive: false);
+          await vault.kvPut(
+            'cdev_pq_ver_$rid',
+            '${sig.version}',
+            sensitive: false,
+          );
+          final kept = _pqListNext[rid];
+          if (kept != null && kept.version <= sig.version) {
+            _pqListNext.remove(rid);
+          }
+          await _refreshDeviceAssurance(rid);
+      }
+    });
+  }
+
+  static String _pqSigLock(String rid) => 'pqsig:$rid';
+
+  static SignedDeviceList? _parseDeviceList(String? listJson) {
+    if (listJson == null) return null;
+    try {
+      return SignedDeviceList.fromJson(
+        (jsonDecode(listJson) as Map).cast<String, Object?>(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// R3 (§18.9): the routing ids whose list claims (§7.7a) count towards
+  /// [_pqListReach] — the devices on the list held for [rid], and [rid]
+  /// itself. A device that has left their list speaks for it no longer.
+  static Future<Set<String>> _pqClaimDevices(
+    SignedDeviceList? list,
+    String rid,
+  ) async =>
+      {rid, if (list != null) ...await list.routingIds()};
+
+  /// R3 (§18.9): a signature kept beside the held one ([_pqListNext]) for
+  /// the list just installed for [contact] takes the held one's place if it
+  /// verifies over it; one for this version or an earlier one that does not
+  /// is dropped, and asked for again by the next claim. Under the same lock
+  /// as [_onPqListSignature].
+  Future<void> _promotePqListNext(
+    Contact contact,
+    SignedDeviceList list,
+  ) async {
+    final rid = contact.rid;
+    if (!_pqListNext.containsKey(rid)) return;
+    await _withLock(_pqSigLock(rid), () async {
+      final kept = _pqListNext[rid];
+      if (kept == null || kept.version > list.version) return;
+      _pqListNext.remove(rid);
+      final key = contact.pqPub;
+      if (key == null || kept.version != list.version) return;
+      try {
+        final sig = HybridDeviceListSignature.fromJson(
+          (jsonDecode(kept.raw) as Map).cast<String, Object?>(),
+        );
+        if (!await sig.verifies(list, key)) return;
+      } catch (_) {
+        return;
+      }
+      await vault.kvPut('cdev_pq_$rid', kept.raw, sensitive: false);
+      await vault.kvPut('cdev_pq_ver_$rid', '${kept.version}',
+          sensitive: false);
+    });
   }
 
   /// R3 (§18.9): the highest version [rid]'s list can be at as far as this
-  /// device knows — the list held for them ([listJson], version 1 when none
-  /// is), or a later one a device of theirs has claimed (§7.7a). A list
-  /// signature above it is over a list no device of theirs has said exists.
-  int _pqListReach(String? listJson, String rid) {
-    var reach = 1;
-    if (listJson != null) {
-      try {
-        reach = SignedDeviceList.fromJson(
-          (jsonDecode(listJson) as Map).cast<String, Object?>(),
-        ).version;
-      } catch (_) {}
-    }
-    for (final c in (_contactClaims[rid] ?? const {}).values) {
-      if (c.mx > reach) reach = c.mx;
+  /// device knows — the list held for them ([list], version 1 when none is),
+  /// or a later one a device on that list ([_pqClaimDevices]) claims now
+  /// (§7.7a): its latest claim, not the highest it ever made, so a version
+  /// it has stopped claiming no longer counts. A list signature above it is
+  /// over a list no device of theirs says exists.
+  Future<int> _pqListReach(SignedDeviceList? list, String rid) async {
+    var reach = list?.version ?? 1;
+    final claims = _contactClaims[rid];
+    if (claims == null || claims.isEmpty) return reach;
+    final devices = await _pqClaimDevices(list, rid);
+    for (final e in claims.entries) {
+      if (devices.contains(e.key) && e.value.v > reach) reach = e.value.v;
     }
     return reach;
   }
 
-  /// R3 (§18.9): whether [sig], an inbound list signature from [contact],
-  /// may take the place of the one held for them. A claim is held to what
-  /// can be verified, not to the highest version received:
+  /// R3 (§18.9): what becomes of [sig], an inbound list signature from
+  /// [contact]. A claim is held to what can be verified, not to the highest
+  /// version received:
   ///   * one that verifies now — over the list held, against their
-  ///     established key — always may;
-  ///   * otherwise, while the one held is at a version their list can be at
-  ///     ([_pqListReach]), a lower one is refused as a replay, as before, and
-  ///     so is one above that reach: it covers a list no device of theirs
-  ///     has said exists. One for an update still on its way, which their
-  ///     devices claim, is kept;
-  ///   * one held above that reach holds nothing back: anything may replace
-  ///     it, and it meets no claim ([_observePqListClaim]).
-  /// Through 4.9.2 the highest received was kept, verified or not, so a
-  /// device of theirs could send one at a version above any their account
-  /// had signed, and every genuine signature after it was refused as older.
-  Future<bool> _mayHoldPqListSignature(
+  ///     established key — is held ([_PqSigFate.hold]);
+  ///   * while the one held verifies, one that does not never takes its
+  ///     place. One for a later list, within [_pqListReach] — an update
+  ///     still on its way — is kept beside it ([_PqSigFate.next]) until that
+  ///     list installs ([_promotePqListNext]); any other is refused;
+  ///   * otherwise — nothing held can be checked here: their key not
+  ///     established, the list not held, or the one held not verifying (a key
+  ///     their account has since replaced) — a lower version is refused as a
+  ///     replay, and so is one above that reach. One held above that reach
+  ///     holds nothing back: anything may replace it.
+  Future<_PqSigFate> _pqListSignatureFate(
     Contact contact,
     HybridDeviceListSignature sig,
   ) async {
     final rid = contact.rid;
-    if (await vault.kvGet('cdev_pq_$rid') == null) return true;
-    final listJson = await vault.kvGet('cdev_$rid');
+    final heldRaw = await vault.kvGet('cdev_pq_$rid');
+    if (heldRaw == null) return _PqSigFate.hold;
+    final list = _parseDeviceList(await vault.kvGet('cdev_$rid'));
+    final reach = await _pqListReach(list, rid);
     final key = contact.pqPub;
-    if (key != null && listJson != null) {
+    if (key != null && list != null) {
       try {
-        final list = SignedDeviceList.fromJson(
-          (jsonDecode(listJson) as Map).cast<String, Object?>(),
-        );
-        if (await sig.verifies(list, key)) return true;
+        if (await sig.verifies(list, key)) return _PqSigFate.hold;
       } catch (_) {}
+      var heldVerifies = false;
+      try {
+        heldVerifies = await HybridDeviceListSignature.fromJson(
+          (jsonDecode(heldRaw) as Map).cast<String, Object?>(),
+        ).verifies(list, key);
+      } catch (_) {}
+      if (heldVerifies) {
+        return sig.version > list.version && sig.version <= reach
+            ? _PqSigFate.next
+            : _PqSigFate.refuse;
+      }
     }
     final held =
         int.tryParse(await vault.kvGet('cdev_pq_ver_$rid') ?? '0') ?? 0;
-    final reach = _pqListReach(listJson, rid);
-    if (held > reach) return true;
-    return sig.version >= held && sig.version <= reach;
+    if (held > reach) return _PqSigFate.hold;
+    return sig.version >= held && sig.version <= reach
+        ? _PqSigFate.hold
+        : _PqSigFate.refuse;
+  }
+
+  /// Test seam: [raw] read from [rid] as a `dlpq` — as a device of theirs
+  /// sends it — without the ratchet, so a test can put two side by side.
+  @visibleForTesting
+  Future<void> debugReceivePqListSignature(String rid, String raw) async {
+    final contact = contacts[rid];
+    if (contact == null) return;
+    await _onPqListSignature(
+      contact,
+      InnerMessage(
+        kind: 'dlpq',
+        mid: newMessageId(),
+        ts: _now(),
+        data: {'sig': raw},
+      ),
+    );
+  }
+
+  /// Test seam: [_pqListReach] for [rid] as things stand.
+  @visibleForTesting
+  Future<int> debugPqListReach(String rid) async =>
+      _pqListReach(_parseDeviceList(await vault.kvGet('cdev_$rid')), rid);
+
+  /// Test seam: the version of the signature kept beside the held one for
+  /// [rid] ([_pqListNext]), if any.
+  @visibleForTesting
+  int? debugNextPqListVersion(String rid) => _pqListNext[rid]?.version;
+
+  /// Test seam: record a §7.7a list claim from [deviceRid], one of [rid]'s
+  /// devices, as if read from it, and keep it as claims are kept.
+  @visibleForTesting
+  Future<void> debugRecordClaim(String rid, String deviceRid, int v) async {
+    _recordClaim(
+      rid,
+      deviceRid,
+      InnerMessage(
+        kind: 'text',
+        mid: newMessageId(),
+        ts: _now(),
+        data: {
+          'dl': {'v': v, 'h': b64(Uint8List(16))},
+        },
+      ),
+      outOfOrder: false,
+    );
+    await _saveClaims(rid);
   }
 
   final Map<String, DeviceAssurance> _deviceAssurance = {};
@@ -17196,7 +17364,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       // When it arrived: the transparency grace period runs from here.
       await vault.kvPut('cdev_at_$rid', '${_now()}', sensitive: false);
       // A new list is classical until a signature over THIS version arrives
-      // (§18.9); the one we hold, if any, is for an older set.
+      // (§18.9); the one we hold, if any, is for an older set — unless the
+      // one for this version came first and was kept beside it (R3).
+      await _promotePqListNext(contact, list);
       await _refreshDeviceAssurance(rid, notify: false);
       // A list of theirs refused for naming a device held elsewhere is
       // superseded by this one, which names none.
@@ -18593,24 +18763,30 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     final stored = await get('cdl_claims_$rid');
     if (held <= 0 || stored == null) return false;
     var claimed = 0;
+    final devices =
+        await _pqClaimDevices(_parseDeviceList(await get('cdev_$rid')), rid);
     try {
-      for (final v in (jsonDecode(stored) as Map).values) {
-        final mx = (v as Map)['mx'];
+      for (final e in (jsonDecode(stored) as Map).entries) {
+        if (!devices.contains(e.key)) continue; // R3: off their list now
+        final mx = (e.value as Map)['mx'];
         if (mx is num && mx.toInt() > claimed) claimed = mx.toInt();
       }
     } catch (_) {
       return false;
     }
     // R3: a signature held above any version their list can be at — the
-    // list held, or the highest claimed — meets no claim ([_pqListReach]).
-    var listed = 1;
-    final listJson = await get('cdev_$rid');
-    if (listJson != null) {
-      try {
-        listed = SignedDeviceList.fromJson(
-          (jsonDecode(listJson) as Map).cast<String, Object?>(),
-        ).version;
-      } catch (_) {}
+    // list held, or the highest claimed by a device on it — meets no claim
+    // ([_pqListReach]); and one held at exactly the version of the list held
+    // meets it only if it verifies, where it can be checked here
+    // ([_observePqListClaim]). Assurance is computed before this runs.
+    final list = _parseDeviceList(await get('cdev_$rid'));
+    final listed = list?.version ?? 1;
+    if (list != null &&
+        c.pqPub != null &&
+        !c.pqMismatch &&
+        held == listed &&
+        deviceAssuranceWith(rid) != DeviceAssurance.hybrid) {
+      return false;
     }
     return claimed > 0 &&
         held >= claimed &&
@@ -18872,7 +19048,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       if (_withholdsClaimFrom(contact.rid)) {
         inner.data.remove('dl');
       } else {
-        inner.data['dl'] = {'v': v, 'h': h};
+        inner.data['dl'] = {'v': debugListClaimVersion ?? v, 'h': h};
       }
       final (pv, ph) = await _heldClaimFor(contact);
       inner.data['pdl'] = {'v': pv, 'h': ph};
@@ -20124,6 +20300,10 @@ int? firstIntValue(List<Map<String, Object?>> rows) {
 /// Why a post-quantum identity is being sent (§18.2); see
 /// `ChatService._offerPqIdentity`.
 enum _PqReason { volunteer, nudge, answer }
+
+/// R3 (§18.9): what becomes of an inbound list signature
+/// ([ChatService._pqListSignatureFate]).
+enum _PqSigFate { hold, next, refuse }
 
 /// What became of an attachment offer (PROTOCOL §7), wherever it arrived.
 enum _OfferFate {

@@ -646,10 +646,9 @@ void main() {
     await linkLaptop(ben);
     final deadline = DateTime.now().add(const Duration(seconds: 25));
     var n = 0;
-    while (int.parse(
-          await alice.vault.kvGet('cdev_pq_ver_${ben.myRid}') ?? '0',
-        ) <
-        3) {
+    // R3: it is kept beside the verified one for version 2, not in its
+    // place, until the list it covers installs.
+    while ((alice.debugNextPqListVersion(ben.myRid) ?? 0) < 3) {
       if (DateTime.now().isAfter(deadline)) {
         fail("Ben's signature over version 3 never reached Alice");
       }
@@ -657,9 +656,14 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     expect(
-      alice.deviceAssuranceWith(ben.myRid),
-      DeviceAssurance.classical,
+      await alice.heldContactListVersion(ben.myRid),
+      2,
       reason: 'the premise: the list it covers is not held yet',
+    );
+    expect(
+      alice.deviceAssuranceWith(ben.myRid),
+      DeviceAssurance.hybrid,
+      reason: 'and the list that is held stays post-quantum verified',
     );
     await claimPastTheGrace(alice, ben, 'claim');
     expect(
