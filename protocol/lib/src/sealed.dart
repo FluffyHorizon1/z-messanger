@@ -340,17 +340,15 @@ class SealedEnvelopeV2 {
   /// KEM ciphertext, or is not a `zs2.` envelope at all.
   ///
   /// **Not constant-time, and that is why `zs2.` is off.** Decapsulation
-  /// here is `pqcrypto` 0.4.1's ([SealingKey.decapsulate]): it branches on
-  /// secret coefficients when it decodes the message (`Indcpa._msgFromPoly`),
-  /// its re-encryption divides secret-dependent numerators by 2q when it
-  /// compresses (`Pack.compress`, the KyberSlash class), and Dart guarantees
-  /// nothing about the timing of what it compiles (THREAT_MODEL.md R43). A
-  /// sealing key lives as long as its device and decapsulates whatever
-  /// anyone addresses to its mailbox, and the relay sees when each envelope
-  /// is acknowledged: a timing leak here meets chosen ciphertexts. So no
-  /// client opens — or seals — `zs2.` until
-  /// upstream `pqcrypto` decapsulates in constant time (ADR 0033 decision 4,
-  /// 44.7). Even then a recovered sealing key reduces that device's envelopes
+  /// here is `pqcrypto` 0.4.5's ([SealingKey.decapsulate]). Upstream reports
+  /// hardening of secret-dependent arithmetic and still does not claim
+  /// constant-time operation; Dart guarantees nothing about the timing of
+  /// what it compiles (THREAT_MODEL.md R43). A sealing key lives as long as
+  /// its device and decapsulates whatever anyone addresses to its mailbox,
+  /// and the relay sees when each envelope is acknowledged. So no client
+  /// opens — or seals — `zs2.` until upstream `pqcrypto` decapsulates in
+  /// constant time (ADR 0033 decision 4, 44.7). Z's existing gates stay on.
+  /// Even then a recovered sealing key reduces that device's envelopes
   /// to `zs1.`'s protection, never below it.
   static Future<({String fromRid, String payload})?> open({
     required Uint8List myXSeed,

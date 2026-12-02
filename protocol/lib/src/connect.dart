@@ -1546,17 +1546,15 @@ class ConnectInviterV3 {
     }
     final ct = _kemMember(reply, 'ct', pqCtLength);
     final dh = await _dhOf(ephSeed, eph);
-    // pqcrypto 0.4.1 does not decapsulate in constant time, and that gates
-    // `zs2.` (44.7, ADR 0033 decision 4) but not this. What separates the two
-    // is how many ciphertexts one key ever meets. `zs2.`'s sealing key lives
-    // as long as the device and decapsulates whatever anyone addresses to its
-    // mailbox, with the relay timing every acknowledgement: the stream of
-    // chosen ciphertexts a KyberSlash-class leak is exploited with. This key
-    // was drawn for this invite and decapsulates exactly once — the first
+    // pqcrypto 0.4.5 does not claim constant-time decapsulation. Upstream
+    // reports hardening of secret-dependent arithmetic; Dart still gives no
+    // timing guarantee. That gates `zs2.` (44.7, ADR 0033 decision 4) but
+    // not this. What separates the two is how many ciphertexts one key ever
+    // meets. `zs2.`'s sealing key lives as long as the device and
+    // decapsulates whatever anyone addresses to its mailbox. This key was
+    // drawn for this invite and decapsulates exactly once — the first
     // reply's ciphertext, kept with K so a resumed run does not decapsulate
-    // again; [open] refuses a second — and goes with the invite. Whoever
-    // chose that ciphertext gets one measurement of a key that never
-    // decapsulates again.
+    // again; [open] refuses a second — and goes with the invite.
     final k = pqDecapsulate(kemSeed, ct);
     _peerEph = eph;
     _peerCommitment = commitment;

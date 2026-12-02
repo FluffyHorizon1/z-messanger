@@ -28,10 +28,12 @@ signature Z checks goes through `protocol/lib/src/ed25519_strict.dart`,
 ours and in scope, because the package's verifier compares points by x
 alone (PROTOCOL §0, §21.4). `package:pqcrypto` — every ML‑KEM‑768 and ML‑DSA‑65 operation Z performs
 — IS in scope, because it is the weakest link we know of: one publisher, pure
-Dart, unaudited, about ten months old, with secret‑dependent branches and
-divisions of the KyberSlash class; the vectors re‑derived by unrelated
-implementations (§7) check its answers, not its side channels, and `protocol/`
-pins the exact version the app ships (0.4.1). A short engagement that
+Dart, unaudited, about ten months old. Upstream 0.4.5 reports hardening of
+secret‑dependent arithmetic and still does not claim constant‑time operation;
+the vectors re‑derived by unrelated implementations (§7) check its answers,
+not its side channels, and `protocol/` pins the exact version the app ships
+(0.4.5). Z's existing gates that wait for constant‑time decapsulation upstream
+stay on. A short engagement that
 covers §4 in depth is more useful to us than a broad one that skims.
 
 ## 2. The system in one page

@@ -25,7 +25,7 @@
 //      rather than four kilobytes, and the vault stores one more small secret
 //      of exactly the kind it already stores.
 //
-// Sizes, measured against pqcrypto 0.4.1 and matching FIPS 204 Table 2:
+// Sizes, measured against pqcrypto 0.4.5 and matching FIPS 204 Table 2:
 // public key 1 952 B, signature 3 309 B, secret key 4 032 B. Verification is
 // ~3 ms, paid per certificate when a device list is installed rather than per
 // message — see `docs/adr/0003-pq-identity-qr.md`, which also explains why
