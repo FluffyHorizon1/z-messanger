@@ -404,11 +404,23 @@ void main() {
     return b.toString();
   }
 
+  /// Deliveries the relay wrote to a socket. `ready`, `accept`, and the push
+  /// lines are the relay doing something else; counting those kept a wait
+  /// alive while the receipt itself had stopped.
+  String deliverySnap() {
+    final b = StringBuffer();
+    for (final e in events) {
+      if (e.ev != 'deliver') continue;
+      b.write('${e.id}@${e.to},');
+    }
+    return b.toString();
+  }
+
   /// What moved since the previous look: the message's status, every live
-  /// outbox, the relay's event count, and held receipts. A timestamp is not
-  /// in here — that would count as progress on every read.
+  /// outbox, the deliveries, and held receipts. A timestamp is not in here,
+  /// and neither is an unrelated relay line.
   Future<String> progressSnap() async {
-    final b = StringBuffer('ev=${events.length};');
+    final b = StringBuffer('deliver=${deliverySnap()};');
     for (final svc in live) {
       final rows = await svc.vault.db.query(
         'outbox',
@@ -425,8 +437,8 @@ void main() {
   }
 
   /// Wait until [s] shows [mid] at [status] or above. [timeout] is how long
-  /// the wait survives with nothing moving; while the outbox, the relay, or
-  /// the status itself changes, the wait continues, up to 90 s (or
+  /// the wait survives with nothing moving; while the outbox, a delivery,
+  /// or the status itself changes, the wait continues, up to 90 s (or
   /// [timeout], when that is already longer). A fixed 30 s expired under
   /// load while a receipt was still in flight.
   Future<void> reaches(
