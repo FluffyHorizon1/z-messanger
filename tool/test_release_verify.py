@@ -73,6 +73,7 @@ ASSETS = [
     "app-arm64-v8a-release.apk", "app-armeabi-v7a-release.apk",
     "app-release.aab", "app-release.apk", "app-x86_64-release.apk",
     "z-linux-x64.tar.gz", "z-macos.zip", "z-windows-x64.zip",
+    "sbom-source.cdx.json", "sbom-source.spdx.json",
 ]
 
 
@@ -195,7 +196,7 @@ def main() -> int:
         check("1. a complete draft passes", r.returncode == 0,
               (r.stdout + r.stderr)[-300:])
         check("   and says what it counted",
-              "8 listed files" in r.stdout and "still a draft" in r.stdout,
+              "10 listed files" in r.stdout and "still a draft" in r.stdout,
               r.stdout[-200:])
 
         # v3.5.3 as it actually stands: three of nine.
@@ -239,7 +240,7 @@ def main() -> int:
         r = run(stage(tmp, present=[asset(n) for n in grown],
                       sums=manifest(grown)), src)
         check("7. a manifest that grew is refused too",
-              r.returncode != 0 and "lists 9 files" in r.stderr,
+              r.returncode != 0 and "lists 11 files" in r.stderr,
               r.stderr[-300:])
 
         # GitHub rewrites a space to a dot and keeps the original as `label`.

@@ -12,6 +12,7 @@ three parts, each doing something the others cannot:
 |---|---|
 | **Reproducible build** (`REPRODUCIBLE_BUILDS.md`) | do these bytes correspond to this source? |
 | **Provenance attestation** | which commit, workflow and runner produced them? |
+| **SBOM** (`sbom-source.cdx.json`, `sbom-source.spdx.json`) | what went into the tree that produced them? |
 | **Transparency log** | has that answer been given publicly, and to everyone alike? |
 
 The third is the one people skip, and it is what makes the other two hard to
@@ -40,6 +41,11 @@ That checks, without trusting the download page:
 To go further and check the bytes correspond to the source, rebuild them —
 `REPRODUCIBLE_BUILDS.md` has the procedure and `tool/verify_reproducible.py`
 does the comparison.
+
+Each tagged release also carries a source SBOM in CycloneDX
+(`sbom-source.cdx.json`) and SPDX (`sbom-source.spdx.json`). Both are listed
+in `SHA256SUMS.txt` and included in the same provenance attestation as the
+binaries (`subject-path: release/*`).
 
 ### There are no signing keys to steal
 
