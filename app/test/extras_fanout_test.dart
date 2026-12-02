@@ -145,6 +145,31 @@ void main() {
   Future<List<Map<String, Object?>>> outbox(ChatService a) =>
       a.vault.db.query('outbox', orderBy: 'seq');
 
+  /// The outbox once fan-out has stopped writing. The phone's row lands
+  /// before the other devices', so a single read in that gap is short a
+  /// device, and a row left from an earlier offer is one this send did not
+  /// queue. Settled means a non-empty outbox that has not changed for 300 ms,
+  /// the gap the old fixed sleep was guessing at, and no longer than 5 s.
+  Future<List<Map<String, Object?>>> settledOutbox(ChatService who) async {
+    String sig(List<Map<String, Object?>> rows) =>
+        rows.map((r) => '${r['seq']}|${r['id']}|${r['rid']}').join(',');
+    var rows = await outbox(who);
+    var quietSince = DateTime.now();
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    const quiet = Duration(milliseconds: 300);
+    while (true) {
+      final now = DateTime.now();
+      if (rows.isNotEmpty && now.difference(quietSince) >= quiet) return rows;
+      if (now.isAfter(deadline)) return rows;
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      final next = await outbox(who);
+      if (sig(next) != sig(rows)) {
+        rows = next;
+        quietSince = DateTime.now();
+      }
+    }
+  }
+
   Future<void> carry(ChatService from, ChatService to) async {
     final rows = await from.vault.db.query(
       'outbox',
@@ -602,10 +627,13 @@ void main() {
     final (a, b, laptopRid, _, _) = await twoDeviceContactFull();
     final tabletRid = await addTablet(a, b);
     a.debugSetSealKey(laptopRid, smallOrder);
+    // The laptop copy of an earlier offer can still be sitting here. The
+    // sibling test clears before it sends; a read that does not counts that
+    // row as this send's.
+    await a.vault.db.delete('outbox');
 
     await a.sendText(b.myRid, 'for every device that can be written to');
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    final rids = (await outbox(a)).map((r) => r['rid']).toList();
+    final rids = (await settledOutbox(a)).map((r) => r['rid']).toList();
     expect(
       rids.toSet(),
       {b.myRid, tabletRid},

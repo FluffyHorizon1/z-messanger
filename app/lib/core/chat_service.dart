@@ -2074,14 +2074,25 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// its own record of the ones that came through the handle (§21.8), which
   /// a backup carries; it is marked too.
   Future<void> markRequestsSeen() async {
-    await _handles?.markInboundSeen();
-    final unseen = [
-      for (final rid in requestsByRid.keys)
-        if (!_requestsSeen.contains(rid)) rid,
-    ];
-    if (unseen.isEmpty) return;
-    _requestsSeen.addAll(unseen);
-    await _saveRequestMeta();
+    // The Requests screen schedules this from a post-frame callback and does
+    // not await it. The vault can close first — the screen is taken down, a
+    // lock does the same — and the write then fails with SQLite's "database
+    // closed". That is the screen going away, not a request left unseen: the
+    // next time the screen is shown it marks them again. Anything else still
+    // propagates.
+    if (_disposed || !vault.db.isOpen) return;
+    try {
+      await _handles?.markInboundSeen();
+      final unseen = [
+        for (final rid in requestsByRid.keys)
+          if (!_requestsSeen.contains(rid)) rid,
+      ];
+      if (unseen.isEmpty) return;
+      _requestsSeen.addAll(unseen);
+      await _saveRequestMeta();
+    } on DatabaseException catch (e) {
+      if (!e.isDatabaseClosedError()) rethrow;
+    }
   }
 
   /// Test seam: whether the person has seen [rid]'s pending request.
