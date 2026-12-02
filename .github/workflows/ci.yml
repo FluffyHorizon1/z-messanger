@@ -107,21 +107,37 @@ jobs:
             -L server/package-lock.json \
             -L kt/package-lock.json
 
+  # The same check build.yml runs. ci-pass requires it, so a lockfile
+  # that lets protocol and the app resolve different crypto bytes fails
+  # this workflow and not only the long test job.
+  crypto-pins:
+    name: Crypto pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet PyYAML
+      - name: Protocol and app crypto pins agree
+        run: python3 tool/check_crypto_pins.py
+
   # One name a ruleset can require for this workflow. It fails unless
-  # analyze and audit succeeded. Format is reported above and does not
-  # fail the job until the separate format PR has merged.
+  # analyze, audit, and the crypto-pin check succeeded. Format is
+  # reported above and does not fail the job until the separate format
+  # PR has merged.
   ci-pass:
     name: ci-pass
-    needs: [format, analyze, audit]
+    needs: [format, analyze, audit, crypto-pins]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: format, analyze, and audit all passed
+      - name: format, analyze, audit, and crypto pins all passed
         env:
           FORMAT_RESULT: ${{ needs.format.result }}
           ANALYZE_RESULT: ${{ needs.analyze.result }}
           AUDIT_RESULT: ${{ needs.audit.result }}
+          PINS_RESULT: ${{ needs.crypto-pins.result }}
         run: |
           set -eu
           fail=0
@@ -135,6 +151,10 @@ jobs:
           fi
           if [ "$AUDIT_RESULT" != success ]; then
             echo "audit finished as $AUDIT_RESULT" >&2
+            fail=1
+          fi
+          if [ "$PINS_RESULT" != success ]; then
+            echo "crypto pins finished as $PINS_RESULT" >&2
             fail=1
           fi
           exit "$fail"
