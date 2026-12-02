@@ -1,26 +1,29 @@
 name: ci
 
-# Lint, static analysis, and dependency audit for pull requests and pushes
-# to main. The test suite stays in build.yml (job "Tests (relay + protocol
-# + integration)"): it already runs flutter test plus the relay, protocol,
-# and integration suites, and the release jobs depend on it. This workflow
-# does not build or publish anything.
+# Lint, static analysis, dependency audit, and the relay and transparency-log
+# tests on each Node version they ship on. The full test suite stays in
+# build.yml (job "Tests (relay + protocol + integration)"): it already runs
+# flutter test plus the relay, protocol, and integration suites, and the
+# release jobs depend on it. This workflow does not build or publish anything.
 #
-# No paths filter: these job names are the ones a ruleset should require,
-# and a check that does not run on a PR blocks that PR forever.
+# It is not triggered on its own for pushes and pull requests: build.yml calls
+# it (job `ci`), so that build.yml's one `ci-pass` can wait on everything a
+# ruleset should require and a ruleset needs to name that one job only.
+# `workflow_dispatch` is kept to run it by hand.
+#
+# No paths filter, and no secrets: a check that does not run on a PR blocks
+# that PR forever, and a check that needs a secret fails on every Dependabot
+# and fork PR.
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# No `concurrency` here: when build.yml calls this workflow, build.yml's own
+# group already cancels a superseded pull-request run of all of it.
 
 env:
   # Same SDK as build.yml, so format and analyze see the toolchain that ships.
@@ -107,34 +110,58 @@ jobs:
             -L server/package-lock.json \
             -L kt/package-lock.json
 
-  # One name a ruleset can require for this workflow. It fails unless
-  # analyze and audit succeeded. Format is reported above and does not
-  # fail the job until the separate format PR has merged.
-  ci-pass:
-    name: ci-pass
-    needs: [format, analyze, audit]
+  # The relay (server/) and the transparency log (kt/) ship in node:26-alpine
+  # images, and the full test job in build.yml runs on Node 22. Each suite runs
+  # here on both, as two matrix legs of one job, so that a runtime difference
+  # shows up as a failing leg and not in production. A ruleset requires the
+  # aggregator below and never these leg names one by one, so a leg can be
+  # added or dropped without leaving a stale required name pending.
+  node-tests:
+    name: Relay + log tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '26']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+      # redis-server is not installed here, so the multi-instance relay test
+      # skips itself on both legs. The test job in build.yml runs it on 22.
+      - name: Relay tests
+        working-directory: server
+        run: |
+          npm ci
+          npm test
+      - name: Transparency log tests
+        working-directory: kt
+        run: |
+          npm ci
+          npm test
+
+  # What build.yml's `ci-pass` waits on for this whole workflow. It fails
+  # unless analyze, audit, and every node-tests leg succeeded. Format is
+  # reported above and does not fail the job until the separate format PR has
+  # merged. It is not a name to require itself: require `ci-pass`.
+  ci-gate:
+    name: ci-gate
+    needs: [format, analyze, audit, node-tests]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: format, analyze, and audit all passed
+      - name: format, analyze, audit, and the Node legs all passed
         env:
-          FORMAT_RESULT: ${{ needs.format.result }}
-          ANALYZE_RESULT: ${{ needs.analyze.result }}
-          AUDIT_RESULT: ${{ needs.audit.result }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
           set -eu
-          fail=0
-          if [ "$FORMAT_RESULT" != success ]; then
-            echo "format finished as $FORMAT_RESULT" >&2
-            fail=1
-          fi
-          if [ "$ANALYZE_RESULT" != success ]; then
-            echo "analyze finished as $ANALYZE_RESULT" >&2
-            fail=1
-          fi
-          if [ "$AUDIT_RESULT" != success ]; then
-            echo "audit finished as $AUDIT_RESULT" >&2
-            fail=1
-          fi
-          exit "$fail"
+          echo "$NEEDS" | python3 -c '
+          import json, sys
+          bad = {k: v["result"] for k, v in json.load(sys.stdin).items() if v["result"] != "success"}
+          for k, r in bad.items():
+              print(f"{k} finished as {r}", file=sys.stderr)
+          sys.exit(1 if bad else 0)
+          '
