@@ -1,8 +1,9 @@
 # Dependency updates for every ecosystem in the repo, plus GitHub Actions.
 # pqcrypto is ignored everywhere: it is pinned exactly at 0.4.1 in
 # protocol/pubspec.yaml to match app/pubspec.lock, and those two must move
-# together, not on a routine bump. crypto is ignored in protocol/ for the
-# same reason: it is pinned to the version app/pubspec.lock ships.
+# together, not on a routine bump. crypto is ignored in both pub ecosystems:
+# protocol pins it at 3.0.7, the version app/pubspec.lock ships, and the
+# app ignores it so a bump there cannot drift from protocol.
 # tool/check_crypto_pins.py is what fails the build if either drifts.
 #
 # Minor and patch updates are grouped. Major bumps stay as their own PRs
@@ -21,6 +22,9 @@ updates:
           - patch
     ignore:
       - dependency-name: pqcrypto
+      # Pinned at 3.0.7 to match protocol/pubspec.lock. A bump of crypto
+      # in the app alone fails tool/check_crypto_pins.py.
+      - dependency-name: crypto
 
   - package-ecosystem: pub
     directory: /protocol
