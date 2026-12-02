@@ -643,17 +643,40 @@ jobs:
           LC_ALL: ${{ matrix.locale || 'C.UTF-8' }}
           LANG: ${{ matrix.locale || 'C.UTF-8' }}
         # pub get and --config-only only write the Gradle project. The
-        # download is :app:dependencies, and that is the step with a bounded
-        # retry. The APK build below is not retried: a failed compile should
-        # fail once.
+        # download is the gradle step, and that is what is retried. It
+        # resolves every configuration it can, and the release runtime and
+        # compile classpaths by name, and reads each artifact file into the
+        # module cache. The APK build below then runs offline: a 429 during
+        # `flutter build apk` was a download this step had not done. The
+        # build itself is not retried.
         run: |
           flutter pub get
           flutter build apk --config-only --release
           test -x android/gradlew
+          cat > /tmp/prefetch.gradle << 'EOF'
+          gradle.projectsEvaluated {
+            gradle.rootProject.allprojects { p ->
+              p.tasks.register('prefetchResolvedArtifacts') {
+                doLast {
+                  p.configurations.each { c ->
+                    if (!c.canBeResolved) return
+                    try {
+                      c.incoming.files.each { f -> f.length() }
+                    } catch (Exception e) {
+                      logger.warn("skip ${p.path}:${c.name}: ${e.message}")
+                    }
+                  }
+                }
+              }
+            }
+          }
+          EOF
           log=$(mktemp)
           ok=0
           for attempt in 1 2 3 4; do
-            if (cd android && ./gradlew --no-daemon :app:dependencies) >"$log" 2>&1; then
+            if (cd android && ./gradlew --no-daemon -I /tmp/prefetch.gradle prefetchResolvedArtifacts \
+                  && ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath \
+                  && ./gradlew --no-daemon :app:dependencies --configuration releaseCompileClasspath) >"$log" 2>&1; then
               ok=1
               break
             fi
@@ -672,6 +695,13 @@ jobs:
             echo "dependency resolution failed after 4 attempts" >&2
             exit 1
           fi
+          # User gradle config, not the project file: the APK bytes do not
+          # include it. The build reads the module cache and does not talk
+          # to Maven Central.
+          mkdir -p "$HOME/.gradle"
+          if ! grep -q '^org.gradle.offline=' "$HOME/.gradle/gradle.properties" 2>/dev/null; then
+            echo 'org.gradle.offline=true' >> "$HOME/.gradle/gradle.properties"
+          fi
       - name: Build release APK
         working-directory: ${{ matrix.dir }}/app
         env:
@@ -680,7 +710,9 @@ jobs:
           LANG: ${{ matrix.locale || 'C.UTF-8' }}
         # No signing secrets on purpose: this job proves the APP is
         # reproducible, and it must run on pull requests, where secrets are
-        # not available.
+        # not available. Gradle is offline (set by the resolve step): the
+        # artifacts are already in the module cache, and this step is not
+        # retried.
         run: |
           flutter pub get
           flutter build apk --release
