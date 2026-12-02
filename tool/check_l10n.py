@@ -78,6 +78,9 @@ MIGRATED = {
     # a link someone published opens on. Localised from the start.
     "intro_link_screen.dart",
     "open_link_screen.dart",
+    # Reporting an account or a message (docs/reporting.md). Localised from
+    # the start.
+    "report_screen.dart",
 }
 
 # Literals that look user-visible and are not.
