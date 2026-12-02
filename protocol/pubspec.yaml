@@ -12,6 +12,10 @@ environment:
 
 dependencies:
   cryptography: ^2.7.0
+  # Hash primitives. Pinned to the version app/pubspec.lock ships: the two
+  # lockfiles had resolved crypto 3.0.8 here and 3.0.7 in the app. A caret
+  # would let the next `dart pub get` float it again.
+  crypto: 3.0.7
   # ML-KEM-768 (FIPS 203) for the post-quantum hybrid (protocol v2). Pure
   # Dart, zero dependencies, MIT. Cross-checked byte-for-byte against kyber-py
   # and PQClean on seeded vectors (docs/vectors/v2/mlkem768.json).
@@ -21,7 +25,9 @@ dependencies:
   # ships — 0.4.2 when that was noticed, whose lib/ happens to be identical to
   # 0.4.1's. The next one need not be. protocol/pubspec.lock is committed so
   # the pin cannot drift in CI; Dependabot is told not to bump this package.
-  # Move this pin and both lockfiles together.
+  # Move this pin and both lockfiles together. tool/check_crypto_pins.py
+  # fails the build when this, cryptography, or crypto is not the same pin
+  # in both lockfiles.
   pqcrypto: 0.4.1
 
 dev_dependencies:

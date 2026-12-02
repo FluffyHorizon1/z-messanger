@@ -214,6 +214,11 @@ jobs:
       # says otherwise — that is the specific way a release checklist misleads.
       - name: The GA checklist matches the repository
         run: python3 tool/check_ga.py
+      # Both lockfiles pin the crypto packages. A caret once let protocol's
+      # CI test a pqcrypto the app does not ship. The lockfiles are
+      # committed; this is what notices when one of them moves.
+      - name: Crypto pins agree between the protocol and the app
+        run: python3 tool/check_crypto_pins.py
       - name: App tests (incl. concurrency regression through the real relay)
         working-directory: app
         run: |
