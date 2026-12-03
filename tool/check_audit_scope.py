@@ -127,6 +127,10 @@ UNCITED_OK = {
         "that the contact screen's disappearing-messages row opens the timer "
         "picker rather than sitting dead — a control-wiring property, not a "
         "claim about secrecy",
+    "app/test/mark_requests_seen_test.dart":
+        "that markRequestsSeen returns when the vault is already closed and "
+        "still throws on any other database error — a teardown race, not a "
+        "claim about secrecy",
     "app/test/desktop_audio_test.dart":
         "24.1 — which desktop platforms register the media_kit voice-note "
         "backend (Linux/Windows only; the rest keep their native player). A "
