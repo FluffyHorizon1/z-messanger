@@ -71,7 +71,14 @@ class _BackupScreenState extends State<BackupScreen> {
       backgroundColor: z.bg,
       appBar: AppBar(title: Text(l.backupTitle)),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        // Edge-to-edge: an explicit padding replaces the automatic one, so the
+        // system navigation bar's inset is added by hand.
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          16 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Card(
             color: z.surface,

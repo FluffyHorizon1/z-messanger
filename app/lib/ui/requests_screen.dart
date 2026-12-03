@@ -39,7 +39,13 @@ class RequestsScreen extends StatelessWidget {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              // Edge-to-edge: keep the last card clear of the navigation bar.
+              padding: EdgeInsets.fromLTRB(
+                0,
+                8,
+                0,
+                8 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
