@@ -27,16 +27,32 @@ on:
 permissions:
   contents: read
 
-# Cancel a superseded pull-request run. Tag and main runs are left alone:
-# a tag run is what publishes the GitHub Release.
+# Cancel a superseded run of a branch or pull request, never one on main or a
+# tag. Each push to main used to cancel the one before it, so a burst of merges
+# left main with no finished build; a tag run is what publishes the GitHub
+# Release.
+#
+# `cancel-in-progress: false` alone is not enough: GitHub keeps one running and
+# one PENDING run per group, and a newly queued run replaces the pending one,
+# so in a burst the middle runs would still be skipped. Main and tags therefore
+# get a group of their own per run (the run id is appended), and every one of
+# their runs starts. A branch or pull request keeps one group per ref and still
+# cancels the run it supersedes.
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: build-${{ github.workflow }}-${{ github.ref }}${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   FLUTTER_VERSION: '3.44.7'
 
 jobs:
+  # Format, analyze, dependency audit, and the relay and log tests on Node 22
+  # and 26 (ci.yml, called here so that `ci-pass` below can wait on them: a
+  # job cannot `needs:` a job in another workflow).
+  ci:
+    name: ci
+    uses: ./.github/workflows/ci.yml
+
   test:
     name: Tests (relay + protocol + integration)
     runs-on: ubuntu-latest
@@ -752,6 +768,34 @@ jobs:
       - name: Build relay image
         working-directory: server
         run: docker build -t z-relay:${{ github.sha }} .
+
+  # The one name a ruleset requires for the checks that must pass before a
+  # merge (with CodeQL, which is its own workflow). It waits on every required
+  # job and fails if any of them failed, was cancelled, or was skipped: a
+  # skipped job here is one whose own `needs` did not pass. Naming a matrix
+  # leg or a job one by one in a ruleset would leave a stale name pending the
+  # day it is renamed or dropped; adding a job here is the only change needed.
+  # The desktop builds and the reproducible-build compare are advisory and not
+  # in this list.
+  ci-pass:
+    name: ci-pass
+    needs: [ci, test, android, relay-image]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: every required job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -eu
+          echo "$NEEDS" | python3 -c '
+          import json, sys
+          bad = {k: v["result"] for k, v in json.load(sys.stdin).items() if v["result"] != "success"}
+          for k, r in bad.items():
+              print(f"{k} finished as {r}", file=sys.stderr)
+          sys.exit(1 if bad else 0)
+          '
 
   release:
     name: Attach artifacts + checksums to release
