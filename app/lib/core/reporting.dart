@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'models.dart';
+import 'relay_url.dart' show isSecureOrLocalRelay;
 
 // Reporting an account or its messages (Online Safety Act; the store's
 // user-generated-content policy). docs/reporting.md is the description of
@@ -38,6 +39,12 @@ enum ReportTargetKind { user, message }
 const int reportNoteMaxChars = 1000;
 const int reportMaxMessages = 10;
 const int reportMessageMaxChars = 4000;
+
+/// The most bytes a report may be, as sent (the UTF-8 length of its JSON).
+/// The relay refuses a body over this (server/reports.js LIMITS.bodyBytes);
+/// a test holds the two together. The character limits above do not imply
+/// it: 10 messages of 4 000 four-byte characters are 160 KB.
+const int reportMaxBytes = 48 * 1024;
 
 /// How many recent messages the screen offers to attach.
 const int reportCandidateMessages = 20;
@@ -187,6 +194,15 @@ class ReportDraft {
         'appVersion': appVersion,
       };
 
+  /// The report as it is sent: UTF-8 JSON.
+  List<int> encode() => utf8.encode(jsonEncode(toJson()));
+
+  /// How many bytes [encode] is.
+  int get encodedBytes => encode().length;
+
+  /// Whether the relay will take a report this size.
+  bool get fitsBudget => encodedBytes <= reportMaxBytes;
+
   /// The same report as plain text, for the email fallback.
   String toPlainText() => const JsonEncoder.withIndent('  ').convert(toJson());
 }
@@ -217,7 +233,29 @@ Uri? reportsEndpoint(String relayUrl, {String override = reportsUrlOverride}) {
 }
 
 /// How a report was, or was not, delivered.
-enum ReportOutcome { sent, rateLimited, refused, unreachable }
+enum ReportOutcome {
+  sent,
+  rateLimited,
+  refused,
+  unreachable,
+
+  /// Over [reportMaxBytes], by this device's count or the relay's.
+  tooLarge,
+
+  /// The destination is neither https nor a local or private address, so
+  /// nothing was sent.
+  insecure,
+}
+
+/// Whether a report may be sent to [to]: `https`, or `http` to loopback or a
+/// private address (a relay under development). Anything else is refused
+/// before a byte is written: a report can carry message text.
+bool reportEndpointAllowed(Uri to) {
+  if (!to.hasAuthority || to.host.isEmpty) return false;
+  if (to.scheme == 'https') return true;
+  if (to.scheme != 'http') return false;
+  return isSecureOrLocalRelay(to.replace(scheme: 'ws').toString());
+}
 
 /// Sends a report. A seam so the screen can be tested without a network.
 abstract class ReportTransport {
@@ -239,17 +277,22 @@ class HttpReportTransport implements ReportTransport {
   Future<ReportOutcome> send(ReportDraft draft) async {
     final to = endpoint;
     if (to == null) return ReportOutcome.unreachable;
+    if (!reportEndpointAllowed(to)) return ReportOutcome.insecure;
+    final body = draft.encode();
+    if (body.length > reportMaxBytes) return ReportOutcome.tooLarge;
     final client = HttpClient()
       ..connectionTimeout = timeout
       ..userAgent = null;
     try {
       final req = await client.postUrl(to).timeout(timeout);
       req.headers.contentType = ContentType.json;
-      req.write(jsonEncode(draft.toJson()));
+      req.contentLength = body.length;
+      req.add(body);
       final res = await req.close().timeout(timeout);
       await res.drain<void>();
       return switch (res.statusCode) {
         200 || 201 || 202 => ReportOutcome.sent,
+        413 => ReportOutcome.tooLarge,
         429 => ReportOutcome.rateLimited,
         _ => res.statusCode >= 500 || res.statusCode == 404
             ? ReportOutcome.unreachable

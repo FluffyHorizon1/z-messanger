@@ -10,6 +10,14 @@
 //   5. After sending, the reference is shown, and blocking asks first and
 //      then blocks.
 //   6. With no block action, none is offered.
+//   7. A report over the relay's byte budget says so, with the size, and
+//      cannot go on until something is unticked; the same words at 3 messages
+//      of 4-byte characters it fits.
+//   8. Every way sending can fail is said in words of its own and can be
+//      retried: refused, unreachable, too large, not secure.
+//   9. A block that fails says so and can be tried again.
+//  10. The review shows the account id as the field that is sent, and the
+//      contact's name only as something shown here.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,7 +119,8 @@ void main() {
     expect(find.text(l.rptReviewTitle), findsOneWidget);
     expect(find.text(l.rptNotSent), findsOneWidget);
     expect(find.text(l.rptReasonSpam), findsOneWidget);
-    expect(find.text('Mallory\n$rid'), findsOneWidget);
+    expect(find.text(rid), findsOneWidget);
+    expect(find.text(l.rptReviewAbout('Mallory')), findsOneWidget);
     expect(find.text('4.10.0'), findsOneWidget);
     expect(t.sent, isEmpty, reason: 'nothing is sent before the button');
 
@@ -239,5 +248,114 @@ void main() {
     await tap(tester, find.byKey(const ValueKey('rpt-send')));
     expect(find.byKey(const ValueKey('rpt-block')), findsNothing);
     expect(find.byKey(const ValueKey('rpt-done')), findsOneWidget);
+  });
+
+  testWidgets(
+      '7. over the byte budget: said with the size, held back until '
+      'something is unticked', (tester) async {
+    big(tester);
+    final t = FakeTransport();
+    final heavy = '\u{1F600}' * 4000; // 16 000 bytes each
+    final thread = [for (var i = 0; i < 5; i++) msg('h$i', heavy)];
+    await tester.pumpWidget(host(screen(
+      transport: t,
+      kind: ReportTargetKind.message,
+      thread: thread,
+    )));
+    await tap(tester, find.byKey(const ValueKey('rpt-reason-harassment')));
+    await tap(tester, find.byKey(const ValueKey('rpt-next-reason')));
+    await tap(tester, find.byKey(const ValueKey('rpt-attach')));
+    for (var i = 0; i < 3; i++) {
+      await tap(tester, find.byKey(ValueKey('rpt-msg-h$i')));
+    }
+    Finder next() => find.byKey(const ValueKey('rpt-next-details'));
+    expect(find.byKey(const ValueKey('rpt-too-large')), findsNothing);
+    expect(tester.widget<FilledButton>(next()).onPressed, isNotNull);
+
+    await tap(tester, find.byKey(const ValueKey('rpt-msg-h3')));
+    final warn =
+        tester.widget<Text>(find.byKey(const ValueKey('rpt-too-large')));
+    expect(warn.data, startsWith('This report is '));
+    expect(warn.data, contains('over the 48 KB'));
+    expect(tester.widget<FilledButton>(next()).onPressed, isNull);
+
+    await tap(tester, find.byKey(const ValueKey('rpt-msg-h3')));
+    expect(find.byKey(const ValueKey('rpt-too-large')), findsNothing);
+    await tap(tester, next());
+    await tap(tester, find.byKey(const ValueKey('rpt-send')));
+    expect(t.sent.single.fitsBudget, isTrue);
+    expect(t.sent.single.messages.length, 3);
+  });
+
+  for (final c in [
+    (ReportOutcome.refused, l.rptFailedRefused),
+    (ReportOutcome.unreachable, l.rptFailedUnreachable),
+    (ReportOutcome.tooLarge, l.rptFailedTooLarge),
+    (ReportOutcome.insecure, l.rptFailedInsecure),
+  ]) {
+    testWidgets('8. a failed send, ${c.$1.name}: said, and retried',
+        (tester) async {
+      big(tester);
+      final t = FakeTransport([c.$1, ReportOutcome.sent]);
+      await tester.pumpWidget(host(screen(transport: t)));
+      await tap(tester, find.byKey(const ValueKey('rpt-reason-spam')));
+      await tap(tester, find.byKey(const ValueKey('rpt-next-reason')));
+      await tap(tester, find.byKey(const ValueKey('rpt-next-details')));
+      await tap(tester, find.byKey(const ValueKey('rpt-send')));
+      expect(find.text(c.$2), findsOneWidget);
+      expect(find.text(l.rptSentTitle), findsNothing);
+      await tap(tester, find.byKey(const ValueKey('rpt-send')));
+      expect(t.sent.length, 2);
+      expect(find.text(l.rptSentTitle), findsOneWidget);
+    });
+  }
+
+  testWidgets('9. a block that fails says so and can be tried again',
+      (tester) async {
+    big(tester);
+    var tries = 0;
+    await tester.pumpWidget(host(screen(
+      transport: FakeTransport(),
+      onBlock: () async {
+        if (++tries == 1) throw StateError('vault closed');
+      },
+    )));
+    await tap(tester, find.byKey(const ValueKey('rpt-reason-spam')));
+    await tap(tester, find.byKey(const ValueKey('rpt-next-reason')));
+    await tap(tester, find.byKey(const ValueKey('rpt-next-details')));
+    await tap(tester, find.byKey(const ValueKey('rpt-send')));
+
+    await tap(tester, find.byKey(const ValueKey('rpt-block')));
+    await tap(tester, find.text(l.rptBlock));
+    expect(find.byKey(const ValueKey('rpt-block-failed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rpt-blocked')), findsNothing);
+    expect(find.textContaining('vault closed'), findsNothing);
+
+    await tap(tester, find.byKey(const ValueKey('rpt-block')));
+    await tap(tester, find.text(l.rptBlock));
+    expect(tries, 2);
+    expect(find.byKey(const ValueKey('rpt-blocked')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rpt-block-failed')), findsNothing);
+  });
+
+  testWidgets(
+      '10. the account id is what is sent; the name is shown only '
+      'as shown here', (tester) async {
+    big(tester);
+    await tester.pumpWidget(host(screen(transport: FakeTransport())));
+    await tap(tester, find.byKey(const ValueKey('rpt-reason-spam')));
+    await tap(tester, find.byKey(const ValueKey('rpt-next-reason')));
+    await tap(tester, find.byKey(const ValueKey('rpt-next-details')));
+    final account = find.byKey(const ValueKey('rpt-field-account'));
+    expect(
+      find.descendant(of: account, matching: find.text(rid)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: account, matching: find.textContaining('Mallory')),
+      findsNothing,
+    );
+    final about = tester.widget<Text>(find.text(l.rptReviewAbout('Mallory')));
+    expect(about.data, contains('shown only here'));
   });
 }

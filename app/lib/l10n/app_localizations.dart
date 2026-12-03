@@ -5756,10 +5756,10 @@ abstract class AppLocalizations {
   /// **'Attach messages'**
   String get rptIncludeMessages;
 
-  /// Report, second step: under rptIncludeMessages. Load-bearing clauses: nothing is sent while it is off; only the ticked messages' text when on; media never.
+  /// Report, second step: under rptIncludeMessages. Load-bearing clauses: nothing is sent while it is off; only the ticked messages' text when on; it goes to the relay's operators, outside end-to-end encryption, and is kept for a limited time even if the message disappears; media never.
   ///
   /// In en, this message translates to:
-  /// **'Off: no message is sent. On: the text of the messages you tick is sent, as this device shows it. Photos, videos, files and voice messages are never sent.'**
+  /// **'Off: no message is sent. On: the text of the messages you tick is sent to the people who run this relay, outside end-to-end encryption, and kept for a limited time even if the message later disappears. Photos, videos, files and voice messages are never sent.'**
   String get rptIncludeMessagesHelp;
 
   /// Report, second step: when the conversation has no text message that could be attached.
@@ -5792,7 +5792,7 @@ abstract class AppLocalizations {
   /// **'This is everything the report contains. Nothing else is sent.'**
   String get rptReviewIntro;
 
-  /// Report, review step: label of the reported account (its name on this device, and the account id that is sent).
+  /// Report, review step: label of the reported account's id, which is what is sent. Their name on this device is not sent.
   ///
   /// In en, this message translates to:
   /// **'Account reported'**
@@ -5918,10 +5918,10 @@ abstract class AppLocalizations {
   /// **'Report sent'**
   String get rptSentTitle;
 
-  /// Report, last step. {id} is the report's random reference. Load-bearing clause: the report does not identify the reporter.
+  /// Report, last step. {id} is the report's random reference. Load-bearing clauses: the report carries no name or account of the reporter, and the relay's operators can still see the network address it came from.
   ///
   /// In en, this message translates to:
-  /// **'Thank you. Your reference is {id}. The report does not say who you are, so keep this reference if you want to follow it up.'**
+  /// **'Thank you. Your reference is {id}. The report does not include your name or account, but the people who run the relay can see the network address a report comes from. Keep this reference if you want to follow it up.'**
   String rptSentBody(String id);
 
   /// Report, last step: the offer to also block. {name} is the reported contact's name.
@@ -5936,10 +5936,10 @@ abstract class AppLocalizations {
   /// **'Block {name}?'**
   String rptBlockConfirmTitle(String name);
 
-  /// Report: body of the dialog confirming a block. Load-bearing clauses: the contact and the conversation are deleted; new requests are refused.
+  /// Report: body of the dialog confirming a block. Load-bearing clauses: the contact and the conversation are deleted, on the other linked devices too; new requests are refused.
   ///
   /// In en, this message translates to:
-  /// **'This deletes {name} and your conversation with them from this account, and refuses any request they send you again.'**
+  /// **'This deletes {name} and your conversation with them from this account, including on your other linked devices, and refuses any request they send you again.'**
   String rptBlockConfirmBody(String name);
 
   /// Report: the dialog's button that blocks.
@@ -5959,6 +5959,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Done'**
   String get rptDone;
+
+  /// Report, review step: above the fields. {name} is the reported contact's name on this device, which is not sent.
+  ///
+  /// In en, this message translates to:
+  /// **'About {name}. This name is shown only here: the report carries the account id below, not the name.'**
+  String rptReviewAbout(String name);
+
+  /// Report, second step: shown when the report as it would be sent is over the relay's size limit. {size} and {max} are kilobytes. Load-bearing clause: what to do about it.
+  ///
+  /// In en, this message translates to:
+  /// **'This report is {size} KB, over the {max} KB the relay accepts. Untick some messages or shorten your note.'**
+  String rptTooLarge(int size, int max);
+
+  /// Report: the relay refused the report as too large.
+  ///
+  /// In en, this message translates to:
+  /// **'This report is too large for the relay to accept. Go back and untick some messages or shorten your note.'**
+  String get rptFailedTooLarge;
+
+  /// Report: the app refused to send because the destination is not https and not a local or private address.
+  ///
+  /// In en, this message translates to:
+  /// **'This relay address is not secure (https), so the report was not sent. A report is only sent over https, or to an address on your own device or network.'**
+  String get rptFailedInsecure;
+
+  /// Report, last step: blocking failed. No detail is shown.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocking did not complete. Try again.'**
+  String get rptBlockFailed;
 }
 
 class _AppLocalizationsDelegate

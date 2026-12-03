@@ -3731,7 +3731,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get rptIncludeMessagesHelp =>
-      'Desactivado: no se envía ningún mensaje. Activado: se envía el texto de los mensajes que marques, tal como lo muestra este dispositivo. Nunca se envían fotos, vídeos, archivos ni notas de voz.';
+      'Desactivado: no se envía ningún mensaje. Activado: el texto de los mensajes que marques se envía a quienes gestionan este relé, fuera del cifrado de extremo a extremo, y se conserva un tiempo limitado aunque el mensaje desaparezca después. Nunca se envían fotos, vídeos, archivos ni notas de voz.';
 
   @override
   String get rptNoMessages => 'Aquí no hay mensajes de texto que adjuntar.';
@@ -3832,7 +3832,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String rptSentBody(String id) {
-    return 'Gracias. Tu referencia es $id. La denuncia no dice quién eres, así que guarda esta referencia si quieres hacer un seguimiento.';
+    return 'Gracias. Tu referencia es $id. La denuncia no incluye tu nombre ni tu cuenta, pero quienes gestionan el relé pueden ver la dirección de red desde la que llega. Guarda esta referencia si quieres hacer un seguimiento.';
   }
 
   @override
@@ -3847,7 +3847,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String rptBlockConfirmBody(String name) {
-    return 'Esto elimina a $name y tu conversación con esa persona de esta cuenta, y rechaza cualquier solicitud que vuelva a enviarte.';
+    return 'Esto elimina a $name y tu conversación con esa persona de esta cuenta, también en tus otros dispositivos vinculados, y rechaza cualquier solicitud que vuelva a enviarte.';
   }
 
   @override
@@ -3860,4 +3860,26 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get rptDone => 'Hecho';
+
+  @override
+  String rptReviewAbout(String name) {
+    return 'Sobre $name. Este nombre solo se muestra aquí: la denuncia lleva el identificador de cuenta de abajo, no el nombre.';
+  }
+
+  @override
+  String rptTooLarge(int size, int max) {
+    return 'Esta denuncia ocupa $size KB, más de los $max KB que acepta el relé. Desmarca algunos mensajes o acorta tu nota.';
+  }
+
+  @override
+  String get rptFailedTooLarge =>
+      'Esta denuncia es demasiado grande para el relé. Vuelve atrás y desmarca algunos mensajes o acorta tu nota.';
+
+  @override
+  String get rptFailedInsecure =>
+      'Esta dirección del relé no es segura (https), así que no se envió la denuncia. Solo se envía por https, o a una dirección de tu propio dispositivo o red.';
+
+  @override
+  String get rptBlockFailed =>
+      'No se pudo completar el bloqueo. Vuelve a intentarlo.';
 }

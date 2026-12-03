@@ -100,6 +100,7 @@ class _ReportScreenState extends State<ReportScreen> {
   bool _sending = false;
   ReportOutcome? _failure;
   bool _blocked = false;
+  bool _blockFailed = false;
 
   @override
   void initState() {
@@ -123,7 +124,25 @@ class _ReportScreenState extends State<ReportScreen> {
         ReportReason.other => l.rptReasonOther,
       };
 
+  /// A report as it would be sent now, for its size. Its id is a stand-in of
+  /// the same length as a real one.
+  ReportDraft _preview() => ReportDraft.build(
+        kind: widget.kind,
+        targetRid: widget.targetRid,
+        reason: _reason ?? ReportReason.other,
+        note: _note.text,
+        includeMessages: _attach,
+        selected: [
+          for (final m in _candidates)
+            if (_ticked.contains(m.mid)) m,
+        ],
+        nowMs: widget.clock(),
+        appVersion: widget.appVersion,
+        reportId: 'x' * 22,
+      );
+
   void _toReview() {
+    if (!_preview().fitsBudget) return;
     setState(() {
       _draft = ReportDraft.build(
         kind: widget.kind,
@@ -188,9 +207,17 @@ class _ReportScreenState extends State<ReportScreen> {
       ),
     );
     if (sure != true) return;
-    await onBlock();
+    try {
+      await onBlock();
+    } catch (_) {
+      if (mounted) setState(() => _blockFailed = true);
+      return;
+    }
     if (!mounted) return;
-    setState(() => _blocked = true);
+    setState(() {
+      _blocked = true;
+      _blockFailed = false;
+    });
   }
 
   bool _back() {
@@ -283,6 +310,7 @@ class _ReportScreenState extends State<ReportScreen> {
           TextField(
             key: const ValueKey('rpt-note'),
             controller: _note,
+            onChanged: (_) => setState(() {}),
             maxLength: reportNoteMaxChars,
             maxLines: 4,
             minLines: 2,
@@ -322,11 +350,26 @@ class _ReportScreenState extends State<ReportScreen> {
               ),
           ],
           const SizedBox(height: 16),
+          if (!_preview().fitsBudget)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                l.rptTooLarge(
+                  (_preview().encodedBytes / 1024).ceil(),
+                  reportMaxBytes ~/ 1024,
+                ),
+                key: const ValueKey('rpt-too-large'),
+                style: TextStyle(color: context.z.danger),
+              ),
+            ),
           FilledButton(
             key: const ValueKey('rpt-next-details'),
             // Attaching with nothing ticked would send nothing anyway; the
-            // button says so by waiting for a tick.
-            onPressed: _attach && _ticked.isEmpty ? null : _toReview,
+            // button says so by waiting for a tick. A report over the
+            // relay's size limit waits for something to be unticked.
+            onPressed: (_attach && _ticked.isEmpty) || !_preview().fitsBudget
+                ? null
+                : _toReview,
             child: Text(l.rptNext),
           ),
         ],
@@ -353,11 +396,13 @@ class _ReportScreenState extends State<ReportScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Text(l.rptReviewAbout(widget.targetName)),
+        const SizedBox(height: 8),
         Text(l.rptReviewIntro),
         const SizedBox(height: 8),
         _field(
           l.rptFieldAccount,
-          [widget.targetName, d.targetRid].join('\n'),
+          d.targetRid,
           key: const ValueKey('rpt-field-account'),
         ),
         _field(l.rptFieldReason, _reasonText(l, d.reason)),
@@ -394,6 +439,8 @@ class _ReportScreenState extends State<ReportScreen> {
             switch (_failure!) {
               ReportOutcome.rateLimited => l.rptFailedRate,
               ReportOutcome.refused => l.rptFailedRefused,
+              ReportOutcome.tooLarge => l.rptFailedTooLarge,
+              ReportOutcome.insecure => l.rptFailedInsecure,
               _ => l.rptFailedUnreachable,
             },
             key: const ValueKey('rpt-failure'),
@@ -456,6 +503,15 @@ class _ReportScreenState extends State<ReportScreen> {
                     label: Text(l.rptBlockOffer(widget.targetName)),
                     onPressed: _block,
                   ),
+          if (_blockFailed)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                l.rptBlockFailed,
+                key: const ValueKey('rpt-block-failed'),
+                style: TextStyle(color: context.z.danger),
+              ),
+            ),
           const SizedBox(height: 12),
           FilledButton(
             key: const ValueKey('rpt-done'),

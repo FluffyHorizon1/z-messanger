@@ -3696,7 +3696,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rptIncludeMessagesHelp =>
-      'Off: no message is sent. On: the text of the messages you tick is sent, as this device shows it. Photos, videos, files and voice messages are never sent.';
+      'Off: no message is sent. On: the text of the messages you tick is sent to the people who run this relay, outside end-to-end encryption, and kept for a limited time even if the message later disappears. Photos, videos, files and voice messages are never sent.';
 
   @override
   String get rptNoMessages => 'There are no text messages here to attach.';
@@ -3797,7 +3797,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String rptSentBody(String id) {
-    return 'Thank you. Your reference is $id. The report does not say who you are, so keep this reference if you want to follow it up.';
+    return 'Thank you. Your reference is $id. The report does not include your name or account, but the people who run the relay can see the network address a report comes from. Keep this reference if you want to follow it up.';
   }
 
   @override
@@ -3812,7 +3812,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String rptBlockConfirmBody(String name) {
-    return 'This deletes $name and your conversation with them from this account, and refuses any request they send you again.';
+    return 'This deletes $name and your conversation with them from this account, including on your other linked devices, and refuses any request they send you again.';
   }
 
   @override
@@ -3825,4 +3825,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rptDone => 'Done';
+
+  @override
+  String rptReviewAbout(String name) {
+    return 'About $name. This name is shown only here: the report carries the account id below, not the name.';
+  }
+
+  @override
+  String rptTooLarge(int size, int max) {
+    return 'This report is $size KB, over the $max KB the relay accepts. Untick some messages or shorten your note.';
+  }
+
+  @override
+  String get rptFailedTooLarge =>
+      'This report is too large for the relay to accept. Go back and untick some messages or shorten your note.';
+
+  @override
+  String get rptFailedInsecure =>
+      'This relay address is not secure (https), so the report was not sent. A report is only sent over https, or to an address on your own device or network.';
+
+  @override
+  String get rptBlockFailed => 'Blocking did not complete. Try again.';
 }
