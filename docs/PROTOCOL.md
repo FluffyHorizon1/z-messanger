@@ -4330,15 +4330,28 @@ once per contact per list version.
 A receiver MUST:
 
 * check that `acct` is the account key it holds for that contact;
-* refuse a `ver` lower than one it has already accepted. The reference
-  client holds the highest `ver` it has stored, verified or not, and from
-  4.9.2 takes a claim as met by it: so a device on the contact's own list —
-  one stolen, or their own app changed — can send a signature with a `ver`
-  above any their account has signed, and from then on every genuine one is
-  refused as lower, their list stays classical here, and nothing is
-  reported, revoking that device undoing none of it. That needs one of
-  their own devices, which can speak for them already; holding a claim to
-  the highest *verified* version instead is for the release after 4.9.2;
+* refuse a `ver` lower than one it has already accepted, and hold a claim
+  to the highest *verified* version rather than the highest received (THREAT_MODEL
+  R3). The reference client, from the release after 4.9.2:
+  * always takes a signature that verifies over the list it holds against
+    the contact's established key;
+  * while the signature it holds verifies, never puts one that does not in
+    its place. One at a `ver` above the list held and within reach (below)
+    is kept beside it, for an update still on its way. At one `ver` up to
+    four distinct signatures are kept, first come first kept, and a later
+    one never displaces an earlier one. When that list is installed each is
+    checked over it and the first that verifies is taken; the rest are
+    dropped, and a signature that was not kept is asked for by the next
+    claim. Of kept signatures at different versions, those at the lower
+    `ver` are kept. Any other is refused;
+  * where nothing it holds can be checked — the key not established, the
+    list not held, or the signature held not verifying — takes one that
+    does not verify only at a `ver` from the one held up to reach, and one
+    held above reach holds no genuine one back and meets no claim;
+  * computes reach as the version of the list held, or the latest version
+    claimed (§7.7a) by a device on that list, if higher. A device no longer
+    on the list, and a version a device no longer claims, do not count;
+  * judges and stores signatures from one contact one at a time;
 * **store it even when it cannot yet be verified.** The contact's account
   ML‑DSA key arrives on its own independent schedule (§18.2) and may not be
   here yet. Discarding an early signature would make the two schedules depend
@@ -4407,10 +4420,16 @@ request, among others), of one whose list update was still on its way, and
 of one whose account had drawn a new post‑quantum key. At a start the
 reference client drops a stored report it would not raise itself: one over
 a contact whose key nothing here commits to, or one where a signature is
-held at or above the highest list version any device of theirs has claimed
-(§7.7a). The first can be a report an earlier build made of a signature
+held at or above the highest list version any device on their list has
+claimed (§7.7a), and not above the list held or that version — unless it is
+held at the version of the list held, their key is established, and it does
+not verify, which keeps the report. The first can be a report an earlier build made of a signature
 really withheld; it is made again once something commits to their key, if
-the signature is still missing then. The list stays `classical`
+the signature is still missing then. Likewise a claim is met by a signature
+held at the version of the list held only if it verifies, wherever the key
+it is checked against is established and not in question; one that does
+not is asked for again and, past the grace, reported. A signature kept
+beside the held one for an update still on its way counts as arrived. The list stays `classical`
 throughout: nothing is ever accepted on the strength of a claim. A claim is
 judged only over a list the receiver holds. A list goes to contacts only at a
 later version than 1 — once a device is linked or removed, or a migration
