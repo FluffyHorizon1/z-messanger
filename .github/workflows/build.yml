@@ -783,7 +783,7 @@ jobs:
       # Source SBOMs (CycloneDX and SPDX) of the tree this tag built. Written
       # to the workspace root, not to dist/, so they are not mixed with the
       # binary artefacts until the collect step copies them. upload-artifact
-      # and upload-release-artifacts are off: we attach the files ourselves,
+      # and upload-release-assets are off: we attach the files ourselves,
       # in SHA256SUMS.txt and the draft, the same way as every other asset.
       # These are `uses:` steps so tool/dry_run_release.py (which executes
       # every `run:` body) does not have to stand in for Syft.
@@ -794,7 +794,7 @@ jobs:
           format: cyclonedx-json
           output-file: sbom-source.cdx.json
           upload-artifact: false
-          upload-release-artifacts: false
+          upload-release-assets: false
       - name: Generate SPDX source SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -802,7 +802,7 @@ jobs:
           format: spdx-json
           output-file: sbom-source.spdx.json
           upload-artifact: false
-          upload-release-artifacts: false
+          upload-release-assets: false
       # Download BY NAME, exactly the four things a release consists of.
       #
       # This step used to download every artifact of the run and then delete

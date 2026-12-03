@@ -6,7 +6,7 @@ party, checking one against the other only proves that party was consistent —
 which is exactly what an attacker who controls the page would be.
 
 This is the layer that answers *where did these bytes come from*, and it has
-three parts, each doing something the others cannot:
+four parts, each doing something the others cannot:
 
 | | answers |
 |---|---|
@@ -15,7 +15,7 @@ three parts, each doing something the others cannot:
 | **SBOM** (`sbom-source.cdx.json`, `sbom-source.spdx.json`) | what went into the tree that produced them? |
 | **Transparency log** | has that answer been given publicly, and to everyone alike? |
 
-The third is the one people skip, and it is what makes the other two hard to
+The last is the one people skip, and it is what makes the others hard to
 subvert. A signature you can check is a signature that can also be issued
 quietly to one person; an entry in a public append-only log cannot be.
 
