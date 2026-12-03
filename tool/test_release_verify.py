@@ -66,7 +66,7 @@ except ImportError:
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "build.yml"
 JOB = "release-verify"
-REPO = "FluffyHorizon1/z-messanger"
+REPO = "FluffyHorizon1/z-messenger"
 TAG = "v9.9.9"
 
 ASSETS = [

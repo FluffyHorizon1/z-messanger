@@ -96,9 +96,11 @@ Second build after `flutter clean`, minutes later. Identical.
 ```
 # <path> is the ABSOLUTE directory the release was built in. Each release's
 # SHA256SUMS.txt states it, read out of the APK itself; on GitHub's runners it
-# is /home/runner/work/z-messanger/z. Use a container or VM where that path
-# is free.
-git clone https://github.com/FluffyHorizon1/z-messanger <path>
+# is /home/runner/work/z-messenger/z (releases built before the 2026-12-03
+# repository rename used /home/runner/work/z-messanger/z). Use a container or
+# VM where that path is free. Always prefer the path printed in that release's
+# SHA256SUMS.txt.
+git clone https://github.com/FluffyHorizon1/z-messenger <path>
 cd <path>/app
 flutter build apk --release
 python3 ../tool/verify_reproducible.py \

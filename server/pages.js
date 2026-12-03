@@ -173,9 +173,9 @@ const STYLE = `
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 `;
 
-const RELEASES = 'https://github.com/FluffyHorizon1/z-messanger/releases/latest';
+const RELEASES = 'https://github.com/FluffyHorizon1/z-messenger/releases/latest';
 const PLAY = 'https://play.google.com/store/apps/details?id=com.zmessenger.www';
-const REPO = 'https://github.com/FluffyHorizon1/z-messanger';
+const REPO = 'https://github.com/FluffyHorizon1/z-messenger';
 
 // Every page that is served. The footer is generated from this list, so a page
 // can never be added without becoming reachable, and the ad sitelinks can never
@@ -1207,7 +1207,7 @@ const SELF_HOST_HTML = page(
 
   <h2>One command</h2>
   <pre><code>git clone ${REPO}
-cd z-messanger/server
+cd z-messenger/server
 docker compose up -d</code></pre>
   <p>Then in the app: Settings → Developer mode → relay address, and enter
   <code>wss://your-host</code>. Anyone you talk to needs to be reachable
@@ -1657,16 +1657,16 @@ for (const [path, html] of [...ROUTES]) {
 // `Expires` is mandatory and is a promise that this file is still being
 // looked after. server/test/security_txt.test.js FAILS once it is in the past,
 // so the file cannot quietly rot into a dead contact address.
-const SECURITY_TXT = `# Z (z-messanger) — security contact
-# Policy, scope and safe harbour: https://github.com/FluffyHorizon1/z-messanger/blob/main/docs/VDP.md
+const SECURITY_TXT = `# Z (z-messenger) — security contact
+# Policy, scope and safe harbour: https://github.com/FluffyHorizon1/z-messenger/blob/main/docs/VDP.md
 
-Contact: https://github.com/FluffyHorizon1/z-messanger/security/advisories/new
+Contact: https://github.com/FluffyHorizon1/z-messenger/security/advisories/new
 Contact: mailto:support@securedcybersolutions.co.uk
 Expires: 2027-09-09T00:00:00.000Z
 Preferred-Languages: en
 Canonical: https://www.zmessengers.com/.well-known/security.txt
-Policy: https://github.com/FluffyHorizon1/z-messanger/blob/main/docs/VDP.md
-Acknowledgments: https://github.com/FluffyHorizon1/z-messanger/blob/main/docs/VDP.md#thanks
+Policy: https://github.com/FluffyHorizon1/z-messenger/blob/main/docs/VDP.md
+Acknowledgments: https://github.com/FluffyHorizon1/z-messenger/blob/main/docs/VDP.md#thanks
 `;
 
 // Crawlers. Cloudflare may prepend its own content-signals comment when the

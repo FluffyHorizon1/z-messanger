@@ -57,7 +57,7 @@ import 'package:zapp/ui/theme.dart';
 // app. Written out here rather than imported: the test states which places
 // the notice may send someone, independently of the code under test.
 const releasesPage =
-    'https://github.com/FluffyHorizon1/z-messanger/releases/latest';
+    'https://github.com/FluffyHorizon1/z-messenger/releases/latest';
 const playListing =
     'https://play.google.com/store/apps/details?id=com.zmessenger.www';
 // A download address a relay — or whoever answers in its name — could plant.

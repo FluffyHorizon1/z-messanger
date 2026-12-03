@@ -8,7 +8,7 @@ how to report an issue and how to verify what you install.
 ## Reporting a vulnerability
 
 Please report security issues privately, not in public GitHub issues. Open a
-[private security advisory](https://github.com/FluffyHorizon1/z-messanger/security/advisories/new)
+[private security advisory](https://github.com/FluffyHorizon1/z-messenger/security/advisories/new)
 on the repository, or email the maintainer listed on the GitHub profile.
 
 Include what you need to reproduce it and, if you can, the affected version or
@@ -116,7 +116,7 @@ releases therefore carry a **build provenance attestation**, signed keyless
 through Sigstore and recorded in a public transparency log:
 
 ```
-gh attestation verify z-linux-x64.tar.gz --repo FluffyHorizon1/z-messanger
+gh attestation verify z-linux-x64.tar.gz --repo FluffyHorizon1/z-messenger
 ```
 
 That names the commit, workflow and runner the file was built from, and it is

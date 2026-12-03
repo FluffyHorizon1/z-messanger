@@ -12,7 +12,7 @@ of a key you generate; nobody is registered anywhere.
 </p>
 
 **Android:** [Z on Google Play](https://play.google.com/store/apps/details?id=com.zmessenger.www).
-**Windows, Linux, macOS:** the [latest release](https://github.com/FluffyHorizon1/z-messanger/releases/latest)
+**Windows, Linux, macOS:** the [latest release](https://github.com/FluffyHorizon1/z-messenger/releases/latest)
 carries a build for each, with a `SHA256SUMS.txt` listing every file's digest.
 Only the universal Android APK has been measured to rebuild byte for byte
 ([`docs/REPRODUCIBLE_BUILDS.md`](docs/REPRODUCIBLE_BUILDS.md)); the desktop
