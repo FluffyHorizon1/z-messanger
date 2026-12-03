@@ -31,8 +31,15 @@ permissions:
 # tag. Each push to main used to cancel the one before it, so a burst of merges
 # left main with no finished build; a tag run is what publishes the GitHub
 # Release.
+#
+# `cancel-in-progress: false` alone is not enough: GitHub keeps one running and
+# one PENDING run per group, and a newly queued run replaces the pending one,
+# so in a burst the middle runs would still be skipped. Main and tags therefore
+# get a group of their own per run (the run id is appended), and every one of
+# their runs starts. A branch or pull request keeps one group per ref and still
+# cancels the run it supersedes.
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
+  group: build-${{ github.workflow }}-${{ github.ref }}${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 env:

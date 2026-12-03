@@ -11,6 +11,11 @@ name: ci
 # ruleset should require and a ruleset needs to name that one job only.
 # `workflow_dispatch` is kept to run it by hand.
 #
+# Called from build.yml, these jobs report as `ci / Format`, `ci / Analyze`,
+# `ci / Dependency audit`, `ci / Relay + log tests (Node 22)` and so on, not as
+# the bare names they had when this workflow ran on its own. A ruleset requires
+# build.yml's `ci-pass`, not any of those names.
+#
 # No paths filter, and no secrets: a check that does not run on a PR blocks
 # that PR forever, and a check that needs a secret fails on every Dependabot
 # and fork PR.
@@ -143,9 +148,11 @@ jobs:
           npm test
 
   # What build.yml's `ci-pass` waits on for this whole workflow. It fails
-  # unless analyze, audit, and every node-tests leg succeeded. Format is
-  # reported above and does not fail the job until the separate format PR has
-  # merged. It is not a name to require itself: require `ci-pass`.
+  # unless format, analyze, audit, and every node-tests leg succeeded. Format
+  # passes today because its only step cannot fail (it reports a dirty tree as
+  # a warning); it starts to count once the separate format PR has merged and
+  # the warning wrapper is removed. It is not a name to require itself:
+  # require `ci-pass`.
   ci-gate:
     name: ci-gate
     needs: [format, analyze, audit, node-tests]
