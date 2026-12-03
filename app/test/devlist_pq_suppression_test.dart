@@ -1390,6 +1390,60 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test(
+      'R3: of signatures kept for lists still on their way, one for an earlier '
+      'list takes the place of those for a later one, and a later one does '
+      'not take theirs', () async {
+    final (alice, ben, v, _) = await settled('r3u', 'r3v');
+    // Ben's devices claim a list two versions on; none of it is held yet.
+    ben.debugListClaimVersion = v + 2;
+    await talkUntil(
+      alice,
+      ben,
+      () async => await alice.debugPqListReach(ben.myRid) == v + 2,
+      what: 'Ben claims a list two versions on',
+    );
+
+    await alice.debugReceivePqListSignature(
+      ben.myRid,
+      await forgedRawFilled(ben, v + 2, 1),
+    );
+    await alice.debugReceivePqListSignature(
+      ben.myRid,
+      await forgedRawFilled(ben, v + 2, 2),
+    );
+    expect(alice.debugNextPqListVersion(ben.myRid), v + 2);
+    expect(alice.debugNextPqListCount(ben.myRid), 2);
+
+    // One for the nearer list takes the place of both: it is the next to
+    // install, and any other is asked for again once its own list is held.
+    await alice.debugReceivePqListSignature(
+      ben.myRid,
+      await forgedRawFilled(ben, v + 1, 3),
+    );
+    expect(alice.debugNextPqListVersion(ben.myRid), v + 1);
+    expect(alice.debugNextPqListCount(ben.myRid), 1);
+
+    // One for the later list does not take its place back.
+    await alice.debugReceivePqListSignature(
+      ben.myRid,
+      await forgedRawFilled(ben, v + 2, 4),
+    );
+    expect(alice.debugNextPqListVersion(ben.myRid), v + 1);
+    expect(alice.debugNextPqListCount(ben.myRid), 1);
+
+    // Another for the nearer list is kept beside it.
+    await alice.debugReceivePqListSignature(
+      ben.myRid,
+      await forgedRawFilled(ben, v + 1, 5),
+    );
+    expect(alice.debugNextPqListVersion(ben.myRid), v + 1);
+    expect(alice.debugNextPqListCount(ben.myRid), 2);
+
+    expect(await heldPqVersion(alice, ben.myRid), v);
+    expect(alice.deviceAssuranceWith(ben.myRid), DeviceAssurance.hybrid);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test(
       'R3: a signature for a list on its way that was not kept is asked for '
       'by the next claim, and lands', () async {
     final (alice, ben, v, _) = await settled('r3s', 'r3t');
