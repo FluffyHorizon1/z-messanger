@@ -181,7 +181,7 @@ measured with:
 | Dart | 3.12.2 |
 | Gradle | 9.1.0 |
 | JDK | Temurin 17 — what every CI job that builds Android pins (`setup-java`, `java-version: '17'`) and what `BUILD.md` asks for. This row used to say OpenJDK 21, the machine the first local measurement was made on; the release is not built with it |
-| Android compileSdk | 36 |
+| Android compileSdk | 37 |
 | Android build-tools | 35.0.0 |
 | Android NDK | 28.2.13676358 — Flutter 3.44.7's `flutter.ndkVersion`, which the app and every plugin inherit; on the runner image already, so it is not downloaded |
 | Android SDK CMake | **3.31.5**, pinned in `app/android/build.gradle.kts` (`pinnedCmakeVersion`) for every module that has not chosen one, and checked to be on the runner by a named CI step before Gradle starts. Install it with `sdkmanager --install "cmake;3.31.5"`; see [The CMake the recipe never mentioned](#the-cmake-the-recipe-never-mentioned-2026-09-30) |

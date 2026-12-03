@@ -1,4 +1,6 @@
 import com.android.build.api.dsl.CommonExtension
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 allprojects {
     repositories {
@@ -19,7 +21,7 @@ subprojects {
 }
 
 // Force every Android module (the app AND every Flutter plugin) to compile
-// against at least API 36. This runs in afterEvaluate — AFTER each plugin's
+// against at least API 37. This runs in afterEvaluate — AFTER each plugin's
 // own build file has executed — so it also fixes plugins like file_picker
 // 8.3.7 that hardcode compileSdk 34 inside their own build.gradle and would
 // otherwise clobber an override applied earlier (e.g. via plugins.withId).
@@ -27,10 +29,31 @@ subprojects {
     afterEvaluate {
         val androidExt = extensions.findByName("android")
         if (androidExt is CommonExtension) {
-            if ((androidExt.compileSdk ?: 0) < 36) {
-                androidExt.compileSdk = 36
+            if ((androidExt.compileSdk ?: 0) < 37) {
+                androidExt.compileSdk = 37
             }
         }
+    }
+}
+
+// One JVM target for every Android module, so Java and Kotlin agree.
+// A plugin that sets only one side leaves the other at the toolchain default:
+// file_picker 10.x sets Kotlin's jvmTarget to 1.8 and no Java target (AGP's
+// default is 11), and Gradle fails the build with "Inconsistent JVM-target
+// compatibility" between compileReleaseJavaWithJavac and compileReleaseKotlin.
+// 17 is what the app itself uses and the JDK CI builds with; it is forced on
+// the Java side in afterEvaluate (after each plugin's own build file ran) and
+// on every Kotlin compile task, so neither side can drift from the other.
+subprojects {
+    afterEvaluate {
+        val androidExt = extensions.findByName("android")
+        if (androidExt is CommonExtension) {
+            androidExt.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
+            androidExt.compileOptions.targetCompatibility = JavaVersion.VERSION_17
+        }
+    }
+    tasks.withType<KotlinCompile>().configureEach {
+        compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 

@@ -776,9 +776,33 @@ jobs:
       # file". Checkout must come BEFORE download-artifact: it cleans the
       # workspace before writing, so the other order deletes dist/.
       # Only tool/ is needed, so only tool/ is fetched.
+      # Full checkout: the source SBOMs below need the lockfiles (app/,
+      # server/, kt/, protocol/), and tool/ is still required by the digest
+      # step. This used to sparse-checkout only tool/.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Source SBOMs (CycloneDX and SPDX) of the tree this tag built. Written
+      # to the workspace root, not to dist/, so they are not mixed with the
+      # binary artefacts until the collect step copies them. upload-artifact
+      # and upload-release-assets are off: we attach the files ourselves,
+      # in SHA256SUMS.txt and the draft, the same way as every other asset.
+      # These are `uses:` steps so tool/dry_run_release.py (which executes
+      # every `run:` body) does not have to stand in for Syft.
+      - name: Generate CycloneDX source SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          sparse-checkout: tool
+          path: .
+          format: cyclonedx-json
+          output-file: sbom-source.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Generate SPDX source SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: sbom-source.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
       # Download BY NAME, exactly the four things a release consists of.
       #
       # This step used to download every artifact of the run and then delete
@@ -827,6 +851,14 @@ jobs:
             exit 1
           fi
           find dist -type f -exec cp {} release/ \;
+          # Source SBOMs, if the steps above wrote them. Absent in the
+          # dry-run fixture, which only stages files under dist/; do not
+          # make their absence fatal here.
+          for f in sbom-source.cdx.json sbom-source.spdx.json; do
+            if [ -f "$f" ]; then
+              cp "$f" release/
+            fi
+          done
           cd release
           ls -l
           sha256sum * | tee SHA256SUMS.txt
@@ -1001,6 +1033,8 @@ jobs:
           preserve_order: true
           files: |
             release/SHA256SUMS.txt
+            release/sbom-source.cdx.json
+            release/sbom-source.spdx.json
             release/z-linux-x64.tar.gz
             release/z-macos.zip
             release/z-windows-x64.zip
@@ -1014,6 +1048,8 @@ jobs:
           preserve_order: true
           files: |
             release/SHA256SUMS.txt
+            release/sbom-source.cdx.json
+            release/sbom-source.spdx.json
             release/z-linux-x64.tar.gz
             release/z-macos.zip
             release/z-windows-x64.zip
@@ -1148,11 +1184,11 @@ jobs:
           # that grew is a release that gained an artefact nobody updated
           # this number for. Either direction is a stop.
           listed=$(wc -l < manifest.txt)
-          if [ "$listed" -ne 8 ]; then
-            echo "SHA256SUMS.txt lists $listed files; a release carries 8 besides" >&2
-            echo "the manifest itself (five Android, three desktop). If that has" >&2
-            echo "genuinely changed, change this number with it; if it has not," >&2
-            echo "the manifest is truncated or its format has moved." >&2
+          if [ "$listed" -ne 10 ]; then
+            echo "SHA256SUMS.txt lists $listed files; a release carries 10 besides" >&2
+            echo "the manifest itself (five Android, three desktop, two SBOMs)." >&2
+            echo "If that has genuinely changed, change this number with it; if" >&2
+            echo "it has not, the manifest is truncated or its format has moved." >&2
             exit 1
           fi
           missing=0

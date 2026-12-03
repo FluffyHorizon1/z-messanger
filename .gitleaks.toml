@@ -1,0 +1,28 @@
+# Allowlist only for findings judged public-by-design or published test
+# fixtures. A new kind of secret in these paths should still be unusual;
+# do not put credentials, keystores, or tokens here.
+#
+# gitleaks 8.30+ uses [[allowlists]] (plural). Keep this file in step with
+# the version pinned in .github/workflows/gitleaks.yml.
+
+title = "z-messanger"
+
+[extend]
+useDefault = true
+
+# Firebase google-services.json is committed so the Android app can talk to
+# FCM. The current_key values are Firebase Android API keys: they are
+# expected to be in the client, and access is restricted by package name
+# and signing certificate, not by secrecy of the key. There is no iOS
+# GoogleService-Info.plist or firebase_options.dart in this repository.
+[[allowlists]]
+description = "Firebase Android API keys in the committed client config (public-by-design)"
+paths = ['''(^|/)app/android/app/google-services\.json$''']
+
+# docs/vectors/ holds published protocol test vectors (root keys, channel
+# keys, handle values, and similar). They are fixtures, not live credentials.
+# Default rules (generic-api-key, grafana-api-key) fire on the high-entropy
+# hex and base64, which is expected.
+[[allowlists]]
+description = "Published protocol test vectors, not live service credentials"
+paths = ['''(^|/)docs/vectors/''']
