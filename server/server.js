@@ -28,7 +28,7 @@ const http = require('http');
 const https = require('https');
 const { WebSocketServer } = require('ws');
 const { PushSender } = require('./push.js');
-const { createReportsHandler, reportsConfig, MIN_TOKEN_CHARS } = require('./reports.js');
+const { createReportsHandler, reportsConfig, MIN_TOKEN_CHARS, bearerToken, tokenMatches } = require('./reports.js');
 const {
   ROUTES,
   androidAssetLinks,
@@ -450,12 +450,7 @@ function clientIp(req) {
  */
 function metricsAuthorized(req) {
   if (!CFG.metricsToken) return false;
-  const h = (req && req.headers && req.headers['authorization']) || '';
-  const m = /^Bearer\s+(.+)$/i.exec(Array.isArray(h) ? h[0] : h);
-  const presented = m ? m[1] : '';
-  const a = crypto.createHash('sha256').update(presented).digest();
-  const b = crypto.createHash('sha256').update(CFG.metricsToken).digest();
-  return crypto.timingSafeEqual(a, b);
+  return tokenMatches(bearerToken(req && req.headers && req.headers['authorization']), CFG.metricsToken);
 }
 
 function log(...args) {

@@ -140,7 +140,8 @@ decision.
 **The reporter is always told whether the report was received.** The app
 shows "received" only when the relay answered that it kept the report. When
 the relay cannot keep it (its store is full: `503`, below), when it is
-unreachable, off, or refuses the report, the app says it was not received, and
+unreachable, off (`404`, which the app says plainly, since trying again will
+not help), or refuses the report, the app says it was not received, and
 offers the fallback address if the build names one. What the app cannot know is
 a later loss: a report that was received and then lost because the relay
 restarted before the operator collected it. That is why operators collect
@@ -177,7 +178,10 @@ The relay keeps reports the way it keeps everything else: in memory only.
   terms).
 - Limits: 10 reports per address per hour, 120 per minute in total (both
   configurable); a body larger than 48 KB (bytes, as sent) is refused, from
-  its declared length before it is read.
+  its declared length before it is read. Each request is charged to its own
+  address first; the relay-wide allowance is charged only once the report
+  has been read and found valid, so malformed requests use up their own
+  address's allowance and not everyone's.
 - **Capacity.** At most `REPORTS_MAX_STORED` reports (default 2 000) and
   `REPORTS_MAX_STORED_BYTES` bytes (default 16 MiB) are held. **A report that
   is held is never pushed out to make room for a newer one.** A report that
@@ -198,16 +202,24 @@ The relay keeps reports the way it keeps everything else: in memory only.
   `DELETE /reports` with `{"ids": [...]}` for the ones they have safely
   stored. A reader that fails midway therefore loses nothing.
 - **Operator sign-in.** Both need `Authorization: Bearer <REPORTS_TOKEN>`.
-  Failed attempts are counted per network address (5 per 15 minutes by
-  default, `REPORTS_AUTH_FAILURES_PER_15_MIN`); past that the address is
-  refused without its token being checked, until the window passes.
+  The token is checked first, so a correct token always works. Only wrong
+  guesses are counted, per network address (5 per 15 minutes by default,
+  `REPORTS_AUTH_FAILURES_PER_15_MIN`); past that, that address's further wrong
+  guesses are refused (429) until the window passes. The token must be at
+  least 32 characters; **generate it randomly** (for example
+  `openssl rand -base64 32`) rather than choosing one, since a length check
+  cannot tell a guessable token from a random one.
 - **Client addresses.** The per-address limits count the address the relay
   sees. Behind a proxy that is the proxy's, so all clients would share one
   allowance, unless the relay is told which header names the client
   (`CLIENT_IP_HEADER`, the same setting the rest of the relay uses). The relay
   prints a warning at start-up if `REPORTS_TOKEN` is set and
   `CLIENT_IP_HEADER` is not, and once more if it sees a forwarding header
-  while that is unset. `docs/SELF_HOSTING.md` says what to set.
+  while that is unset. **Set `CLIENT_IP_HEADER` only to a header the proxy
+  overwrites** with the client's address on every request: if the proxy
+  passes a client's own value of that header through, a client can choose its
+  own address and the per-address limits (and the wrong-guess limit) no longer
+  bind it. `docs/SELF_HOSTING.md` says what to set.
 - In a deployment with more than one relay instance, each instance holds the
   reports it received; whoever reviews them must read every instance. (Open
   question below.)
@@ -225,7 +237,13 @@ contact and blocks the id, and tells the others with a `cbd` word ("delete this
 contact if you hold it, then block") over the account's private sync channel.
 A device applies it to a contact added no later than the block was made, so a
 person re-added since is not removed by a late word, and never to the
-account's own devices.
+account's own devices. A contact another device announced is dated with the
+time it was added there, not the time this device heard of it, so a device that
+was offline and applies the add and then the block in order ends with the
+contact deleted and blocked. The two times come from the clocks of the devices
+that made them, so a skew of more than a few minutes can go either way. The
+words of one account travel in order; a block word delivered out of order
+could block a person re-added since, which this page does not rule out.
 
 - A device on an **older build** does not know `cbd`. The device that blocks
   also sends the older `cblock`, which an older device applies only if it does

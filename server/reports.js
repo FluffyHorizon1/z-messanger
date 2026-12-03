@@ -292,7 +292,7 @@ class ReportLimiter {
     this.global = 0;
   }
 
-  allow(address) {
+  _roll() {
     const now = this.clock();
     if (now - this.hourStart >= 3600 * 1000) {
       this.hourStart = now;
@@ -302,13 +302,29 @@ class ReportLimiter {
       this.minuteStart = now;
       this.global = 0;
     }
-    if (this.global >= this.globalPerMinute) return false;
+  }
+
+  /** Charge one request to [address]'s own allowance. */
+  allowAddress(address) {
+    this._roll();
     const k = crypto.createHmac('sha256', this.key).update(String(address)).digest('base64url');
     const n = this.byAddress.get(k) || 0;
     if (n >= this.perAddress) return false;
     this.byAddress.set(k, n + 1);
+    return true;
+  }
+
+  /** Charge one request to the relay-wide allowance for the minute. */
+  allowGlobal() {
+    this._roll();
+    if (this.global >= this.globalPerMinute) return false;
     this.global++;
     return true;
+  }
+
+  /** Both, the address first, so a refused address does not use the global. */
+  allow(address) {
+    return this.allowAddress(address) && this.allowGlobal();
   }
 }
 
@@ -350,13 +366,34 @@ class AuthThrottle {
   }
 }
 
-function bearerMatches(req, token) {
+/**
+ * The token in an `Authorization: Bearer <token>` header value, or '' when
+ * the header is not that. Parsed by hand, in one pass: the scheme name
+ * (any case), then spaces or tabs, then the rest as the token.
+ */
+function bearerToken(header) {
+  const h = Array.isArray(header) ? header[0] : header;
+  if (typeof h !== 'string' || h.length < 8) return '';
+  if (h.slice(0, 6).toLowerCase() !== 'bearer') return '';
+  let i = 6;
+  while (i < h.length && (h[i] === ' ' || h[i] === '\t')) i++;
+  return i === 6 ? '' : h.slice(i);
+}
+
+/**
+ * Whether [presented] is [token]. Both are hashed to a fixed width and
+ * compared with `timingSafeEqual`, so neither the value nor the length of the
+ * token shows in the time taken.
+ */
+function tokenMatches(presented, token) {
   if (!token) return false;
-  const h = (req && req.headers && req.headers['authorization']) || '';
-  const m = /^Bearer\s+(.+)$/i.exec(Array.isArray(h) ? h[0] : h);
-  const a = crypto.createHash('sha256').update(m ? m[1] : '').digest();
+  const a = crypto.createHash('sha256').update(String(presented)).digest();
   const b = crypto.createHash('sha256').update(token).digest();
   return crypto.timingSafeEqual(a, b);
+}
+
+function bearerMatches(req, token) {
+  return tokenMatches(bearerToken(req && req.headers && req.headers['authorization']), token);
 }
 
 function send(res, status, obj, extra = {}) {
@@ -408,19 +445,21 @@ function createReportsHandler({
     heldBytes: store.bytes,
   });
 
+  // The operator's token is checked first, so a correct one always works.
+  // Only a wrong guess is counted; once an address has used up its wrong
+  // guesses for the window, its further wrong guesses are refused (429)
+  // without being counted again.
   const moderator = (req, res, address) => {
+    if (bearerMatches(req, config.token)) return true;
     if (auth.blocked(address)) {
       counters.authThrottled++;
       send(res, 429, { ok: false, error: 'rate' }, { 'retry-after': '900' });
       return false;
     }
-    if (!bearerMatches(req, config.token)) {
-      auth.fail(address);
-      counters.authFailed++;
-      send(res, 401, { ok: false }, { 'www-authenticate': 'Bearer realm="z-relay reports"' });
-      return false;
-    }
-    return true;
+    auth.fail(address);
+    counters.authFailed++;
+    send(res, 401, { ok: false }, { 'www-authenticate': 'Bearer realm="z-relay reports"' });
+    return false;
   };
 
   const readJson = (req, res, limit, onBody) => {
@@ -505,7 +544,7 @@ function createReportsHandler({
       req.resume();
       return true;
     }
-    if (!limiter.allow(address)) {
+    if (!limiter.allowAddress(address)) {
       counters.refusedRate++;
       send(res, 429, { ok: false, error: 'rate' }, { 'retry-after': '3600' });
       req.resume();
@@ -524,6 +563,13 @@ function createReportsHandler({
       if (!v.ok) {
         counters.refusedInvalid++;
         send(res, 400, { ok: false, error: v.error });
+        return;
+      }
+      // The relay-wide allowance is charged only for a report that is valid:
+      // junk has already been charged to its own address.
+      if (!limiter.allowGlobal()) {
+        counters.refusedRate++;
+        send(res, 429, { ok: false, error: 'rate' }, { 'retry-after': '60' });
         return;
       }
       // A resend of a held id is accepted and kept once. A report that does
@@ -547,6 +593,8 @@ module.exports = {
   MIN_TOKEN_CHARS,
   reportsConfig,
   validateReport,
+  bearerToken,
+  tokenMatches,
   ReportStore,
   ReportLimiter,
   AuthThrottle,

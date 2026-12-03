@@ -23,6 +23,11 @@
 //  12. Failed moderator logins are throttled per address, and a correct
 //      token is not looked at once an address has used its allowance.
 //  13. A body that declares itself too large is refused before it is read.
+//  14. The Authorization header is parsed without a regular expression:
+//      the scheme in any case, spaces or tabs, then the token; anything else
+//      is no token. The same parse serves /metrics.
+//  15. The relay-wide allowance is charged only for a valid report: junk
+//      is counted against its own address and leaves the allowance to others.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -35,6 +40,8 @@ process.env.METRICS_TOKEN = METRICS_TOKEN;
 const { createServer } = require('../server.js');
 const {
   validateReport,
+  bearerToken,
+  tokenMatches,
   ReportStore,
   ReportLimiter,
   AuthThrottle,
@@ -450,22 +457,91 @@ test('12. failed moderator logins are throttled per address', async () => {
       );
     });
   for (let i = 0; i < 3; i++) assert.strictEqual(await run('wrong'), 401);
-  // Used up: refused without the token being looked at, even a right one.
+  // Used up: further wrong guesses are refused and not counted again.
   assert.strictEqual(await run('wrong'), 429);
-  assert.strictEqual(await run(TOKEN), 429);
-  // Another address is unaffected, and a right token there works.
+  assert.strictEqual(await run(undefined), 429);
+  // The right token is looked at first, so it always works, even here.
+  assert.strictEqual(await run(TOKEN), 200);
+  assert.strictEqual(await run(TOKEN), 200);
+  // Another address is unaffected.
   addr.v = '203.0.113.2';
+  assert.strictEqual(await run('wrong'), 401);
   assert.strictEqual(await run(TOKEN), 200);
   // The window ends.
   addr.v = '203.0.113.1';
   t += 15 * 60 * 1000;
-  assert.strictEqual(await run(TOKEN), 200);
+  assert.strictEqual(await run('wrong'), 401);
   assert.strictEqual(h.stats().authThrottled, 2);
-  assert.strictEqual(h.stats().authFailed, 3);
+  assert.strictEqual(h.stats().authFailed, 5);
   for (const k of h.auth.failures.keys()) assert.ok(!k.includes('203.0.113'));
   assert.ok(new AuthThrottle({ authFailuresPer15Min: 1 }));
 });
 
 test('every reason the relay takes is a category of the store', () => {
   assert.strictEqual(REASONS.size, 6);
+});
+
+test('14. the bearer header is parsed by hand, and compared in constant time', () => {
+  assert.strictEqual(bearerToken('Bearer abc'), 'abc');
+  assert.strictEqual(bearerToken('bearer abc'), 'abc');
+  assert.strictEqual(bearerToken('BEARER \t  abc'), 'abc');
+  assert.strictEqual(bearerToken('Bearer a b'), 'a b');
+  assert.strictEqual(bearerToken(['Bearer abc', 'Bearer other']), 'abc');
+  for (const bad of ['', 'Bearer', 'Bearer ', 'Bearerabc', 'Basic abc', 'abc', ' Bearer abc', undefined, null, 5]) {
+    assert.strictEqual(bearerToken(bad), '', String(bad));
+  }
+  assert.ok(tokenMatches('abc', 'abc'));
+  assert.ok(!tokenMatches('abd', 'abc'));
+  assert.ok(!tokenMatches('', 'abc'));
+  assert.ok(!tokenMatches('abc', ''));
+  assert.ok(!tokenMatches('abc', null));
+  // A very long header is handled in time (no pattern to backtrack on).
+  const t0 = process.hrtime.bigint();
+  assert.strictEqual(bearerToken('Bearer ' + ' '.repeat(15000) + 'x'.repeat(1000)).length, 1000);
+  assert.strictEqual(bearerToken('Bearer' + ' '.repeat(15000)), '');
+  assert.ok(Number(process.hrtime.bigint() - t0) < 200e6);
+});
+
+test('14b. the lower-case and tab forms authorize at the endpoint', async () => {
+  const s = await start(config());
+  try {
+    for (const h of [`bearer ${TOKEN}`, `Bearer\t${TOKEN}`]) {
+      const { port } = s.address();
+      const status = await new Promise((resolve, reject) => {
+        http
+          .get({ host: '127.0.0.1', port, path: '/reports', headers: { authorization: h } }, (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          })
+          .on('error', reject);
+      });
+      assert.strictEqual(status, 200, h);
+    }
+  } finally {
+    await stop(s);
+  }
+});
+
+test('15. junk is charged to its own address, not to the relay-wide allowance', async () => {
+  const s = await start(config({ globalPerMinute: 2, perAddressPerHour: 100 }));
+  try {
+    for (let i = 0; i < 6; i++) {
+      assert.strictEqual((await call(s, 'POST', { body: report({ reason: 'nope' }) })).status, 400);
+    }
+    assert.strictEqual((await call(s, 'POST', { body: report({ reportId: 'a'.repeat(22) }) })).status, 202);
+    assert.strictEqual((await call(s, 'POST', { body: report({ reportId: 'b'.repeat(22) }) })).status, 202);
+    assert.strictEqual((await call(s, 'POST', { body: report({ reportId: 'c'.repeat(22) }) })).status, 429);
+  } finally {
+    await stop(s);
+  }
+  // And the address allowance is charged for the junk.
+  const s2 = await start(config({ globalPerMinute: 100, perAddressPerHour: 3 }));
+  try {
+    for (let i = 0; i < 3; i++) {
+      assert.strictEqual((await call(s2, 'POST', { body: report({ reason: 'nope' }) })).status, 400);
+    }
+    assert.strictEqual((await call(s2, 'POST', { body: report() })).status, 429);
+  } finally {
+    await stop(s2);
+  }
 });
