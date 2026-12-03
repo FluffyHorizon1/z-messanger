@@ -3606,8 +3606,8 @@
   "@rptReasonImpersonation": {"description": "Report reason: impersonation."},
   "rptReasonOther": "Something else",
   "@rptReasonOther": {"description": "Report reason: none of the others."},
-  "rptChildSafetyNote": "If a child is in immediate danger, contact your local emergency services now. A report here is not seen straight away.",
-  "@rptChildSafetyNote": {"description": "Report: shown under the reasons when the child-safety reason is chosen. Load-bearing clause: a report is not seen straight away, so an emergency goes to emergency services."},
+  "rptChildSafetyNote": "If anyone is in immediate danger, call 999 (UK) or your local emergency number. A report here is not seen straight away.",
+  "@rptChildSafetyNote": {"description": "Report: shown under the reasons when the child-safety reason is chosen. Load-bearing clauses: if anyone is in immediate danger, call 999 (UK) or the local emergency number; a report here is not seen straight away."},
   "rptNext": "Next",
   "@rptNext": {"description": "Report: the button that goes to the next step."},
   "rptNoteLabel": "Anything else they should know (optional)",
@@ -3668,8 +3668,8 @@
   "@rptCopied": {"description": "Report: confirmation that the report was copied."},
   "rptSentTitle": "Report sent",
   "@rptSentTitle": {"description": "Report, last step: title."},
-  "rptSentBody": "Thank you. Your reference is {id}. The report does not include your name or account, but the people who run the relay can see the network address a report comes from. Keep this reference if you want to follow it up.",
-  "@rptSentBody": {"description": "Report, last step. {id} is the report's random reference. Load-bearing clauses: the report carries no name or account of the reporter, and the relay's operators can still see the network address it came from.", "placeholders": {"id": {"type": "String"}}},
+  "rptSentBody": "Your report was received by the relay and will be reviewed. Your reference is {id}. The report does not include your identity, but the people who run the relay can see the network address it came from. Keep this reference if you want to follow it up.",
+  "@rptSentBody": {"description": "Report, last step. {id} is the report's random reference. Load-bearing clauses: the relay received the report and it will be reviewed (nothing more is promised); the report does not include the reporter's identity, and the relay's operators can still see the network address it came from.", "placeholders": {"id": {"type": "String"}}},
   "rptBlockOffer": "Block {name}",
   "@rptBlockOffer": {"description": "Report, last step: the offer to also block. {name} is the reported contact's name.", "placeholders": {"name": {"type": "String"}}},
   "rptBlockConfirmTitle": "Block {name}?",
@@ -3691,5 +3691,9 @@
   "rptFailedInsecure": "This relay address is not secure (https), so the report was not sent. A report is only sent over https, or to an address on your own device or network.",
   "@rptFailedInsecure": {"description": "Report: the app refused to send because the destination is not https and not a local or private address."},
   "rptBlockFailed": "Blocking did not complete. Try again.",
-  "@rptBlockFailed": {"description": "Report, last step: blocking failed. No detail is shown."}
+  "@rptBlockFailed": {"description": "Report, last step: blocking failed. No detail is shown."},
+  "rptChildSafetyCeop": "To report online child sexual abuse or exploitation in the UK, use CEOP (National Crime Agency): {url}",
+  "@rptChildSafetyCeop": {"description": "Report: shown under the child-safety note. {url} is CEOP's reporting page, shown as text to copy. Load-bearing clause: CEOP is the UK route for reporting online child sexual abuse.", "placeholders": {"url": {"type": "String"}}},
+  "rptFailedFull": "Your report has not been received: the relay could not take it right now. Try again later.",
+  "@rptFailedFull": {"description": "Report: the relay answered that it cannot take reports right now (its store is full). Load-bearing clause: the report was NOT received."}
 }

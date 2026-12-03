@@ -5732,10 +5732,10 @@ abstract class AppLocalizations {
   /// **'Something else'**
   String get rptReasonOther;
 
-  /// Report: shown under the reasons when the child-safety reason is chosen. Load-bearing clause: a report is not seen straight away, so an emergency goes to emergency services.
+  /// Report: shown under the reasons when the child-safety reason is chosen. Load-bearing clauses: if anyone is in immediate danger, call 999 (UK) or the local emergency number; a report here is not seen straight away.
   ///
   /// In en, this message translates to:
-  /// **'If a child is in immediate danger, contact your local emergency services now. A report here is not seen straight away.'**
+  /// **'If anyone is in immediate danger, call 999 (UK) or your local emergency number. A report here is not seen straight away.'**
   String get rptChildSafetyNote;
 
   /// Report: the button that goes to the next step.
@@ -5918,10 +5918,10 @@ abstract class AppLocalizations {
   /// **'Report sent'**
   String get rptSentTitle;
 
-  /// Report, last step. {id} is the report's random reference. Load-bearing clauses: the report carries no name or account of the reporter, and the relay's operators can still see the network address it came from.
+  /// Report, last step. {id} is the report's random reference. Load-bearing clauses: the relay received the report and it will be reviewed (nothing more is promised); the report does not include the reporter's identity, and the relay's operators can still see the network address it came from.
   ///
   /// In en, this message translates to:
-  /// **'Thank you. Your reference is {id}. The report does not include your name or account, but the people who run the relay can see the network address a report comes from. Keep this reference if you want to follow it up.'**
+  /// **'Your report was received by the relay and will be reviewed. Your reference is {id}. The report does not include your identity, but the people who run the relay can see the network address it came from. Keep this reference if you want to follow it up.'**
   String rptSentBody(String id);
 
   /// Report, last step: the offer to also block. {name} is the reported contact's name.
@@ -5989,6 +5989,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Blocking did not complete. Try again.'**
   String get rptBlockFailed;
+
+  /// Report: shown under the child-safety note. {url} is CEOP's reporting page, shown as text to copy. Load-bearing clause: CEOP is the UK route for reporting online child sexual abuse.
+  ///
+  /// In en, this message translates to:
+  /// **'To report online child sexual abuse or exploitation in the UK, use CEOP (National Crime Agency): {url}'**
+  String rptChildSafetyCeop(String url);
+
+  /// Report: the relay answered that it cannot take reports right now (its store is full). Load-bearing clause: the report was NOT received.
+  ///
+  /// In en, this message translates to:
+  /// **'Your report has not been received: the relay could not take it right now. Try again later.'**
+  String get rptFailedFull;
 }
 
 class _AppLocalizationsDelegate

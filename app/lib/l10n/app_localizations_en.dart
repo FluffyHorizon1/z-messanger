@@ -3683,7 +3683,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rptChildSafetyNote =>
-      'If a child is in immediate danger, contact your local emergency services now. A report here is not seen straight away.';
+      'If anyone is in immediate danger, call 999 (UK) or your local emergency number. A report here is not seen straight away.';
 
   @override
   String get rptNext => 'Next';
@@ -3797,7 +3797,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String rptSentBody(String id) {
-    return 'Thank you. Your reference is $id. The report does not include your name or account, but the people who run the relay can see the network address a report comes from. Keep this reference if you want to follow it up.';
+    return 'Your report was received by the relay and will be reviewed. Your reference is $id. The report does not include your identity, but the people who run the relay can see the network address it came from. Keep this reference if you want to follow it up.';
   }
 
   @override
@@ -3846,4 +3846,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rptBlockFailed => 'Blocking did not complete. Try again.';
+
+  @override
+  String rptChildSafetyCeop(String url) {
+    return 'To report online child sexual abuse or exploitation in the UK, use CEOP (National Crime Agency): $url';
+  }
+
+  @override
+  String get rptFailedFull =>
+      'Your report has not been received: the relay could not take it right now. Try again later.';
 }

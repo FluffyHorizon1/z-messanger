@@ -38,6 +38,11 @@ enum ReportTargetKind { user, message }
 /// Limits the relay enforces; the screen enforces them first.
 const int reportNoteMaxChars = 1000;
 const int reportMaxMessages = 10;
+
+/// CEOP (the National Crime Agency's child protection command): the UK's
+/// route for reporting online child sexual abuse. Shown to a reporter who
+/// chooses the child-safety reason; the app does not open it for them.
+const String reportCeopUrl = 'https://www.ceop.police.uk/Safety-Centre/';
 const int reportMessageMaxChars = 4000;
 
 /// The most bytes a report may be, as sent (the UTF-8 length of its JSON).
@@ -242,6 +247,10 @@ enum ReportOutcome {
   /// Over [reportMaxBytes], by this device's count or the relay's.
   tooLarge,
 
+  /// The relay answered that it cannot take reports right now (503: its store
+  /// is full). The report was not received.
+  notReceived,
+
   /// The destination is neither https nor a local or private address, so
   /// nothing was sent.
   insecure,
@@ -293,6 +302,7 @@ class HttpReportTransport implements ReportTransport {
       return switch (res.statusCode) {
         200 || 201 || 202 => ReportOutcome.sent,
         413 => ReportOutcome.tooLarge,
+        503 => ReportOutcome.notReceived,
         429 => ReportOutcome.rateLimited,
         _ => res.statusCode >= 500 || res.statusCode == 404
             ? ReportOutcome.unreachable

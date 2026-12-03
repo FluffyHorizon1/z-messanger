@@ -21,6 +21,9 @@
 //      address; anything else is refused before a connection is made.
 //  10. What the app sends, a real relay accepts and hands back unchanged,
 //      and the largest report the app allows is accepted.
+//  11. No string of the report flow, in any language, calls a report
+//      anonymous; the relay's 503 for a full store is the outcome "not
+//      received", and the real relay answers 503 when it is full.
 
 import 'dart:convert';
 import 'dart:io';
@@ -224,6 +227,8 @@ void main() {
 
       status = 413;
       expect(await t.send(d), ReportOutcome.tooLarge);
+      status = 503;
+      expect(await t.send(d), ReportOutcome.notReceived);
       status = 429;
       expect(await t.send(d), ReportOutcome.rateLimited);
       status = 400;
@@ -412,6 +417,88 @@ void main() {
         reason: 'the test is at the edge of the budget',
       );
       expect(await t.send(edge), ReportOutcome.sent);
+    } finally {
+      relay.kill();
+    }
+  });
+
+  test('11. no report string says anonymous; a full relay is "not received"',
+      () async {
+    for (final lang in ['en', 'es']) {
+      final arb = (jsonDecode(
+        File('lib/l10n/app_$lang.arb').readAsStringSync(),
+      ) as Map)
+          .cast<String, Object?>();
+      final rpt = {
+        for (final e in arb.entries)
+          if (e.key.startsWith('rpt') && e.value is String) e.key: e.value,
+      };
+      expect(rpt.length, greaterThan(40),
+          reason: 'the report strings were read');
+      for (final e in rpt.entries) {
+        expect(
+          (e.value! as String).toLowerCase(),
+          isNot(anyOf(contains('anonym'), contains('anónim'))),
+          reason: '$lang ${e.key}',
+        );
+      }
+    }
+    expect(
+      File('lib/ui/report_screen.dart')
+          .readAsStringSync()
+          .toLowerCase()
+          .contains('anonym'),
+      isFalse,
+    );
+
+    // A relay whose store is full answers 503 with Retry-After; the app
+    // reads that as not received. Store size 1, so the second report of a
+    // different id is refused.
+    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = probe.port;
+    await probe.close();
+    final relay = await Process.start(
+      'node',
+      ['server.js'],
+      workingDirectory: '../server',
+      environment: {
+        'PORT': '$port',
+        'HOST': '127.0.0.1',
+        'LOG_LEVEL': 'silent',
+        'REPORTS_TOKEN': 'full-store-token-0123456789abcdefXYZ',
+        'REPORTS_MAX_STORED': '1',
+      },
+    );
+    relay.stdout.drain<void>();
+    relay.stderr.drain<void>();
+    try {
+      for (var i = 0; i < 100; i++) {
+        try {
+          final c = HttpClient();
+          final res = await (await c.getUrl(
+            Uri.parse('http://127.0.0.1:$port/health'),
+          ))
+              .close();
+          await res.drain<void>();
+          c.close(force: true);
+          if (res.statusCode == 200) break;
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      final t = HttpReportTransport(
+        Uri.parse('http://127.0.0.1:$port/reports'),
+      );
+      ReportDraft one() => ReportDraft.build(
+            kind: ReportTargetKind.user,
+            targetRid: rid,
+            reason: ReportReason.spam,
+            nowMs: 1700000000000,
+            appVersion: '1.0.0',
+          );
+      final first = one();
+      expect(await t.send(first), ReportOutcome.sent);
+      expect(await t.send(one()), ReportOutcome.notReceived);
+      expect(await t.send(first), ReportOutcome.sent, reason: 'a resend');
     } finally {
       relay.kill();
     }

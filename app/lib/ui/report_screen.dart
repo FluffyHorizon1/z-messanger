@@ -141,6 +141,25 @@ class _ReportScreenState extends State<ReportScreen> {
         reportId: 'x' * 22,
       );
 
+  /// What a person reporting a child's safety is told: emergency services
+  /// first, then CEOP. The address is text to select, not a link the app
+  /// opens (the app has no browser hand-off).
+  Widget _childSafetyHelp(AppLocalizations l) => Column(
+        key: const ValueKey('rpt-child-safety-help'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l.rptChildSafetyNote,
+            style: TextStyle(color: context.z.danger),
+          ),
+          const SizedBox(height: 8),
+          SelectableText(
+            l.rptChildSafetyCeop(reportCeopUrl),
+            key: const ValueKey('rpt-ceop'),
+          ),
+        ],
+      );
+
   void _toReview() {
     if (!_preview().fitsBudget) return;
     setState(() {
@@ -286,10 +305,7 @@ class _ReportScreenState extends State<ReportScreen> {
           if (_reason == ReportReason.childSafety)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text(
-                l.rptChildSafetyNote,
-                style: TextStyle(color: context.z.danger),
-              ),
+              child: _childSafetyHelp(l),
             ),
           Padding(
             padding: const EdgeInsets.all(16),
@@ -440,6 +456,7 @@ class _ReportScreenState extends State<ReportScreen> {
               ReportOutcome.rateLimited => l.rptFailedRate,
               ReportOutcome.refused => l.rptFailedRefused,
               ReportOutcome.tooLarge => l.rptFailedTooLarge,
+              ReportOutcome.notReceived => l.rptFailedFull,
               ReportOutcome.insecure => l.rptFailedInsecure,
               _ => l.rptFailedUnreachable,
             },
@@ -487,6 +504,10 @@ class _ReportScreenState extends State<ReportScreen> {
           ),
           const SizedBox(height: 8),
           SelectableText(l.rptSentBody(_draft!.reportId)),
+          if (_draft!.reason == ReportReason.childSafety) ...[
+            const SizedBox(height: 12),
+            _childSafetyHelp(l),
+          ],
           const SizedBox(height: 24),
           if (widget.onBlock != null)
             _blocked

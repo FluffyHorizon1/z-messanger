@@ -3718,7 +3718,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get rptChildSafetyNote =>
-      'Si un menor está en peligro inmediato, llama ahora a los servicios de emergencia. Una denuncia aquí no se ve al instante.';
+      'Si alguien está en peligro inmediato, llama al 999 (Reino Unido) o a tu número local de emergencias. Una denuncia aquí no se ve al instante.';
 
   @override
   String get rptNext => 'Siguiente';
@@ -3832,7 +3832,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String rptSentBody(String id) {
-    return 'Gracias. Tu referencia es $id. La denuncia no incluye tu nombre ni tu cuenta, pero quienes gestionan el relé pueden ver la dirección de red desde la que llega. Guarda esta referencia si quieres hacer un seguimiento.';
+    return 'El relé recibió tu denuncia y será revisada. Tu referencia es $id. La denuncia no incluye tu identidad, pero quienes gestionan el relé pueden ver la dirección de red desde la que llega. Guarda esta referencia si quieres hacer un seguimiento.';
   }
 
   @override
@@ -3882,4 +3882,13 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get rptBlockFailed =>
       'No se pudo completar el bloqueo. Vuelve a intentarlo.';
+
+  @override
+  String rptChildSafetyCeop(String url) {
+    return 'Para denunciar abuso o explotación sexual de menores en línea en el Reino Unido, usa CEOP (National Crime Agency): $url';
+  }
+
+  @override
+  String get rptFailedFull =>
+      'Tu denuncia no se ha recibido: el relé no pudo aceptarla ahora. Vuelve a intentarlo más tarde.';
 }

@@ -985,8 +985,8 @@
   "@rptReasonImpersonation": {"description": "Report reason: impersonation."},
   "rptReasonOther": "Otro motivo",
   "@rptReasonOther": {"description": "Report reason: none of the others."},
-  "rptChildSafetyNote": "Si un menor está en peligro inmediato, llama ahora a los servicios de emergencia. Una denuncia aquí no se ve al instante.",
-  "@rptChildSafetyNote": {"description": "Report: shown under the reasons when the child-safety reason is chosen. Load-bearing clause: a report is not seen straight away, so an emergency goes to emergency services."},
+  "rptChildSafetyNote": "Si alguien está en peligro inmediato, llama al 999 (Reino Unido) o a tu número local de emergencias. Una denuncia aquí no se ve al instante.",
+  "@rptChildSafetyNote": {"description": "Report: shown under the reasons when the child-safety reason is chosen. Load-bearing clauses: if anyone is in immediate danger, call 999 (UK) or the local emergency number; a report here is not seen straight away."},
   "rptNext": "Siguiente",
   "@rptNext": {"description": "Report: the button that goes to the next step."},
   "rptNoteLabel": "Algo más que deban saber (opcional)",
@@ -1047,8 +1047,8 @@
   "@rptCopied": {"description": "Report: confirmation that the report was copied."},
   "rptSentTitle": "Denuncia enviada",
   "@rptSentTitle": {"description": "Report, last step: title."},
-  "rptSentBody": "Gracias. Tu referencia es {id}. La denuncia no incluye tu nombre ni tu cuenta, pero quienes gestionan el relé pueden ver la dirección de red desde la que llega. Guarda esta referencia si quieres hacer un seguimiento.",
-  "@rptSentBody": {"description": "Report, last step. {id} is the report's random reference. Load-bearing clauses: the report carries no name or account of the reporter, and the relay's operators can still see the network address it came from.", "placeholders": {"id": {"type": "String"}}},
+  "rptSentBody": "El relé recibió tu denuncia y será revisada. Tu referencia es {id}. La denuncia no incluye tu identidad, pero quienes gestionan el relé pueden ver la dirección de red desde la que llega. Guarda esta referencia si quieres hacer un seguimiento.",
+  "@rptSentBody": {"description": "Report, last step. {id} is the report's random reference. Load-bearing clauses: the relay received the report and it will be reviewed (nothing more is promised); the report does not include the reporter's identity, and the relay's operators can still see the network address it came from.", "placeholders": {"id": {"type": "String"}}},
   "rptBlockOffer": "Bloquear a {name}",
   "@rptBlockOffer": {"description": "Report, last step: the offer to also block. {name} is the reported contact's name.", "placeholders": {"name": {"type": "String"}}},
   "rptBlockConfirmTitle": "¿Bloquear a {name}?",
@@ -1070,5 +1070,9 @@
   "rptFailedInsecure": "Esta dirección del relé no es segura (https), así que no se envió la denuncia. Solo se envía por https, o a una dirección de tu propio dispositivo o red.",
   "@rptFailedInsecure": {"description": "Report: the app refused to send because the destination is not https and not a local or private address."},
   "rptBlockFailed": "No se pudo completar el bloqueo. Vuelve a intentarlo.",
-  "@rptBlockFailed": {"description": "Report, last step: blocking failed. No detail is shown."}
+  "@rptBlockFailed": {"description": "Report, last step: blocking failed. No detail is shown."},
+  "rptChildSafetyCeop": "Para denunciar abuso o explotación sexual de menores en línea en el Reino Unido, usa CEOP (National Crime Agency): {url}",
+  "@rptChildSafetyCeop": {"description": "Report: shown under the child-safety note. {url} is CEOP's reporting page, shown as text to copy. Load-bearing clause: CEOP is the UK route for reporting online child sexual abuse.", "placeholders": {"url": {"type": "String"}}},
+  "rptFailedFull": "Tu denuncia no se ha recibido: el relé no pudo aceptarla ahora. Vuelve a intentarlo más tarde.",
+  "@rptFailedFull": {"description": "Report: the relay answered that it cannot take reports right now (its store is full). Load-bearing clause: the report was NOT received."}
 }

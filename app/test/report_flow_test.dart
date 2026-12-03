@@ -18,6 +18,12 @@
 //   9. A block that fails says so and can be tried again.
 //  10. The review shows the account id as the field that is sent, and the
 //      contact's name only as something shown here.
+//  11. A report the relay could not take (store full) says it was not
+//      received, offers the configured fallback address, and can be tried
+//      again; a received one says the relay received it.
+//  12. The child-safety reason says to call 999 or the local emergency
+//      number and shows CEOP's address, on the reason step and after
+//      sending; no screen of the flow says "anonymous".
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,6 +74,7 @@ ReportScreen screen({
   List<ChatMessage> thread = const [],
   String? preselectedMid,
   Future<void> Function()? onBlock,
+  String email = '',
 }) =>
     ReportScreen(
       targetRid: rid,
@@ -79,7 +86,7 @@ ReportScreen screen({
       appVersion: '4.10.0+223',
       onBlock: onBlock,
       clock: () => 1700000065432,
-      email: '',
+      email: email,
     );
 
 Future<void> tap(WidgetTester tester, Finder f) async {
@@ -291,6 +298,7 @@ void main() {
     (ReportOutcome.refused, l.rptFailedRefused),
     (ReportOutcome.unreachable, l.rptFailedUnreachable),
     (ReportOutcome.tooLarge, l.rptFailedTooLarge),
+    (ReportOutcome.notReceived, l.rptFailedFull),
     (ReportOutcome.insecure, l.rptFailedInsecure),
   ]) {
     testWidgets('8. a failed send, ${c.$1.name}: said, and retried',
@@ -357,5 +365,77 @@ void main() {
     );
     final about = tester.widget<Text>(find.text(l.rptReviewAbout('Mallory')));
     expect(about.data, contains('shown only here'));
+  });
+
+  testWidgets(
+      '11. a report the relay could not take: not received, the '
+      'fallback is offered, and it can be tried again', (tester) async {
+    big(tester);
+    final t = FakeTransport([ReportOutcome.notReceived, ReportOutcome.sent]);
+    await tester.pumpWidget(host(screen(
+      transport: t,
+      email: 'reports@example.test',
+    )));
+    await tap(tester, find.byKey(const ValueKey('rpt-reason-spam')));
+    await tap(tester, find.byKey(const ValueKey('rpt-next-reason')));
+    await tap(tester, find.byKey(const ValueKey('rpt-next-details')));
+    await tap(tester, find.byKey(const ValueKey('rpt-send')));
+    expect(find.text(l.rptFailedFull), findsOneWidget);
+    expect(l.rptFailedFull, contains('not been received'));
+    expect(
+        find.text(l.rptEmailFallback('reports@example.test')), findsOneWidget);
+    expect(find.text(l.rptSentTitle), findsNothing);
+
+    await tap(tester, find.byKey(const ValueKey('rpt-send')));
+    expect(t.sent.length, 2);
+    expect(find.text(l.rptFailedFull), findsNothing);
+    expect(find.textContaining('received by the relay'), findsOneWidget);
+  });
+
+  testWidgets(
+      '12. child safety: emergency number and CEOP, before and after '
+      'sending; nothing says anonymous', (tester) async {
+    big(tester);
+    await tester.pumpWidget(host(screen(transport: FakeTransport())));
+    expect(find.byKey(const ValueKey('rpt-ceop')), findsNothing);
+    await tap(tester, find.byKey(const ValueKey('rpt-reason-child_safety')));
+    expect(l.rptChildSafetyNote, contains('999 (UK)'));
+    expect(l.rptChildSafetyNote, contains('immediate danger'));
+    expect(find.text(l.rptChildSafetyNote), findsOneWidget);
+    final ceop = find.byKey(const ValueKey('rpt-ceop'));
+    expect(ceop, findsOneWidget);
+    expect(
+      tester.widget<SelectableText>(ceop).data,
+      l.rptChildSafetyCeop(reportCeopUrl),
+    );
+    expect(reportCeopUrl, 'https://www.ceop.police.uk/Safety-Centre/');
+
+    final seen = <String>[];
+    void read() {
+      seen.addAll([
+        for (final w in tester.widgetList<Text>(find.byType(Text)))
+          if (w.data != null) w.data!,
+        for (final w in tester.widgetList<SelectableText>(
+          find.byType(SelectableText),
+        ))
+          if (w.data != null) w.data!,
+      ]);
+    }
+
+    read();
+    await tap(tester, find.byKey(const ValueKey('rpt-next-reason')));
+    read();
+    await tap(tester, find.byKey(const ValueKey('rpt-next-details')));
+    read();
+    await tap(tester, find.byKey(const ValueKey('rpt-send')));
+    read();
+    expect(find.byKey(const ValueKey('rpt-ceop')), findsOneWidget,
+        reason: 'shown after sending as well');
+    expect(find.text(l.rptChildSafetyNote), findsOneWidget);
+    expect(
+      seen.where((t) => t.toLowerCase().contains('anonym')),
+      isEmpty,
+      reason: 'the flow does not call a report anonymous',
+    );
   });
 }
