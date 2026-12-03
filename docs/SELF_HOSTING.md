@@ -957,6 +957,31 @@ together**; a copy of the entries without the head is a log that will start
 and a copy of the head without the entries is one that will not, and the
 second is the safer of the two.
 
+**An entry under a key the signature rule refuses.** The replay applies
+PROTOCOL §21.4's rule to every stored signature in bytes, the same on every
+Node version. A file written before that may hold an entry whose key, or the R
+of its signature, that rule refuses (a signature under such a key proves
+nothing either way). The log is append‑only and every head commits to a root
+over all its entries, so such an entry cannot be skipped. If a signed head
+covers it, it stays: the log starts and serves it, and, once the head's own
+signature has checked out, the operational log carries one `z-kt: entry N is
+signed under a key or R the signature rule refuses; kept because the signed
+head at size S covers it` line per entry (the first twenty, then a count). A
+new publish has to satisfy the rule. If no signed head covers it — it sits past
+the head, or the head file is gone — nothing has vouched for the line and the
+log refuses to start, naming the entry. The recovery depends on the head:
+
+- **A head exists and covers fewer entries than the file has.** Stop the log,
+  back up the data directory, truncate `entries.jsonl` back to the head's size
+  (the error gives the number of lines), and start it again.
+- **There is no head file, or its size is 0.** There is nothing to cut the file
+  back to, and truncating it to zero lines would wipe the log. Stop the log,
+  back up the data directory, and restore the entries file together with its
+  head file (`entries.jsonl.head.json`) from a backup that has both; if there is
+  none, re‑seed from a copy of the entries you trust.
+
+Any other signature that does not verify is refused as before.
+
 The head also records the **signature boundary**: the index from which every
 entry must carry the account's publish signature. Lines written before
 2026‑09‑14 carry none, and the boundary used to be derived from the file —

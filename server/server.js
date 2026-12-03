@@ -512,9 +512,50 @@ function noteUnknownName(presented, names, configured) {
 // ---------------------------------------------------------------------------
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 
+// crypto.verify is not the same on every Node runtime for keys and R of small
+// order, so it is not left to decide. The rule below is the one PROTOCOL §21.4
+// gives every verifier — a strong key, S below L, R the canonical encoding of
+// a point not of small order — checked here, in bytes, before OpenSSL, so the
+// answer does not depend on the runtime. An honest key and signature always
+// pass it.
+
+/** y (little-endian, sign bit cleared) of the eight Ed25519 points of order dividing 8. */
+const ED25519_SMALL_ORDER_Y = [
+  '0100000000000000000000000000000000000000000000000000000000000000',
+  'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+  '0000000000000000000000000000000000000000000000000000000000000000',
+  '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05',
+  'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a',
+].map((h) => Buffer.from(h, 'hex'));
+
+/** L, the order of the base point, little-endian. */
+const ED25519_ORDER_L = Buffer.from('edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010', 'hex');
+
+/** A 32-byte key or R whose y is below p = 2^255 - 19 and is not the y of a point of small order. */
+function isStrongEd25519Point(b) {
+  if (b.length !== 32) return false;
+  const y = Buffer.from(b);
+  y[31] &= 0x7f;
+  // y >= p: a second spelling of a point.
+  let atOrAboveP = y[31] === 0x7f && y[0] >= 0xed;
+  for (let i = 30; atOrAboveP && i >= 1; i--) if (y[i] !== 0xff) atOrAboveP = false;
+  if (atOrAboveP) return false;
+  return !ED25519_SMALL_ORDER_Y.some((s) => s.equals(y));
+}
+
+function isCanonicalEd25519S(s) {
+  for (let i = 31; i >= 0; i--) {
+    if (s[i] !== ED25519_ORDER_L[i]) return s[i] < ED25519_ORDER_L[i];
+  }
+  return false;
+}
+
 function verifyEd25519(rawPub32, message, signature) {
   try {
+    if (!Buffer.isBuffer(rawPub32) || !Buffer.isBuffer(signature)) return false;
     if (rawPub32.length !== 32 || signature.length !== 64) return false;
+    if (!isStrongEd25519Point(rawPub32)) return false;
+    if (!isStrongEd25519Point(signature.subarray(0, 32)) || !isCanonicalEd25519S(signature.subarray(32))) return false;
     const key = crypto.createPublicKey({
       key: Buffer.concat([ED25519_SPKI_PREFIX, rawPub32]),
       format: 'der',
@@ -4684,6 +4725,7 @@ module.exports = {
   normalizeAuthority,
   isLocalAuthority,
   routingIdFromPub,
+  verifyEd25519,
   introStamp,
   ikeyFrameEntry,
   MemoryCoordinator,
