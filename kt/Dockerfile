@@ -6,7 +6,7 @@
 #
 #   docker run ... z-kt                        # the log (server.js)
 #   docker run ... z-kt node tools/mirror.js   # a witness, configured by KT_* env
-FROM node:26-alpine
+FROM node:22-alpine
 RUN apk add --no-cache su-exec
 WORKDIR /app
 COPY package.json server.js docker-entrypoint.sh ./
