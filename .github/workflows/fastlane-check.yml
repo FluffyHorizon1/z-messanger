@@ -1,0 +1,63 @@
+name: fastlane-check
+
+# Installs the pinned fastlane gem and confirms the executable resolves,
+# including that `supply` still accepts the flags the promote job uses.
+# This workflow does not talk to the Play API, does not use secrets, and
+# never promotes a release. Do not add a Play credential or a promote
+# step here. play-release stays a v* tag or a manual run only.
+
+on:
+  pull_request:
+    paths:
+      - 'app/android/fastlane/**'
+      - '.github/workflows/fastlane-check.yml'
+      - '.github/workflows/play-release.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fastlane-check-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fastlane-setup:
+    name: Install and resolve fastlane
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: app/android/fastlane
+      - name: Confirm fastlane resolves and supply flags are accepted
+        working-directory: app/android/fastlane
+        run: |
+          set -eu
+          bundle exec fastlane --version
+          help=$(bundle exec fastlane supply --help)
+          printf '%s\n' "$help"
+          missing=0
+          for flag in \
+            json_key \
+            package_name \
+            track \
+            track_promote_to \
+            track_promote_release_status \
+            rollout \
+            version_code \
+            skip_upload_apk \
+            skip_upload_aab \
+            skip_upload_metadata \
+            skip_upload_changelogs \
+            skip_upload_images \
+            skip_upload_screenshots
+          do
+            if ! printf '%s\n' "$help" | grep -qE -- "--${flag}( |$)"; then
+              echo "supply --help does not list --${flag}" >&2
+              missing=1
+            fi
+          done
+          exit "$missing"

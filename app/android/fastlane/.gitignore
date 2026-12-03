@@ -1,0 +1,3 @@
+# Bundler install output; the lockfile is committed.
+vendor/bundle/
+.bundle/

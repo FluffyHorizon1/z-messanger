@@ -1,0 +1,10 @@
+# frozen_string_literal: true
+
+# Pinned fastlane used only by .github/workflows/play-release.yml to
+# promote a Play internal-testing release to production. Not part of
+# the Android app. The PR workflow .github/workflows/fastlane-check.yml
+# installs this Gemfile and checks that the executable resolves; it
+# never talks to Play and never uses secrets.
+source "https://rubygems.org"
+
+gem "fastlane", "2.242.0"

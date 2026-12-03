@@ -123,7 +123,8 @@ jobs:
             -L app/pubspec.lock \
             -L protocol/pubspec.lock \
             -L server/package-lock.json \
-            -L kt/package-lock.json
+            -L kt/package-lock.json \
+            -L app/android/fastlane/Gemfile.lock
 
   # One name a ruleset can require for this workflow. It needs every job
   # above, all three of which gate, and fails unless each one succeeded.

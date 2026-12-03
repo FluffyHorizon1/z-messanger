@@ -252,9 +252,18 @@ jobs:
             echo "production_rollout must be a number from 0.01 to 1." >&2
             exit 1
           fi
-      - name: Install fastlane
-        run: gem install fastlane --version 2.242.0 --no-document
+      # Bare `gem install` on the runner lands executables under
+      # ~/.local/share/gem/ruby/*/bin, which is not on PATH, so the next
+      # step cannot find `fastlane`. setup-ruby + bundler puts the pinned
+      # gem on PATH via `bundle exec`.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: app/android/fastlane
       - name: Promote the release to production
+        working-directory: app/android/fastlane
         env:
           PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           ROLLOUT: ${{ inputs.production_rollout }}
@@ -273,7 +282,7 @@ jobs:
           else
             status=inProgress
           fi
-          fastlane supply \
+          bundle exec fastlane supply \
             --json_key "$key" \
             --package_name "$PACKAGE_NAME" \
             --track internal \
