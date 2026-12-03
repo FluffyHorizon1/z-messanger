@@ -96,6 +96,8 @@ void main() {
       'sizeB',
       'chatReactionChip',
       'stRelay',
+      // Only placeholders and a separator: nothing in it to translate.
+      'rptMessageHeader',
     };
     Map<String, Object?> arb(String name) =>
         (jsonDecode(File('lib/l10n/$name').readAsStringSync()) as Map)
