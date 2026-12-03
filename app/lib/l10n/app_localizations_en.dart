@@ -3642,4 +3642,221 @@ class AppLocalizationsEn extends AppLocalizations {
   String chatFileReceiving(int got, int total) {
     return 'Receiving $got of $total…';
   }
+
+  @override
+  String rptReportContact(String name) {
+    return 'Report $name';
+  }
+
+  @override
+  String get rptReportContactHelp =>
+      'Tell the people who run this relay about this account';
+
+  @override
+  String get rptReportMessage => 'Report';
+
+  @override
+  String get rptTitle => 'Report';
+
+  @override
+  String rptReasonPrompt(String name) {
+    return 'Why are you reporting $name?';
+  }
+
+  @override
+  String get rptReasonSpam => 'Spam or a scam';
+
+  @override
+  String get rptReasonHarassment => 'Harassment or abuse';
+
+  @override
+  String get rptReasonIllegal => 'Illegal content';
+
+  @override
+  String get rptReasonChildSafety => 'A child\'s safety';
+
+  @override
+  String get rptReasonImpersonation => 'Pretending to be someone else';
+
+  @override
+  String get rptReasonOther => 'Something else';
+
+  @override
+  String get rptChildSafetyNote =>
+      'If anyone is in immediate danger, call 999 (UK) or your local emergency number. A report here is not seen straight away.';
+
+  @override
+  String get rptNext => 'Next';
+
+  @override
+  String get rptNoteLabel => 'Anything else they should know (optional)';
+
+  @override
+  String get rptIncludeMessages => 'Attach messages';
+
+  @override
+  String get rptIncludeMessagesHelp =>
+      'Off: no message is sent. On: the text of the messages you tick is sent to the people who run this relay, outside end-to-end encryption, and kept for a limited time even if the message later disappears. Photos, videos, files and voice messages are never sent.';
+
+  @override
+  String get rptNoMessages => 'There are no text messages here to attach.';
+
+  @override
+  String rptPickMessages(int max) {
+    return 'Tick the messages to attach (up to $max).';
+  }
+
+  @override
+  String get rptFromYou => 'You';
+
+  @override
+  String get rptReviewTitle => 'Check what will be sent';
+
+  @override
+  String get rptReviewIntro =>
+      'This is everything the report contains. Nothing else is sent.';
+
+  @override
+  String get rptFieldAccount => 'Account reported';
+
+  @override
+  String get rptFieldReason => 'Reason';
+
+  @override
+  String get rptFieldNote => 'Your note';
+
+  @override
+  String get rptFieldNone => 'None';
+
+  @override
+  String get rptFieldMessages => 'Messages attached';
+
+  @override
+  String rptMessagesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      one: '1 message',
+      other: '$count messages',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rptMessageHeader(String author, String when, String text) {
+    return '$author · $when\n$text';
+  }
+
+  @override
+  String get rptFieldTime => 'Time (to the minute)';
+
+  @override
+  String get rptFieldAppVersion => 'App version';
+
+  @override
+  String get rptFieldReportId => 'Report reference';
+
+  @override
+  String get rptNotSent =>
+      'Not sent: your name or account, your contacts, your device, your location. The people who run the relay can still see the network address a report comes from.';
+
+  @override
+  String get rptSend => 'Send report';
+
+  @override
+  String get rptSending => 'Sending…';
+
+  @override
+  String get rptRetry => 'Try again';
+
+  @override
+  String get rptFailedRate =>
+      'Too many reports have been sent from here recently. Try again later.';
+
+  @override
+  String get rptFailedRefused =>
+      'The relay did not accept this report, so nothing was kept.';
+
+  @override
+  String get rptFailedUnreachable =>
+      'The report could not be sent. Check your connection and try again.';
+
+  @override
+  String rptEmailFallback(String email) {
+    return 'You can also send it by email to $email: copy the report and paste it into a message.';
+  }
+
+  @override
+  String get rptCopy => 'Copy report';
+
+  @override
+  String get rptCopied => 'Report copied.';
+
+  @override
+  String get rptSentTitle => 'Report sent';
+
+  @override
+  String rptSentBody(String id) {
+    return 'Your report was received by the relay and will be reviewed. Your reference is $id. The report does not include your identity, but the people who run the relay can see the network address it came from. Keep this reference if you want to follow it up.';
+  }
+
+  @override
+  String rptBlockOffer(String name) {
+    return 'Block $name';
+  }
+
+  @override
+  String rptBlockConfirmTitle(String name) {
+    return 'Block $name?';
+  }
+
+  @override
+  String rptBlockConfirmBody(String name) {
+    return 'This deletes $name and your conversation with them from this account, including on your other linked devices (a device on an older version may keep the contact), and refuses any request they send you again.';
+  }
+
+  @override
+  String get rptBlock => 'Block';
+
+  @override
+  String rptBlocked(String name) {
+    return '$name is blocked.';
+  }
+
+  @override
+  String get rptDone => 'Done';
+
+  @override
+  String rptReviewAbout(String name) {
+    return 'About $name. This name is shown only here: the report carries the account id below, not the name.';
+  }
+
+  @override
+  String rptTooLarge(int size, int max) {
+    return 'This report is $size KB, over the $max KB the relay accepts. Untick some messages or shorten your note.';
+  }
+
+  @override
+  String get rptFailedTooLarge =>
+      'This report is too large for the relay to accept. Go back and untick some messages or shorten your note.';
+
+  @override
+  String get rptFailedInsecure =>
+      'This relay address is not secure (https), so the report was not sent. A report is only sent over https, or to an address on your own device or network.';
+
+  @override
+  String get rptBlockFailed => 'Blocking did not complete. Try again.';
+
+  @override
+  String rptChildSafetyCeop(String url) {
+    return 'To report online child sexual abuse or exploitation in the UK, use CEOP (National Crime Agency): $url';
+  }
+
+  @override
+  String get rptFailedFull =>
+      'Your report has not been received: the relay could not take it right now. Try again later.';
+
+  @override
+  String get rptFailedOff =>
+      'This relay is not taking reports, so your report has not been received. Trying again will not help.';
 }

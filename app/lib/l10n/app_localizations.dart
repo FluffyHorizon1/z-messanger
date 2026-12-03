@@ -5665,6 +5665,348 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Receiving {got} of {total}…'**
   String chatFileReceiving(int got, int total);
+
+  /// Contact info: the row that opens the report flow for this contact. {name} is the contact's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Report {name}'**
+  String rptReportContact(String name);
+
+  /// Contact info: under rptReportContact. Says who receives a report: the operators of the relay the app uses.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the people who run this relay about this account'**
+  String get rptReportContactHelp;
+
+  /// In a message's menu (long-press), for a message someone else sent: opens the report flow with this message ready to attach.
+  ///
+  /// In en, this message translates to:
+  /// **'Report'**
+  String get rptReportMessage;
+
+  /// Title of the report screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Report'**
+  String get rptTitle;
+
+  /// Report, first step: the question above the list of reasons. {name} is the reported contact's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Why are you reporting {name}?'**
+  String rptReasonPrompt(String name);
+
+  /// Report reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Spam or a scam'**
+  String get rptReasonSpam;
+
+  /// Report reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Harassment or abuse'**
+  String get rptReasonHarassment;
+
+  /// Report reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Illegal content'**
+  String get rptReasonIllegal;
+
+  /// Report reason: content or behaviour that puts a child at risk.
+  ///
+  /// In en, this message translates to:
+  /// **'A child's safety'**
+  String get rptReasonChildSafety;
+
+  /// Report reason: impersonation.
+  ///
+  /// In en, this message translates to:
+  /// **'Pretending to be someone else'**
+  String get rptReasonImpersonation;
+
+  /// Report reason: none of the others.
+  ///
+  /// In en, this message translates to:
+  /// **'Something else'**
+  String get rptReasonOther;
+
+  /// Report: shown under the reasons when the child-safety reason is chosen. Load-bearing clauses: if anyone is in immediate danger, call 999 (UK) or the local emergency number; a report here is not seen straight away.
+  ///
+  /// In en, this message translates to:
+  /// **'If anyone is in immediate danger, call 999 (UK) or your local emergency number. A report here is not seen straight away.'**
+  String get rptChildSafetyNote;
+
+  /// Report: the button that goes to the next step.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get rptNext;
+
+  /// Report, second step: label of the optional free-text note.
+  ///
+  /// In en, this message translates to:
+  /// **'Anything else they should know (optional)'**
+  String get rptNoteLabel;
+
+  /// Report, second step: the switch that attaches messages. Off by default.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach messages'**
+  String get rptIncludeMessages;
+
+  /// Report, second step: under rptIncludeMessages. Load-bearing clauses: nothing is sent while it is off; only the ticked messages' text when on; it goes to the relay's operators, outside end-to-end encryption, and is kept for a limited time even if the message disappears; media never.
+  ///
+  /// In en, this message translates to:
+  /// **'Off: no message is sent. On: the text of the messages you tick is sent to the people who run this relay, outside end-to-end encryption, and kept for a limited time even if the message later disappears. Photos, videos, files and voice messages are never sent.'**
+  String get rptIncludeMessagesHelp;
+
+  /// Report, second step: when the conversation has no text message that could be attached.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no text messages here to attach.'**
+  String get rptNoMessages;
+
+  /// Report, second step: above the list of messages to tick. {max} is how many can be attached.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the messages to attach (up to {max}).'**
+  String rptPickMessages(int max);
+
+  /// Report: who wrote a message, when it was the person reporting.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get rptFromYou;
+
+  /// Report, review step: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Check what will be sent'**
+  String get rptReviewTitle;
+
+  /// Report, review step: above the fields. Load-bearing clause: nothing else is sent.
+  ///
+  /// In en, this message translates to:
+  /// **'This is everything the report contains. Nothing else is sent.'**
+  String get rptReviewIntro;
+
+  /// Report, review step: label of the reported account's id, which is what is sent. Their name on this device is not sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Account reported'**
+  String get rptFieldAccount;
+
+  /// Report, review step: label.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
+  String get rptFieldReason;
+
+  /// Report, review step: label.
+  ///
+  /// In en, this message translates to:
+  /// **'Your note'**
+  String get rptFieldNote;
+
+  /// Report, review step: a field with nothing in it (no note, no messages).
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get rptFieldNone;
+
+  /// Report, review step: label.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages attached'**
+  String get rptFieldMessages;
+
+  /// Report, review step: how many messages are attached.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 message} other{{count} messages}}'**
+  String rptMessagesCount(int count);
+
+  /// Report, review step: one attached message. {author} is who wrote it, {when} when, {text} its text exactly as sent.
+  ///
+  /// In en, this message translates to:
+  /// **'{author} · {when}\n{text}'**
+  String rptMessageHeader(String author, String when, String text);
+
+  /// Report, review step: label of the report's time, which is sent rounded to the minute.
+  ///
+  /// In en, this message translates to:
+  /// **'Time (to the minute)'**
+  String get rptFieldTime;
+
+  /// Report, review step: label.
+  ///
+  /// In en, this message translates to:
+  /// **'App version'**
+  String get rptFieldAppVersion;
+
+  /// Report, review step: label of the random reference the report carries.
+  ///
+  /// In en, this message translates to:
+  /// **'Report reference'**
+  String get rptFieldReportId;
+
+  /// Report, review step: what a report never contains, and what the relay's operators can still see. Load-bearing; keep every item, including that the network address is visible to the relay's operators.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent: your name or account, your contacts, your device, your location. The people who run the relay can still see the network address a report comes from.'**
+  String get rptNotSent;
+
+  /// Report, review step: the button that sends.
+  ///
+  /// In en, this message translates to:
+  /// **'Send report'**
+  String get rptSend;
+
+  /// Report, review step: the button while sending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get rptSending;
+
+  /// Report, review step: the button after a failed send.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get rptRetry;
+
+  /// Report: the relay refused because of its rate limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many reports have been sent from here recently. Try again later.'**
+  String get rptFailedRate;
+
+  /// Report: the relay refused the report as malformed.
+  ///
+  /// In en, this message translates to:
+  /// **'The relay did not accept this report, so nothing was kept.'**
+  String get rptFailedRefused;
+
+  /// Report: the relay could not be reached, or takes no reports.
+  ///
+  /// In en, this message translates to:
+  /// **'The report could not be sent. Check your connection and try again.'**
+  String get rptFailedUnreachable;
+
+  /// Report: after a failed send, when the build names an email address for reports. {email} is that address.
+  ///
+  /// In en, this message translates to:
+  /// **'You can also send it by email to {email}: copy the report and paste it into a message.'**
+  String rptEmailFallback(String email);
+
+  /// Report: copies the report's text, for the email fallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy report'**
+  String get rptCopy;
+
+  /// Report: confirmation that the report was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Report copied.'**
+  String get rptCopied;
+
+  /// Report, last step: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Report sent'**
+  String get rptSentTitle;
+
+  /// Report, last step. {id} is the report's random reference. Load-bearing clauses: the relay received the report and it will be reviewed (nothing more is promised); the report does not include the reporter's identity, and the relay's operators can still see the network address it came from.
+  ///
+  /// In en, this message translates to:
+  /// **'Your report was received by the relay and will be reviewed. Your reference is {id}. The report does not include your identity, but the people who run the relay can see the network address it came from. Keep this reference if you want to follow it up.'**
+  String rptSentBody(String id);
+
+  /// Report, last step: the offer to also block. {name} is the reported contact's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Block {name}'**
+  String rptBlockOffer(String name);
+
+  /// Report: title of the dialog confirming a block.
+  ///
+  /// In en, this message translates to:
+  /// **'Block {name}?'**
+  String rptBlockConfirmTitle(String name);
+
+  /// Report: body of the dialog confirming a block. Load-bearing clauses: the contact and the conversation are deleted, on the other linked devices too, though a device on an older version may keep the contact; new requests are refused.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes {name} and your conversation with them from this account, including on your other linked devices (a device on an older version may keep the contact), and refuses any request they send you again.'**
+  String rptBlockConfirmBody(String name);
+
+  /// Report: the dialog's button that blocks.
+  ///
+  /// In en, this message translates to:
+  /// **'Block'**
+  String get rptBlock;
+
+  /// Report, last step: after blocking.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is blocked.'**
+  String rptBlocked(String name);
+
+  /// Report, last step: closes the report.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get rptDone;
+
+  /// Report, review step: above the fields. {name} is the reported contact's name on this device, which is not sent.
+  ///
+  /// In en, this message translates to:
+  /// **'About {name}. This name is shown only here: the report carries the account id below, not the name.'**
+  String rptReviewAbout(String name);
+
+  /// Report, second step: shown when the report as it would be sent is over the relay's size limit. {size} and {max} are kilobytes. Load-bearing clause: what to do about it.
+  ///
+  /// In en, this message translates to:
+  /// **'This report is {size} KB, over the {max} KB the relay accepts. Untick some messages or shorten your note.'**
+  String rptTooLarge(int size, int max);
+
+  /// Report: the relay refused the report as too large.
+  ///
+  /// In en, this message translates to:
+  /// **'This report is too large for the relay to accept. Go back and untick some messages or shorten your note.'**
+  String get rptFailedTooLarge;
+
+  /// Report: the app refused to send because the destination is not https and not a local or private address.
+  ///
+  /// In en, this message translates to:
+  /// **'This relay address is not secure (https), so the report was not sent. A report is only sent over https, or to an address on your own device or network.'**
+  String get rptFailedInsecure;
+
+  /// Report, last step: blocking failed. No detail is shown.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocking did not complete. Try again.'**
+  String get rptBlockFailed;
+
+  /// Report: shown under the child-safety note. {url} is CEOP's reporting page, shown as text to copy. Load-bearing clause: CEOP is the UK route for reporting online child sexual abuse.
+  ///
+  /// In en, this message translates to:
+  /// **'To report online child sexual abuse or exploitation in the UK, use CEOP (National Crime Agency): {url}'**
+  String rptChildSafetyCeop(String url);
+
+  /// Report: the relay answered that it cannot take reports right now (its store is full). Load-bearing clause: the report was NOT received.
+  ///
+  /// In en, this message translates to:
+  /// **'Your report has not been received: the relay could not take it right now. Try again later.'**
+  String get rptFailedFull;
+
+  /// Report: the relay answered 404, so reports are off there. Load-bearing clauses: the report was NOT received, and a retry will not help.
+  ///
+  /// In en, this message translates to:
+  /// **'This relay is not taking reports, so your report has not been received. Trying again will not help.'**
+  String get rptFailedOff;
 }
 
 class _AppLocalizationsDelegate

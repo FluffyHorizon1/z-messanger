@@ -28,6 +28,7 @@ const http = require('http');
 const https = require('https');
 const { WebSocketServer } = require('ws');
 const { PushSender } = require('./push.js');
+const { createReportsHandler, reportsConfig, MIN_TOKEN_CHARS, bearerToken, tokenMatches } = require('./reports.js');
 const {
   ROUTES,
   androidAssetLinks,
@@ -449,12 +450,7 @@ function clientIp(req) {
  */
 function metricsAuthorized(req) {
   if (!CFG.metricsToken) return false;
-  const h = (req && req.headers && req.headers['authorization']) || '';
-  const m = /^Bearer\s+(.+)$/i.exec(Array.isArray(h) ? h[0] : h);
-  const presented = m ? m[1] : '';
-  const a = crypto.createHash('sha256').update(presented).digest();
-  const b = crypto.createHash('sha256').update(CFG.metricsToken).digest();
-  return crypto.timingSafeEqual(a, b);
+  return tokenMatches(bearerToken(req && req.headers && req.headers['authorization']), CFG.metricsToken);
 }
 
 function log(...args) {
@@ -1121,6 +1117,30 @@ function renderMetrics(stats, meta = {}) {
   L.push(`z_refused_total ${METRICS.refusedTotal}`);
   L.push('# TYPE z_store_full_total counter');
   L.push(`z_store_full_total ${METRICS.storeFullTotal}`);
+  // User reports (docs/reporting.md), only on a relay that takes them. Counts
+  // only, no reason or address in any: reports accepted, refused by cause,
+  // and dropped (expired unread). A rising refused{cause="full"} means
+  // reports are arriving faster than they are being acknowledged.
+  if (meta.reports && meta.reports.enabled) {
+    const r = meta.reports;
+    L.push('# TYPE z_reports_accepted_total counter');
+    L.push(`z_reports_accepted_total ${r.accepted}`);
+    L.push('# TYPE z_reports_refused_total counter');
+    L.push(`z_reports_refused_total{cause="invalid"} ${r.refusedInvalid}`);
+    L.push(`z_reports_refused_total{cause="rate"} ${r.refusedRate}`);
+    L.push(`z_reports_refused_total{cause="too_large"} ${r.refusedTooLarge}`);
+    L.push(`z_reports_refused_total{cause="full"} ${r.refusedFull}`);
+    L.push('# TYPE z_reports_dropped_total counter');
+    L.push(`z_reports_dropped_total{cause="expired"} ${r.dropped.expired}`);
+    L.push('# TYPE z_reports_auth_failed_total counter');
+    L.push(`z_reports_auth_failed_total ${r.authFailed}`);
+    L.push('# TYPE z_reports_auth_throttled_total counter');
+    L.push(`z_reports_auth_throttled_total ${r.authThrottled}`);
+    L.push('# TYPE z_reports_held gauge');
+    L.push(`z_reports_held ${r.held}`);
+    L.push('# TYPE z_reports_held_bytes gauge');
+    L.push(`z_reports_held_bytes ${r.heldBytes}`);
+  }
   L.push('# TYPE z_store_script_gc_total counter');
   L.push(`z_store_script_gc_total ${METRICS.storeScriptGcTotal}`);
   L.push('# TYPE z_unowned_refused_total counter');
@@ -3726,6 +3746,15 @@ function createServer(opts = {}) {
   // Tests can inject a fake via opts.pushSender; pass null to force-disable.
   const pushSender = 'pushSender' in opts ? opts.pushSender : PushSender.fromEnv();
 
+  // User reports (docs/reporting.md): off unless REPORTS_TOKEN is set, RAM
+  // only, no address kept. Tests inject a config via opts.reports.
+  const reports = createReportsHandler({
+    config: opts.reports || reportsConfig(),
+    addressOf: clientIp,
+    clientIpConfigured: !!CFG.clientIpHeader,
+    warn: (m) => log(m),
+  });
+
   let wssRef = null; // set once the WebSocket server exists, below
   const requestListener = (req, res) => {
     // Set on every HTTP response, including 404s. The same values on every
@@ -3747,6 +3776,7 @@ function createServer(opts = {}) {
       'content-security-policy',
       "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
     );
+    if (reports.handle(req, res)) return;
     if (req.url === '/robots.txt') {
       res.writeHead(200, {
         'content-type': 'text/plain; charset=utf-8',
@@ -3814,6 +3844,7 @@ function createServer(opts = {}) {
           push: pushSender ? 'enabled' : 'disabled',
           uptimeSec: process.uptime(),
           sockets: wssRef ? wssRef.clients.size : undefined,
+          reports: reports.stats(),
         })
       );
       return;
@@ -4646,6 +4677,20 @@ if (require.main === module) {
           'can authenticate; set it to the name(s) clients dial'
   );
   if (!CFG.metricsToken) log('METRICS_TOKEN unset: /metrics answers 404');
+  {
+    const rc = reportsConfig();
+    if (rc.tokenTooShort) {
+      log(`REPORTS_TOKEN is shorter than ${MIN_TOKEN_CHARS} characters: /reports stays off (answers 404)`);
+    } else if (!rc.token) {
+      log('REPORTS_TOKEN unset: /reports answers 404');
+    } else if (!CFG.clientIpHeader) {
+      log(
+        'REPORTS_TOKEN is set but CLIENT_IP_HEADER is not: report rate limits count the socket ' +
+          'address, so behind a proxy every reporter shares one allowance and a few reports use it up. ' +
+          'Set CLIENT_IP_HEADER to the header your proxy overwrites with the real client address'
+      );
+    }
+  }
   if (CFG.sendBufferCapBytes < 2 * CFG.flushHighWaterBytes + CFG.maxEnvelopeBytes) {
     log(
       `SEND_BUFFER_CAP_BYTES (${CFG.sendBufferCapBytes}) is below what a paged flush may hold ` +

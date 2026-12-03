@@ -2664,6 +2664,46 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     notifyListeners();
   }
 
+  /// Block a CONTACT (the report flow's "also block", docs/reporting.md): the
+  /// contact is deleted and the id blocked, on this device and on every
+  /// other of this account's. `contacts` and `blocked` never both name one
+  /// id (ADR 0011).
+  ///
+  /// `cblock` alone could not do it: another device that holds the person as
+  /// a contact ignores a block (a block there is the other device's word, and
+  /// a person held here is not blocked by it), and a contact's deletion is
+  /// not mirrored. So this tells the other devices `cbd` — delete this
+  /// contact if you hold it, then block — which [_applyMirroredContact]
+  /// applies only to a contact added no later than the block was made, so a
+  /// person re-added since is not removed by a stale word. It also sends the
+  /// `cblock` [blockRequest] always sends, for the devices of a build that
+  /// does not know `cbd`: they block the person only if they do not hold
+  /// them as a contact.
+  ///
+  /// Two awaited steps here ([deleteContact], then [blockRequest]): a crash
+  /// between them leaves the contact deleted and not blocked, and a repeat
+  /// of the action finishes it. The word to the other devices goes after
+  /// both.
+  ///
+  /// "Added no later than the block" compares the time the contact was added
+  /// (a contact mirrored from another device is dated with the add time the
+  /// `cadd` carries, not the time it was applied here, so a device that was
+  /// offline and applies `cadd` then `cbd` in order still converges) with
+  /// the time the block was made. The two come from the clocks of the devices
+  /// that made them; skew of more than a few minutes can go either way. The
+  /// words of one account travel in order, so a contact re-added after the
+  /// block arrives after it; a `cbd` delivered out of order could block a
+  /// person re-added since.
+  Future<void> blockContact(String rid) async {
+    if (_myAccountRids.contains(rid)) return;
+    if (contacts.containsKey(rid)) await deleteContact(rid);
+    await blockRequest(rid);
+    // After the local steps: the other devices are told only of a block that
+    // took effect here. (A throw above leaves them untold, and this device
+    // as it was, or the contact deleted and not yet blocked.)
+    _mirrorRequestOutcome('cbd', rid);
+  }
+
   /// [rid]'s request goes from the list, with the record of which of my
   /// devices it was sent to ([acceptRequest]). Its mark goes too unless
   /// [keepMark] — a decline, whose request must not come back (ADR 0024);
@@ -2756,6 +2796,15 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         },
       );
 
+  /// The time to record for a contact mirrored with `cadd` stamped [ts]: that
+  /// stamp when it is a plausible past time, else now (a missing, zero or
+  /// future stamp — an older build's word, or a skewed clock — is no earlier
+  /// than the moment it is applied).
+  int _addedAt(int ts) {
+    final now = _now();
+    return (ts > 0 && ts < now) ? ts : now;
+  }
+
   /// A contact announced by one of MY devices (13.7).
   ///
   /// **Insert-only, and never an update.** A linked device is already trusted
@@ -2817,6 +2866,30 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // `contacts` and `blocked` never name one id (ADR 0011): a person
         // held here as a contact is not blocked by another device's word.
         if (contacts.containsKey(r) || _myAccountRids.contains(r)) return;
+        await vault.db.insert(
+            'blocked',
+            {
+              'rid': r,
+              'created_ms': _now(),
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace);
+        _blocked.add(r);
+        await _removeRequest(r);
+        await vault.kvDelete('reqdecl_$r');
+        notifyListeners();
+        return;
+      case 'cbd':
+        // A contact deleted and blocked on another device (the report flow,
+        // [blockContact]). A contact added here since the block was made
+        // is a change of mind that came after it, and stays.
+        final r = inner.data['rid'];
+        if (r is! String || r.isEmpty || r.length > 256) return;
+        if (_myAccountRids.contains(r)) return;
+        final held = contacts[r];
+        if (held != null) {
+          if (held.createdMs > min(inner.ts, _now())) return;
+          await deleteContact(r);
+        }
         await vault.db.insert(
             'blocked',
             {
@@ -2925,7 +2998,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       name: (inner.data['name'] as String?)?.trim().isNotEmpty == true
           ? (inner.data['name'] as String).trim()
           : (bundle.displayName ?? 'Unknown'),
-      createdMs: _now(),
+      // When it was added, by the device that added it, not when this device
+      // heard of it: a `cbd` made after the add must find it no newer.
+      createdMs: _addedAt(inner.ts),
       pqCommit: commit,
       pqPub: pqPub,
       accountEdPub: acct,
@@ -9151,6 +9226,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   @visibleForTesting
   Future<void> debugInbound(RelayInbound m) => _onInbound(m);
 
+  /// Apply one record another device of this account mirrored, as if it had
+  /// arrived. Test seam: a mirrored word can be replayed in any order, as a
+  /// relay may deliver it.
+  @visibleForTesting
+  Future<void> debugApplyMirrored(String fromDeviceRid, InnerMessage inner) =>
+      _applyMirroredContact(fromDeviceRid, inner);
+
   /// Test seam: make the next self-sync vault write throw once, to prove a
   /// transient failure on the self-sync receive path leaves the envelope with
   /// the relay rather than acknowledging it away. Returns false if this
@@ -12711,8 +12793,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             // `pending`, which is the truth. Said in a debug build only:
             // `debugPrint` is not stripped from a release build, and this line
             // names a group member's routing id in the system log.
+            //
+            // Cut short: a database error carries the failed statement's
+            // parameters, and for a file chunk that is hundreds of kilobytes
+            // on one line, which a CI log does not survive.
             if (kDebugMode) {
-              debugPrint('group fan-out to $rid failed, will retry: $e');
+              final said = '$e';
+              debugPrint(
+                'group fan-out to $rid failed, will retry: '
+                '${said.length <= 200 ? said : '${said.substring(0, 200)}…'}',
+              );
             }
           }
         }

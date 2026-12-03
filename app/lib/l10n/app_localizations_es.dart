@@ -3677,4 +3677,222 @@ class AppLocalizationsEs extends AppLocalizations {
   String chatFileReceiving(int got, int total) {
     return 'Recibiendo $got de $total…';
   }
+
+  @override
+  String rptReportContact(String name) {
+    return 'Denunciar a $name';
+  }
+
+  @override
+  String get rptReportContactHelp =>
+      'Avisa de esta cuenta a quienes gestionan este relé';
+
+  @override
+  String get rptReportMessage => 'Denunciar';
+
+  @override
+  String get rptTitle => 'Denunciar';
+
+  @override
+  String rptReasonPrompt(String name) {
+    return '¿Por qué denuncias a $name?';
+  }
+
+  @override
+  String get rptReasonSpam => 'Spam o estafa';
+
+  @override
+  String get rptReasonHarassment => 'Acoso o abuso';
+
+  @override
+  String get rptReasonIllegal => 'Contenido ilegal';
+
+  @override
+  String get rptReasonChildSafety => 'La seguridad de un menor';
+
+  @override
+  String get rptReasonImpersonation => 'Se hace pasar por otra persona';
+
+  @override
+  String get rptReasonOther => 'Otro motivo';
+
+  @override
+  String get rptChildSafetyNote =>
+      'Si alguien está en peligro inmediato, llama al 999 (Reino Unido) o a tu número local de emergencias. Una denuncia aquí no se ve al instante.';
+
+  @override
+  String get rptNext => 'Siguiente';
+
+  @override
+  String get rptNoteLabel => 'Algo más que deban saber (opcional)';
+
+  @override
+  String get rptIncludeMessages => 'Adjuntar mensajes';
+
+  @override
+  String get rptIncludeMessagesHelp =>
+      'Desactivado: no se envía ningún mensaje. Activado: el texto de los mensajes que marques se envía a quienes gestionan este relé, fuera del cifrado de extremo a extremo, y se conserva un tiempo limitado aunque el mensaje desaparezca después. Nunca se envían fotos, vídeos, archivos ni notas de voz.';
+
+  @override
+  String get rptNoMessages => 'Aquí no hay mensajes de texto que adjuntar.';
+
+  @override
+  String rptPickMessages(int max) {
+    return 'Marca los mensajes que quieres adjuntar (hasta $max).';
+  }
+
+  @override
+  String get rptFromYou => 'Tú';
+
+  @override
+  String get rptReviewTitle => 'Revisa lo que se enviará';
+
+  @override
+  String get rptReviewIntro =>
+      'Esto es todo lo que contiene la denuncia. No se envía nada más.';
+
+  @override
+  String get rptFieldAccount => 'Cuenta denunciada';
+
+  @override
+  String get rptFieldReason => 'Motivo';
+
+  @override
+  String get rptFieldNote => 'Tu nota';
+
+  @override
+  String get rptFieldNone => 'Ninguno';
+
+  @override
+  String get rptFieldMessages => 'Mensajes adjuntos';
+
+  @override
+  String rptMessagesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      one: '1 mensaje',
+      other: '$count mensajes',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rptMessageHeader(String author, String when, String text) {
+    return '$author · $when\n$text';
+  }
+
+  @override
+  String get rptFieldTime => 'Hora (al minuto)';
+
+  @override
+  String get rptFieldAppVersion => 'Versión de la app';
+
+  @override
+  String get rptFieldReportId => 'Referencia de la denuncia';
+
+  @override
+  String get rptNotSent =>
+      'No se envía: tu nombre ni tu cuenta, tus contactos, tu dispositivo, tu ubicación. Quienes gestionan el relé sí pueden ver la dirección de red desde la que llega una denuncia.';
+
+  @override
+  String get rptSend => 'Enviar denuncia';
+
+  @override
+  String get rptSending => 'Enviando…';
+
+  @override
+  String get rptRetry => 'Reintentar';
+
+  @override
+  String get rptFailedRate =>
+      'Se han enviado demasiadas denuncias desde aquí hace poco. Vuelve a intentarlo más tarde.';
+
+  @override
+  String get rptFailedRefused =>
+      'El relé no aceptó esta denuncia, así que no se guardó nada.';
+
+  @override
+  String get rptFailedUnreachable =>
+      'No se pudo enviar la denuncia. Comprueba tu conexión y vuelve a intentarlo.';
+
+  @override
+  String rptEmailFallback(String email) {
+    return 'También puedes enviarla por correo a $email: copia la denuncia y pégala en un mensaje.';
+  }
+
+  @override
+  String get rptCopy => 'Copiar denuncia';
+
+  @override
+  String get rptCopied => 'Denuncia copiada.';
+
+  @override
+  String get rptSentTitle => 'Denuncia enviada';
+
+  @override
+  String rptSentBody(String id) {
+    return 'El relé recibió tu denuncia y será revisada. Tu referencia es $id. La denuncia no incluye tu identidad, pero quienes gestionan el relé pueden ver la dirección de red desde la que llega. Guarda esta referencia si quieres hacer un seguimiento.';
+  }
+
+  @override
+  String rptBlockOffer(String name) {
+    return 'Bloquear a $name';
+  }
+
+  @override
+  String rptBlockConfirmTitle(String name) {
+    return '¿Bloquear a $name?';
+  }
+
+  @override
+  String rptBlockConfirmBody(String name) {
+    return 'Esto elimina a $name y tu conversación con esa persona de esta cuenta, también en tus otros dispositivos vinculados (uno con una versión anterior puede conservar el contacto), y rechaza cualquier solicitud que vuelva a enviarte.';
+  }
+
+  @override
+  String get rptBlock => 'Bloquear';
+
+  @override
+  String rptBlocked(String name) {
+    return '$name está bloqueado.';
+  }
+
+  @override
+  String get rptDone => 'Hecho';
+
+  @override
+  String rptReviewAbout(String name) {
+    return 'Sobre $name. Este nombre solo se muestra aquí: la denuncia lleva el identificador de cuenta de abajo, no el nombre.';
+  }
+
+  @override
+  String rptTooLarge(int size, int max) {
+    return 'Esta denuncia ocupa $size KB, más de los $max KB que acepta el relé. Desmarca algunos mensajes o acorta tu nota.';
+  }
+
+  @override
+  String get rptFailedTooLarge =>
+      'Esta denuncia es demasiado grande para el relé. Vuelve atrás y desmarca algunos mensajes o acorta tu nota.';
+
+  @override
+  String get rptFailedInsecure =>
+      'Esta dirección del relé no es segura (https), así que no se envió la denuncia. Solo se envía por https, o a una dirección de tu propio dispositivo o red.';
+
+  @override
+  String get rptBlockFailed =>
+      'No se pudo completar el bloqueo. Vuelve a intentarlo.';
+
+  @override
+  String rptChildSafetyCeop(String url) {
+    return 'Para denunciar abuso o explotación sexual de menores en línea en el Reino Unido, usa CEOP (National Crime Agency): $url';
+  }
+
+  @override
+  String get rptFailedFull =>
+      'Tu denuncia no se ha recibido: el relé no pudo aceptarla ahora. Vuelve a intentarlo más tarde.';
+
+  @override
+  String get rptFailedOff =>
+      'Este relé no acepta denuncias, así que tu denuncia no se ha recibido. Volver a intentarlo no servirá.';
 }
