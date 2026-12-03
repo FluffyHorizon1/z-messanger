@@ -15,8 +15,12 @@ that carries a field not listed below.
 1. **Report** is on a contact's info screen, and in the menu of any message
    someone else sent in a one-to-one conversation.
 2. They choose one reason (below). For "A child's safety" the screen also
-   says to contact local emergency services if a child is in immediate danger,
-   because a report is not seen straight away.
+   says "If anyone is in immediate danger, call 999 (UK) or your local
+   emergency number", because a report is not seen straight away, and shows
+   the address of CEOP's reporting page
+   (`https://www.ceop.police.uk/Safety-Centre/`, the National Crime Agency's
+   route for reporting online child sexual abuse) as text to copy. The same
+   help is shown again after sending. The app does not open the address.
 3. They can add a note (optional, up to 1 000 characters), and can choose to
    attach messages. **Attaching is off by default.** When they turn it on,
    they tick which messages to attach, from the last 20 text messages in the
@@ -28,7 +32,9 @@ that carries a field not listed below.
    The screen measures the report as it will be sent, in bytes, and says so
    if it is over the relay's 48 KB limit; they then untick messages or
    shorten the note.
-5. Once it is sent they see its reference and can also block the account.
+5. Once it is sent they see that the relay received the report and that it
+   will be reviewed (the app promises nothing more: no action and no response
+   time), with its reference, and can also block the account.
    Blocking deletes the contact and the conversation from their account and
    refuses any further request from that account (the same block the request
    screen has; `docs/adr/0011`). It applies on all of their linked devices:
@@ -127,8 +133,18 @@ visible to the operator, as they are meant to be.
 The relay takes reports only when its operator has configured it to
 (`REPORTS_TOKEN` set, at least 32 characters; a shorter one is refused and
 reports stay off, and the relay says so when it starts). Unconfigured,
-`/reports` answers 404 and the app tells the reporter it could not be sent. **No relay is configured to take reports
-yet**; turning it on is an operator decision.
+`/reports` answers 404 and the app tells the reporter it could not be sent.
+**No relay is configured to take reports yet**; turning it on is an operator
+decision.
+
+**The reporter is always told whether the report was received.** The app
+shows "received" only when the relay answered that it kept the report. When
+the relay cannot keep it (its store is full: `503`, below), when it is
+unreachable, off, or refuses the report, the app says it was not received, and
+offers the fallback address if the build names one. What the app cannot know is
+a later loss: a report that was received and then lost because the relay
+restarted before the operator collected it. That is why operators collect
+often (below).
 
 ## On the relay: storage, retention, access
 
@@ -140,12 +156,20 @@ The relay keeps reports the way it keeps everything else: in memory only.
 | Rate-limit and failed-sign-in counters | RAM | Nobody: they are keyed by a keyed hash of the sending network address, under a key made when the process starts and never stored or shown | The window (an hour; 15 minutes for sign-in); then the counters and the hashes go together |
 | Counts of reports accepted, refused and dropped | RAM, and the `/metrics` endpoint when `METRICS_TOKEN` is set | Whoever holds `METRICS_TOKEN` | Until the process restarts. Totals only: no ids, no content, no address. |
 
-- **The 72-hour default matters for disappearing messages.** A conversation
-  may delete its messages after a timer; a report that attaches them keeps
-  that text on the relay for up to the retention period (default 72 hours), or
-  until the operator acknowledges it. The operator may shorten the period.
-  Once the operator has read a report, what they do with it is outside this
-  code.
+- **Reports may contain messages the reporter attached, including messages
+  from conversations set to disappear.** A report that attaches them keeps
+  that text on the relay until the operator acknowledges it, up to the
+  retention period.
+- **Collect at least daily.** The relay holds reports in memory only, so a
+  restart or the end of the retention period loses a report that has not been
+  collected. 72 hours is a ceiling, not a target, and is configurable
+  (`REPORTS_RETENTION_HOURS`); an operator should collect reports at least
+  every day and check `/metrics` for refused and expired reports.
+- **After collection, reports belong in a secure store** the operator
+  controls, with a retention period the operator sets. This page does not
+  state one: it is a decision for the operator, outside this code, and the
+  operator's own policy must describe who can see reports there and for how
+  long they are kept.
 - The relay **does not record the reporter's network address** with a report,
   or anywhere else for reports. Like any web server it necessarily sees the
   address while the connection is open, and so may anything in front of it
@@ -155,12 +179,20 @@ The relay keeps reports the way it keeps everything else: in memory only.
   configurable); a body larger than 48 KB (bytes, as sent) is refused, from
   its declared length before it is read.
 - **Capacity.** At most `REPORTS_MAX_STORED` reports (default 2 000) and
-  `REPORTS_MAX_STORED_BYTES` bytes (default 16 MiB) are held. When either is
-  full the relay makes room by dropping the oldest report of whichever reason
-  has the most waiting, so each reason keeps a share of the space and a flood
-  of one reason cannot push the others out. Every drop is counted, by cause
-  (`expired`, `capacity`, `bytes`), in `z_reports_dropped_total` on
-  `/metrics`, with the accepted and refused totals.
+  `REPORTS_MAX_STORED_BYTES` bytes (default 16 MiB) are held. **A report that
+  is held is never pushed out to make room for a newer one.** A report that
+  does not fit is refused with `503` and `Retry-After`, so the reporter's app
+  tells them it was not received; the alternative, silently dropping an older
+  report the reporter was told had been received, would defeat the point of
+  telling them. Half of each bound is reserved in shares, one per reason, that
+  no other reason can use; the other half is open to any. A "child's safety"
+  report has a share twice the size of any other, so it is the last to meet a
+  full store. A flood of one reason therefore fills its own share and the open
+  room and is then refused, while the others can still be stored. A resend
+  of a report already held is answered as received. The reports refused
+  for a full store, the reports received, and the reports that expired
+  unread are counted in `/metrics` (`z_reports_refused_total{cause="full"}`,
+  `z_reports_accepted_total`, `z_reports_dropped_total{cause="expired"}`).
 - **Reading and acknowledging.** `GET /reports` returns what is held (up to
   the first 100) and removes nothing; the operator then sends
   `DELETE /reports` with `{"ids": [...]}` for the ones they have safely
@@ -216,10 +248,10 @@ promise any action, response or response time.
 These need a decision before the feature is switched on:
 
 1. **Follow-up channel.** Reports carry no reporter identity, so the operator
-   cannot reply.
-   An opt-in "you may contact me about this report" with an address the
-   reporter types would allow follow-up at the cost of identifying them. Not
-   built; the reference shown to the reporter is the current answer.
+   cannot reply. An opt-in "you may contact me about this report" with an
+   address the reporter types would allow follow-up at the cost of
+   identifying them. **Planned, not built**; the reference shown to the
+   reporter is the current answer.
 2. **Who reviews, where reports go after the drain, and for how long** they
    are kept there.
 3. **Where to send reports** (relay endpoint, a separate service, or an
@@ -227,8 +259,9 @@ These need a decision before the feature is switched on:
 4. **Multi-instance relays**: draining each instance, or forwarding reports
    to one place, before turning this on for the shared public relay.
 5. **Groups**: a group message's sender is reported from their own contact
-   screen; reporting from inside a group is not built, because the app's
-   group messages do not yet carry a routing id per message that the report
-   could name.
-6. **Child-safety reports**: whether a separate escalation path is required
-   (for example to a national hotline), and wording of the emergency note.
+   screen. **Reporting from inside a group is planned, not built**, because
+   the app's group messages do not yet carry a routing id per message that the
+   report could name. Until it is, that is a known gap.
+6. **Child-safety reports**: the app shows the emergency-number and CEOP help
+   above; whether a separate escalation path is needed for the operator's own
+   handling of these reports is for the operator.
