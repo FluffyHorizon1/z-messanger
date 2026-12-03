@@ -1,0 +1,17 @@
+# Reviewed osv-scanner ignores. CI (ci.yml, "Dependency audit") fails on an
+# advisory of any severity; this file is the only way past one.
+#
+# CI (tool/check_osv_ignores.py) allows nothing else in this file: no other
+# top-level key or table in any case (no [[PackageOverrides]], no
+# [[ignoredvulns]]), and no other field in an entry. Each entry has exactly:
+#   id              the advisory id (GHSA-..., CVE-..., OSV-...)
+#   reason          why it cannot be fixed yet, and the tracking issue or PR
+#   effectiveUntil  a plain date (not a datetime), at most 90 days out.
+#                   After it, the advisory fails the audit again.
+#
+# Add an entry in its own reviewed PR, never alongside the change it unblocks.
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# effectiveUntil = 2027-02-28
+# reason = "No fixed release yet; tracked in #NN."

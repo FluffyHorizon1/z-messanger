@@ -31,10 +31,14 @@ jobs:
     name: Format
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Non-blocking. `dart format --set-exit-if-changed .` fails on the
-    # current tree (hundreds of files). That reformat is its own PR and
-    # must not fail this one. After it merges, delete the warning wrapper
-    # so a non-zero format exit fails the job, and then require `Format`.
+    # Blocking: a file that `dart format` would change fails this job.
+    #
+    # Packages are resolved first, on purpose. dart format picks its style
+    # from each package's language version, which it reads from
+    # .dart_tool/package_config.json. Without that file it falls back to the
+    # latest style and reports 232 of 280 files as changed on a tree that is
+    # already formatted (app's sdk ^3.5.0 and protocol's >=3.3.0 both select
+    # the pre-3.7 style). That is why this job used to be report-only.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -42,14 +46,13 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      - name: dart format (report only)
+      - name: Resolve packages (sets each package's language version)
         run: |
           set -eu
-          if dart format --set-exit-if-changed .; then
-            echo "Dart sources match dart format."
-          else
-            echo "::warning::dart format is not clean. This job does not fail. The reformat is a separate PR."
-          fi
+          (cd app && flutter pub get)
+          (cd protocol && flutter pub get)
+      - name: dart format
+        run: dart format --output=none --set-exit-if-changed .
 
   analyze:
     name: Analyze
@@ -99,17 +102,33 @@ jobs:
           echo "${OSV_SHA256}  osv-scanner" | sha256sum -c -
           chmod +x osv-scanner
           sudo mv osv-scanner /usr/local/bin/osv-scanner
+      # osv-scanner fails on an advisory of any severity, and that stays.
+      # It has no severity threshold, and filtering its output by CVSS would
+      # silently pass advisories that carry no score. An advisory that cannot
+      # be fixed yet goes in osv-scanner.toml as a reviewed, expiring ignore.
+      # tool/check_osv_ignores.py is an allowlist: only [[IgnoredVulns]]
+      # (exact case) entries with exactly id, reason and a plain-date
+      # effectiveUntil at most 90 days out. Anything else osv-scanner would
+      # honour, such as [[PackageOverrides]] ignore = true or a lowercase
+      # [[ignoredvulns]], fails here. Its tests run first.
+      - name: Check the osv-scanner ignore file
+        run: |
+          set -eu
+          python3 tool/test_check_osv_ignores.py
+          python3 tool/check_osv_ignores.py osv-scanner.toml
       - name: osv-scanner on the lockfiles
         run: |
           osv-scanner scan source \
+            --config=osv-scanner.toml \
             -L app/pubspec.lock \
             -L protocol/pubspec.lock \
             -L server/package-lock.json \
             -L kt/package-lock.json
 
-  # One name a ruleset can require for this workflow. It fails unless
-  # analyze and audit succeeded. Format is reported above and does not
-  # fail the job until the separate format PR has merged.
+  # One name a ruleset can require for this workflow. It needs every job
+  # above, all three of which gate, and fails unless each one succeeded.
+  # `if: always()` makes it run and fail, rather than be skipped, when a
+  # job it needs fails or is cancelled.
   ci-pass:
     name: ci-pass
     needs: [format, analyze, audit]
