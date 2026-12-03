@@ -16514,7 +16514,12 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// taken in its place once the list it covers installs and it verifies
   /// over it ([_promotePqListNext]). In memory only: one lost with a restart
   /// is asked for again, as any missing signature is ([_observePqListClaim]).
-  final Map<String, ({int version, String raw})> _pqListNext = {};
+  final Map<String, ({int version, List<String> raws})> _pqListNext = {};
+
+  /// R3 (§18.9): how many distinct signatures at one version are kept
+  /// beside the held one ([_pqListNext]). Each is checked once the list it
+  /// covers installs; the one that verifies is taken.
+  static const int _maxPqListNext = 4;
   final Map<String, DateTime> _pqMissingSince = {};
   static const int _maxPqListRequests = 3;
 
@@ -16703,12 +16708,23 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         case _PqSigFate.refuse:
           return;
         case _PqSigFate.next:
-          // Of two for lists not held yet, the one nearer the list held is
-          // kept: it is the next to install. Any other is asked for again
-          // once its own list is held, if it is still missing then.
+          // Of signatures for lists not held yet, those for the one nearest
+          // the list held are kept: it is the next to install. Any other is
+          // asked for again once its own list is held, if it is still
+          // missing then. At one version up to [_maxPqListNext] distinct
+          // signatures are kept, first come first kept, and each is checked
+          // when the list installs: a later arrival at the same version
+          // never displaces an earlier one, and the one that verifies is
+          // taken whichever came first. Past that, one the list's own
+          // install finds missing is asked for again like any other.
           final kept = _pqListNext[rid];
-          if (kept != null && sig.version > kept.version) return;
-          _pqListNext[rid] = (version: sig.version, raw: raw);
+          if (kept == null || sig.version < kept.version) {
+            _pqListNext[rid] = (version: sig.version, raws: [raw]);
+          } else if (sig.version == kept.version &&
+              !kept.raws.contains(raw) &&
+              kept.raws.length < _maxPqListNext) {
+            kept.raws.add(raw);
+          }
           return;
         case _PqSigFate.hold:
           await vault.kvPut('cdev_pq_$rid', raw, sensitive: false);
@@ -16748,10 +16764,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   ) async =>
       {rid, if (list != null) ...await list.routingIds()};
 
-  /// R3 (§18.9): a signature kept beside the held one ([_pqListNext]) for
-  /// the list just installed for [contact] takes the held one's place if it
-  /// verifies over it; one for this version or an earlier one that does not
-  /// is dropped, and asked for again by the next claim. Under the same lock
+  /// R3 (§18.9): the signatures kept beside the held one ([_pqListNext]) for
+  /// the list just installed for [contact]: the first that verifies over it
+  /// takes the held one's place; those for this version or an earlier one
+  /// that do not are dropped, and the next claim asks for the signature
+  /// again. Under the same lock
   /// as [_onPqListSignature].
   Future<void> _promotePqListNext(
     Contact contact,
@@ -16765,17 +16782,23 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       _pqListNext.remove(rid);
       final key = contact.pqPub;
       if (key == null || kept.version != list.version) return;
-      try {
-        final sig = HybridDeviceListSignature.fromJson(
-          (jsonDecode(kept.raw) as Map).cast<String, Object?>(),
+      for (final raw in kept.raws) {
+        try {
+          final sig = HybridDeviceListSignature.fromJson(
+            (jsonDecode(raw) as Map).cast<String, Object?>(),
+          );
+          if (!await sig.verifies(list, key)) continue;
+        } catch (_) {
+          continue;
+        }
+        await vault.kvPut('cdev_pq_$rid', raw, sensitive: false);
+        await vault.kvPut(
+          'cdev_pq_ver_$rid',
+          '${kept.version}',
+          sensitive: false,
         );
-        if (!await sig.verifies(list, key)) return;
-      } catch (_) {
         return;
       }
-      await vault.kvPut('cdev_pq_$rid', kept.raw, sensitive: false);
-      await vault.kvPut('cdev_pq_ver_$rid', '${kept.version}',
-          sensitive: false);
     });
   }
 
@@ -16870,6 +16893,11 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// [rid] ([_pqListNext]), if any.
   @visibleForTesting
   int? debugNextPqListVersion(String rid) => _pqListNext[rid]?.version;
+
+  /// Test seam: how many distinct signatures are kept beside the held one
+  /// for [rid] ([_pqListNext]).
+  @visibleForTesting
+  int debugNextPqListCount(String rid) => _pqListNext[rid]?.raws.length ?? 0;
 
   /// Test seam: record a §7.7a list claim from [deviceRid], one of [rid]'s
   /// devices, as if read from it, and keep it as claims are kept.
