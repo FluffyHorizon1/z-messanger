@@ -14,8 +14,11 @@
 //      full store drops the oldest.
 //   8. A resend of the same report id is kept once.
 //   9. Reports are read, then acknowledged: a read alone removes nothing.
-//  10. Fair share: a flood in one reason cannot push out the others, by
-//      count or by bytes, and what is dropped is counted in /metrics.
+//  10. Nothing held is pushed out for a newer report. A report that does
+//      not fit is refused with 503 and counted in /metrics; a flood in one
+//      reason fills its own share and the open room, and the other reasons
+//      can still be stored, by count and by bytes; a child's safety report
+//      has the largest reservation.
 //  11. A token under 32 characters leaves reports off.
 //  12. Failed moderator logins are throttled per address, and a correct
 //      token is not looked at once an address has used its allowance.
@@ -271,21 +274,22 @@ test('7 and 8. retention, size cap, resends kept once', () => {
   let t = 1_000_000;
   const store = new ReportStore({ retentionMs: 1000, maxStored: 2 }, () => t);
   const mk = (id) => validateReport(report({ reportId: id.padEnd(22, 'a'), createdAt: t }), t).report;
-  assert.ok(store.add(mk('1')));
-  assert.ok(!store.add(mk('1')), 'resend');
+  assert.strictEqual(store.add(mk('1')), 'stored');
+  assert.strictEqual(store.add(mk('1')), 'duplicate', 'resend');
   assert.strictEqual(store.size, 1);
   t += 1001;
   assert.strictEqual(store.size, 0, 'expired');
-  store.add(mk('2'));
-  store.add(mk('3'));
-  store.add(mk('4'));
+  assert.strictEqual(store.add(mk('2')), 'stored');
+  assert.strictEqual(store.add(mk('3')), 'stored');
+  assert.strictEqual(store.add(mk('4')), 'full', 'a full store refuses; it does not evict');
   assert.deepStrictEqual(
     store.peek().map((r) => r.reportId[0]),
-    ['3', '4']
+    ['2', '3']
   );
   assert.strictEqual(store.dropped.expired, 1);
   assert.strictEqual(store.remove(store.peek().map((r) => r.reportId)), 2);
   assert.strictEqual(store.size, 0);
+  assert.strictEqual(store.add(mk('4')), 'stored', 'room again once acknowledged');
 });
 
 const mk = (reason, id, text) =>
@@ -299,51 +303,67 @@ const mk = (reason, id, text) =>
     Date.now()
   ).report;
 
-test('10. fair share by count: a flood in one reason cannot push out the others', () => {
-  const store = new ReportStore({ retentionMs: 3600000, maxStored: 12, maxStoredBytes: 1e9 });
-  store.add(mk('child_safety', 'cs1'));
-  store.add(mk('illegal', 'il1'));
-  for (let i = 0; i < 40; i++) store.add(mk('spam', `sp${i}`));
-  const ids = store.peek(100).map((r) => r.reportId);
-  assert.ok(ids.includes('cs1'.padEnd(22, 'a')), 'child_safety kept');
-  assert.ok(ids.includes('il1'.padEnd(22, 'a')), 'illegal kept');
-  assert.strictEqual(store.size, 12);
-  assert.strictEqual(store.dropped.capacity, 42 - 12);
-  // The spam that survives is the newest.
-  assert.ok(ids.includes('sp39'.padEnd(22, 'a')));
-  assert.ok(!ids.includes('sp0'.padEnd(22, 'a')));
-  // Each category keeps at least a sixth of the bound, when it has that many.
-  for (let i = 0; i < 2; i++) store.add(mk('harassment', `ha${i}`));
-  for (let i = 0; i < 40; i++) store.add(mk('spam', `sq${i}`));
-  const left = store.peek(100).map((r) => r.reportId);
-  assert.ok(left.includes('ha0'.padEnd(22, 'a')) && left.includes('ha1'.padEnd(22, 'a')));
+test('10. by count: a flood in one reason cannot take the others\' room, and nothing held is evicted', () => {
+  // 28 places: 14 reserved in shares (2 each, 4 for child_safety), 14 open.
+  const store = new ReportStore({ retentionMs: 3600000, maxStored: 28, maxStoredBytes: 1e9 });
+  assert.deepStrictEqual(store.reserved('spam'), { count: 2, bytes: 71428571 });
+  assert.strictEqual(store.reserved('child_safety').count, 4);
+  let spam = 0;
+  for (let i = 0; i < 40; i++) {
+    if (store.add(mk('spam', `sp${i}`)) === 'stored') spam++;
+  }
+  assert.strictEqual(spam, 16, 'its share and the open room, no more');
+  const first = 'sp0'.padEnd(22, 'a');
+  assert.ok(store.peek(100).some((r) => r.reportId === first), 'the oldest is still held');
+
+  // Every other reason still has its whole share, child_safety the most.
+  const want = { child_safety: 4, harassment: 2, illegal: 2, impersonation: 2, other: 2 };
+  for (const [reason, n] of Object.entries(want)) {
+    for (let i = 0; i < n; i++) {
+      assert.strictEqual(store.add(mk(reason, `${reason.slice(0, 3)}${i}`)), 'stored', `${reason} ${i}`);
+    }
+  }
+  assert.strictEqual(store.size, 28);
+  assert.strictEqual(store.add(mk('child_safety', 'late')), 'full', 'full is refused, not made room for');
+  assert.strictEqual(store.size, 28);
+  assert.ok(store.peek(100).some((r) => r.reportId === first), 'still held');
+  assert.deepStrictEqual(store.dropped, { expired: 0 });
 });
 
-test('10b. fair share by bytes, and a total byte cap', () => {
+test('10b. by bytes: the same share, and a total byte cap', () => {
   const big = 'b'.repeat(900);
   const one = Buffer.byteLength(JSON.stringify(mk('spam', 'probe', big)), 'utf8');
   const store = new ReportStore({
     retentionMs: 3600000,
     maxStored: 1000,
-    maxStoredBytes: one * 6,
+    maxStoredBytes: one * 14 + 300, // a child_safety report is a few bytes longer
   });
-  store.add(mk('child_safety', 'cs1', big));
-  for (let i = 0; i < 30; i++) store.add(mk('spam', `sp${i}`, big));
-  assert.ok(store.bytes <= one * 6 + 200, `bytes ${store.bytes} within the cap`);
-  assert.ok(store.peek(100).some((r) => r.reason === 'child_safety'));
-  assert.ok(store.dropped.bytes > 0);
-  assert.strictEqual(store.dropped.capacity, 0);
+  let spam = 0;
+  for (let i = 0; i < 30; i++) {
+    if (store.add(mk('spam', `sp${i}`, big)) === 'stored') spam++;
+  }
+  assert.ok(spam >= 6 && spam <= 8, `spam held ${spam}`);
+  assert.ok(store.bytes <= one * 14 + 300, 'within the cap');
+  // A child's safety report still fits, twice, after the flood.
+  assert.strictEqual(store.add(mk('child_safety', 'cs1', big)), 'stored');
+  assert.strictEqual(store.add(mk('child_safety', 'cs2', big)), 'stored');
+  assert.ok(store.bytes <= one * 14 + 300, 'within the cap');
+  assert.strictEqual(store.peek(100).filter((r) => r.reason === 'spam').length, spam);
 });
 
-test('10c. drops and counts are in /metrics, with no reason or address', async () => {
+test('10c. a report that does not fit is refused with 503, and counted, with no reason or address', async () => {
   const s = await start(config({ maxStored: 2 }));
   try {
     for (let i = 0; i < 4; i++) {
-      assert.strictEqual(
-        (await call(s, 'POST', { body: report({ reportId: `${i}`.padEnd(22, 'm') }) })).status,
-        202
-      );
+      const res = await call(s, 'POST', { body: report({ reportId: `${i}`.padEnd(22, 'm') }) });
+      assert.strictEqual(res.status, i < 2 ? 202 : 503, `report ${i}`);
+      if (i >= 2) assert.strictEqual(res.headers['retry-after'], '3600');
     }
+    // A resend of a held report is still answered 202.
+    assert.strictEqual(
+      (await call(s, 'POST', { body: report({ reportId: '0'.padEnd(22, 'm') }) })).status,
+      202
+    );
     assert.strictEqual((await call(s, 'POST', { body: report({ reason: 'x' }) })).status, 400);
     const { port } = s.address();
     const text = await new Promise((resolve, reject) => {
@@ -358,8 +378,9 @@ test('10c. drops and counts are in /metrics, with no reason or address', async (
         )
         .on('error', reject);
     });
-    assert.match(text, /^z_reports_accepted_total 4$/m);
-    assert.match(text, /^z_reports_dropped_total\{cause="capacity"\} 2$/m);
+    assert.match(text, /^z_reports_accepted_total 3$/m);
+    assert.match(text, /^z_reports_refused_total\{cause="full"\} 2$/m);
+    assert.match(text, /^z_reports_dropped_total\{cause="expired"\} 0$/m);
     assert.match(text, /^z_reports_refused_total\{cause="invalid"\} 1$/m);
     assert.match(text, /^z_reports_held 2$/m);
     assert.ok(!/spam|harassment|127\.0\.0\.1"/.test(text.split('z_reports')[1] || ''));

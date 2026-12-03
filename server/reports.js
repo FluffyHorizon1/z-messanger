@@ -141,12 +141,36 @@ function validateReport(obj, now = Date.now()) {
 }
 
 /**
- * RAM-only, bounded, expiring. Bounded two ways, by count and by bytes, and
- * fairly: when a bound is passed, the oldest report of the category holding
- * the most is the one dropped. A category that is not the largest is never
- * touched, and by pigeonhole the largest holds more than its sixth of the
- * bound, so every category keeps at least a sixth of each bound. A flood in
- * one category pushes out its own oldest reports, not those of the others.
+ * How the room is shared. Half of each bound (count and bytes) is reserved,
+ * in shares, one per reason, that no other reason can use up; the other half
+ * is open to any reason. A child's safety report has twice the
+ * reservation of any other reason, so it is the last to find the store full.
+ */
+const WEIGHTS = Object.freeze({
+  spam: 1,
+  harassment: 1,
+  illegal: 1,
+  child_safety: 2,
+  impersonation: 1,
+  other: 1,
+});
+const TOTAL_WEIGHT = Object.values(WEIGHTS).reduce((a, b) => a + b, 0);
+// The part of each bound that is shared out in reservations; the rest is
+// first come, first served. So one reason can fill at most about half the
+// store plus its own share.
+const RESERVED_FRACTION = 0.5;
+
+/**
+ * RAM-only, bounded, expiring. Bounded two ways, by count and by bytes.
+ *
+ * A held report is never pushed out to make room for another: it stays until
+ * it is acknowledged, expires (the retention period) or the process
+ * restarts. When a new report does not fit, [add] says 'full' and the relay
+ * refuses it with a status the reporter's device can show, so a report is
+ * either held, or its sender is told it was not. "Fit" means that after it,
+ * the room still reserved for every other reason is free: a flood in one
+ * reason fills the unreserved room and its own reservation, and then is
+ * refused, while the other reasons can still be stored.
  */
 class ReportStore {
   constructor({ retentionMs, maxStored, maxStoredBytes = 16 * 1024 * 1024 }, clock = Date.now) {
@@ -158,7 +182,7 @@ class ReportStore {
     this.byReason = new Map(); // reason -> Set of reportIds, oldest first
     this.bytesByReason = new Map();
     this.bytes = 0;
-    this.dropped = { expired: 0, capacity: 0, bytes: 0 };
+    this.dropped = { expired: 0 };
   }
 
   _remove(id) {
@@ -180,40 +204,42 @@ class ReportStore {
     }
   }
 
-  /** The category using the most of a bound; ties go to the first listed. */
-  _largest(by) {
-    let best = null;
-    let most = -1;
-    for (const r of REASONS) {
-      const n = by(r);
-      if (n > most) {
-        most = n;
-        best = r;
-      }
-    }
-    return best;
+  /** What [reason] is guaranteed of each bound: { count, bytes }. */
+  reserved(reason) {
+    const w = WEIGHTS[reason] || 1;
+    return {
+      count: Math.floor((this.maxStored * RESERVED_FRACTION * w) / TOTAL_WEIGHT),
+      bytes: Math.floor((this.maxStoredBytes * RESERVED_FRACTION * w) / TOTAL_WEIGHT),
+    };
   }
 
-  _evict() {
-    while (this.items.size > this.maxStored) {
-      const r = this._largest((x) => (this.byReason.get(x) || new Set()).size);
-      this._remove(this.byReason.get(r).values().next().value);
-      this.dropped.capacity++;
+  /** Would a report of [reason] and [bytes] fit, leaving the others' room? */
+  _fits(reason, bytes) {
+    let othersCount = 0;
+    let othersBytes = 0;
+    for (const s of REASONS) {
+      if (s === reason) continue;
+      const r = this.reserved(s);
+      othersCount += Math.max(0, r.count - (this.byReason.get(s) || new Set()).size);
+      othersBytes += Math.max(0, r.bytes - (this.bytesByReason.get(s) || 0));
     }
-    while (this.bytes > this.maxStoredBytes) {
-      const r = this._largest((x) => this.bytesByReason.get(x) || 0);
-      this._remove(this.byReason.get(r).values().next().value);
-      this.dropped.bytes++;
-    }
+    return (
+      this.items.size + 1 + othersCount <= this.maxStored &&
+      this.bytes + bytes + othersBytes <= this.maxStoredBytes
+    );
   }
 
-  /** false when this report id is already held (a resend). */
+  /**
+   * 'stored'; 'duplicate' when this report id is already held (a resend,
+   * kept once); or 'full' when it does not fit and was not kept.
+   */
   add(report) {
     this._expire();
-    if (this.items.has(report.reportId)) return false;
+    if (this.items.has(report.reportId)) return 'duplicate';
     const bytes = Buffer.byteLength(JSON.stringify(report), 'utf8');
-    this.items.set(report.reportId, { report, keptAt: this.clock(), bytes });
     const r = report.reason;
+    if (!this._fits(r, bytes)) return 'full';
+    this.items.set(report.reportId, { report, keptAt: this.clock(), bytes });
     if (!this.byReason.has(r)) {
       this.byReason.set(r, new Set());
       this.bytesByReason.set(r, 0);
@@ -221,8 +247,7 @@ class ReportStore {
     this.byReason.get(r).add(report.reportId);
     this.bytesByReason.set(r, this.bytesByReason.get(r) + bytes);
     this.bytes += bytes;
-    this._evict();
-    return true;
+    return 'stored';
   }
 
   /** Up to [max] of the oldest reports, left in place until [remove]d. */
@@ -368,6 +393,7 @@ function createReportsHandler({
     refusedInvalid: 0,
     refusedRate: 0,
     refusedTooLarge: 0,
+    refusedFull: 0,
     authThrottled: 0,
     authFailed: 0,
   };
@@ -500,7 +526,13 @@ function createReportsHandler({
         send(res, 400, { ok: false, error: v.error });
         return;
       }
-      store.add(v.report); // a resend of a held id is accepted, kept once
+      // A resend of a held id is accepted and kept once. A report that does
+      // not fit is refused with 503, so its sender knows it was not kept.
+      if (store.add(v.report) === 'full') {
+        counters.refusedFull++;
+        send(res, 503, { ok: false, error: 'full' }, { 'retry-after': '3600' });
+        return;
+      }
       counters.accepted++;
       send(res, 202, { ok: true, reportId: v.report.reportId });
     });

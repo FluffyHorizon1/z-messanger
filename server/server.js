@@ -1124,9 +1124,8 @@ function renderMetrics(stats, meta = {}) {
   L.push(`z_store_full_total ${METRICS.storeFullTotal}`);
   // User reports (docs/reporting.md), only on a relay that takes them. Counts
   // only, no reason or address in any: reports accepted, refused by cause,
-  // and dropped by cause (expired, or forced out by the count or byte bound).
-  // A rising `capacity` or `bytes` rate means reports are arriving faster
-  // than they are being acknowledged.
+  // and dropped (expired unread). A rising refused{cause="full"} means
+  // reports are arriving faster than they are being acknowledged.
   if (meta.reports && meta.reports.enabled) {
     const r = meta.reports;
     L.push('# TYPE z_reports_accepted_total counter');
@@ -1135,10 +1134,9 @@ function renderMetrics(stats, meta = {}) {
     L.push(`z_reports_refused_total{cause="invalid"} ${r.refusedInvalid}`);
     L.push(`z_reports_refused_total{cause="rate"} ${r.refusedRate}`);
     L.push(`z_reports_refused_total{cause="too_large"} ${r.refusedTooLarge}`);
+    L.push(`z_reports_refused_total{cause="full"} ${r.refusedFull}`);
     L.push('# TYPE z_reports_dropped_total counter');
     L.push(`z_reports_dropped_total{cause="expired"} ${r.dropped.expired}`);
-    L.push(`z_reports_dropped_total{cause="capacity"} ${r.dropped.capacity}`);
-    L.push(`z_reports_dropped_total{cause="bytes"} ${r.dropped.bytes}`);
     L.push('# TYPE z_reports_auth_failed_total counter');
     L.push(`z_reports_auth_failed_total ${r.authFailed}`);
     L.push('# TYPE z_reports_auth_throttled_total counter');
