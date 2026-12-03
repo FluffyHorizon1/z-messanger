@@ -256,9 +256,10 @@ has gone quiet only in Settings (`THREAT_MODEL.md`, R7).
 
 ## It cannot tell you who is behind a handle, or a public link
 
-This version of Z has no handle service set up, so nobody using it as it
-ships can claim a handle or find anyone by one; what follows is what holds
-once a version has one.
+From version 4.11.0, Z has a handle service set up (a handle log, and a
+witness it is held to), so you can claim a handle or find someone by one. A
+handle is optional: Z never asks for one, you can use Z without one, and
+nobody needs yours to add you.
 
 A handle — `@alex.42` — is a name someone claimed, first come, first served.
 Z checks that the account that answers a request is the one the handle sent
@@ -269,14 +270,23 @@ so a squatter on a name people expect learns who went looking for it
 (`THREAT_MODEL.md`, R48). The safety number is the check, as it is for every
 contact.
 
-Nobody vouches for the handle service yet, either. It could show you a
-different record for a handle than it shows everyone else, and send your
-request to an inbox of its choosing; the app checks everything in an answer
-it can check, but only a witness comparing what the service tells different
-people would catch that, and not every way of doing it — and the app, as it
-ships, checks against none yet: one runs, but no build pins it, as none pins
-the service (R50). There too, the safety number is what catches the account
-that answered.
+The handle service is not vouched for by anyone you can rely on without
+trusting the project. It could show you a different record for a handle than
+it shows everyone else, and send your request to an inbox of its choosing;
+the app checks everything in an answer it can check, and checks the log's
+latest head against a witness this version pins, but only a witness that
+compares what the service tells different people, and is not controlled by
+the service's operator, would catch that — and not every way of doing it.
+The witness this version pins is a separate service with a key of its own,
+but the same operator runs it, so it cannot catch that operator; R50 stays
+open until an independent witness co-signs. There too, the safety
+number is what catches the account that answered.
+
+Handle lookups, requests and the introduction mailbox are not described as
+post-quantum: a request to a handle is an ordinary contact request, and
+contact requests are still classical (what remains classical is listed in the
+release notes). Only the messages of a conversation, after its first
+exchange, are.
 
 A public link — a web address someone puts on a page or a printed card so
 that anyone can ask to connect — is a handle's inbox with no name and no

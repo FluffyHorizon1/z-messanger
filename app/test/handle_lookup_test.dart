@@ -2947,23 +2947,30 @@ void main() {
   );
 
   test(
-      '22. the build pins no handle log and no witness: the four values are '
-      'empty together', () {
+      '22. the build pins the handle log and its witness: the four values are '
+      'set together', () {
+    expect(defaultHandleLogUrl, 'https://handles.zmessengers.com');
     expect(
-      [
-        defaultHandleLogUrl,
-        defaultHandleLogPub,
-        defaultHandleWitnessUrl,
-        defaultHandleWitnessPub,
-      ],
-      everyElement(isEmpty),
-      reason: 'pinned together, in one release, with this test changed '
-          'beside them (tool/check_ga.py refuses some set and not all)',
+      defaultHandleWitnessUrl,
+      'https://handle-witness.zmessengers.com/sth.json',
+    );
+    expect(
+      [defaultHandleLogPub, defaultHandleWitnessPub],
+      everyElement(isNotEmpty),
+      reason: 'pinned together, in one release '
+          '(tool/check_ga.py refuses some set and not all)',
+    );
+    expect(
+      defaultHandleLogPub,
+      isNot(defaultHandleWitnessPub),
+      reason: 'a log and its witness hold keys of their own',
     );
     const c = HandleConfig.defaults;
-    expect(c.enabled, isFalse);
-    expect(c.hasWitness, isFalse);
-    expect(c.witnessProblem, isNull, reason: 'empty is not half');
+    expect(c.logPub, hasLength(32));
+    expect(c.witnessPub, hasLength(32));
+    expect(c.enabled, isTrue);
+    expect(c.hasWitness, isTrue);
+    expect(c.witnessProblem, isNull, reason: 'a whole pair, not half');
   });
 
   test(

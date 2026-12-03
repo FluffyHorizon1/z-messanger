@@ -515,7 +515,7 @@ void main() {
     Vault? vault,
     String? relayUrl,
     bool links = true,
-    HandleConfig config = HandleConfig.defaults,
+    HandleConfig config = HandleConfig.off,
   }) async {
     final v = vault ?? await Vault.open(rootOverride: await tempDir(name));
     final identity = id ?? await ZIdentity.generate();

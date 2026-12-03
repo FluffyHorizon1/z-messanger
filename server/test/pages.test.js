@@ -372,7 +372,14 @@ test('copy matches what this version of the app actually does', async () => {
   const home = pages.find((p) => p.path === '/').body;
   assert.ok(home.includes('Reproducible Android builds'), 'home does not scope reproducible builds');
   assert.ok(home.includes('there is no iOS build'), 'home omits the missing iOS build');
-  assert.ok(home.includes('does not offer handles'), 'home offers handles');
+  assert.ok(home.includes('is optional: from version 4.11.0 you can choose to claim one'), 'home says handles are optional');
+  assert.ok(!home.includes('does not offer handles'), 'home still says handles are not offered');
+  const privacy = pages.find((p) => p.path === '/privacy').body;
+  assert.ok(/handle[\s\S]{0,400}witness[\s\S]{0,200}IP address/.test(privacy), 'privacy says the witness sees your IP address');
+  assert.ok(privacy.includes('same operator'), 'privacy does not call the witness independent');
+  assert.ok(/about\s+every 15 minutes while the app is open/.test(privacy), 'privacy says a handle holder contacts the witness while the app is open');
+  assert.ok(/Nothing goes to either if\s+you never claim or look up a handle/.test(privacy), 'privacy keeps handles optional');
+  assert.ok(!/independent witness/i.test(privacy), 'privacy claims an independent witness');
   assert.ok(home.includes('Post-quantum after the first round trip'), 'PQ heading');
 
   const download = pages.find((p) => p.path === '/download').body;

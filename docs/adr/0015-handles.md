@@ -9,11 +9,12 @@ reasoning that chose E, the Context and the shapes, stands as it was.
 **Built:** the protocol library (36.1 — `PROTOCOL.md` §21.0–§21.4, §21.7),
 the handle log (36.2, §21.5), introduction mailboxes at the relay (37,
 §21.6) and the app (38, §21.8), with the claims bill below paid in the
-repository. **Not pinned:** a handle log runs, at `handles.zmessengers.com`,
-and so does its witness, at `handle-witness.zmessengers.com`, but the app's
-defaults name neither, so until a build pins them the app says handles are
-unavailable; the Play listing and the Data safety form change before the
-release that ships them. What Finnian may still veto is listed at the end of
+repository. **Pinned in 4.11.0 (handles stay optional):** a handle log runs, at `handles.zmessengers.com`,
+and so does its witness, at `handle-witness.zmessengers.com`; the app's
+defaults named neither until 4.11.0, which pins all four values together
+(before it, the app said handles were unavailable); the Play listing's
+wording (handles are optional, so "no username" can stand) and the Data safety
+form are settled before the release that ships them is promoted. What Finnian may still veto is listed at the end of
 the Decision.
 **Decides:** whether an account can claim a searchable name, where such a
 registry would live, what would have to stop being true for it to exist —
@@ -270,7 +271,10 @@ renumbered when they were written.
 - **R49** — The operator and its CDN can link a handle to an IP address: at
   the claim and every update (the log), at every drain of the introduction
   mailbox (the relay), and at every lookup (the log — a bucket hides the
-  label, not who asked).
+  label, not who asked). From 4.11.0 the witness's host (the same operator,
+  a separate service) also sees the address of every fetch of its record: at
+  each lookup, and on the device that holds a handle before each drain, about
+  every 15 minutes while the app is open (at most once in ten minutes).
 - **R50** — The handle log is unwitnessed until phase 19 has an operator: a
   log that shows two people different records for one handle is caught only
   by a witness, as R7 says of the KT log. (2026‑10‑19: a witness runs, at
@@ -280,8 +284,10 @@ renumbered when they were written.
   log will not prove the way between them (`PROTOCOL.md` §21.8). That does
   not catch a history that departs after the witness's latest co‑signed
   head, shown at a first lookup: the lookup's head extends the record, and
-  nothing is held to look again. No build pins the witness yet, nor the log;
-  the release that pins them pins all four values together.) (2026‑10‑20:
+  nothing is held to look again. Builds from 4.11.0 pin the witness and the
+  log, all four values together; before it none did. The witness is a
+  separate service with its own key, but the same operator runs it, so R50
+  stays open until an independent witness co‑signs.) (2026‑10‑20:
   Finnian's decision is to catch that after the fact, as the transparency
   client does, rather than wait for the witness before sending, which would
   make handles depend on the witness being there. The head a request is
@@ -377,7 +383,8 @@ would have been a construction new to Z.
 
 1. **A second public service** (36.2): the handle log, its key, its disk and
    in time its witness — G3's question asked again — and an operator who
-   learns the addresses of claimants and resolvers (R49).
+   learns the addresses of claimants and resolvers (R49), and, once a witness
+   is pinned, of every device that holds a handle, while its app is open.
 2. **Wire: additive.** A log mode, a relay frame and a send member (37), one
    optional member in a `creq` (`ia`), a new vector file. Nothing an older
    client computes changes: it never claims or resolves, and it ignores `ia`.

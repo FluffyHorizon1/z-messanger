@@ -173,7 +173,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           // Phase 38 (ADR 0015): a handle is claimed here, later, if at all —
-          // never during onboarding. The row says plainly when this build has
+          // never during onboarding. The row says plainly when this device has
           // no handle service, and when this device is not the one that holds
           // the account's handle.
           _SectionHeader(l.stHandleSection),

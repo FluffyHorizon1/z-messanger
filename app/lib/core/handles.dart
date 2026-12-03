@@ -13,8 +13,8 @@
 /// frame and stamped send):
 ///
 /// * where the handle log is and which key signs it, and the witness it is
-///   held to ([HandleConfig]) — EMPTY by default, so until a build pins the
-///   log and its witness every handle surface says handles are unavailable;
+///   held to ([HandleConfig]) — pinned by default since 4.11.0 (before it,
+///   empty, and every handle surface said handles were unavailable);
 /// * the witness check ([HandleService.witnessState]): every lookup's head,
 ///   held to a witness's record under the key pinned for it (§19.5 step 3,
 ///   §21.8), and a lookup the record contradicts refused; and, after the
@@ -105,41 +105,42 @@ export 'handle_lookups.dart' show HandleChange;
 // Configuration
 // =============================================================================
 
-/// Build-time defaults: EMPTY. The four handle values — the handle log's
-/// address and key, and its witness's record address and key — are pinned
-/// here, in this file, together, in one release: a log pinned without its
+/// Build-time defaults: the four handle values — the handle log's address
+/// and key, and its witness's record address and key — are pinned here, in
+/// this file, together, in one release (4.11.0): a log pinned without its
 /// witness is a log whose readers cannot catch it showing two histories
 /// (THREAT_MODEL R50), and `tool/check_ga.py` refuses a tree that sets some
-/// of the four and not all. Until they are, there is no log to claim in or
-/// resolve against, and the app says so on every handle surface rather than
-/// pointing at a guess. The handle log is a second public service with its
-/// own key (ADR 0015's Consequences 1), and its witness a third. Set them in
-/// this file, as the transparency log's are set in `key_transparency.dart` —
-/// not with a `--dart-define` on one build command (`tool/check_ga.py`
-/// explains why a value on the command line is a value no rebuild
-/// reproduces, and refuses `HANDLE_LOG_` and `HANDLE_WITNESS_` there).
+/// of the four and not all. Before 4.11.0 they were empty, there was no log
+/// to claim in or resolve against, and the app said so on every handle
+/// surface. The handle log is a second public service with its own key
+/// (ADR 0015's Consequences 1), and its witness a third. Set them in this
+/// file, as the transparency log's are set in `key_transparency.dart` — not
+/// with a `--dart-define` on one build command (`tool/check_ga.py` explains
+/// why a value on the command line is a value no rebuild reproduces, and
+/// refuses `HANDLE_LOG_` and `HANDLE_WITNESS_` there).
 ///
-/// The witness is a mirror of the handle log, run by somebody other than its
-/// operator, that co-signs each head it has verified in the handle witness
-/// context (§19.10, §21.5). Its address is that mirror's record, the
-/// `/sth.json` it serves, fetched as it stands; its key is the `witness.pub`
-/// inside it, handed over out of band. Both or neither
-/// ([HandleConfig.witnessProblem]).
+/// The witness is a mirror of the handle log that co-signs each head it has
+/// verified in the handle witness context (§19.10, §21.5). Its address is
+/// that mirror's record, the `/sth.json` it serves, fetched as it stands; its
+/// key is the `witness.pub` inside it, handed over out of band. Both or
+/// neither ([HandleConfig.witnessProblem]). The pinned witness is a separate
+/// service with its own key, run by the same operator as the log: R50 stays
+/// open until an independent witness co-signs (THREAT_MODEL).
 const String defaultHandleLogUrl = String.fromEnvironment(
   'HANDLE_LOG_URL',
-  defaultValue: '',
+  defaultValue: 'https://handles.zmessengers.com',
 );
 const String defaultHandleLogPub = String.fromEnvironment(
   'HANDLE_LOG_PUB',
-  defaultValue: '',
+  defaultValue: 'd/KthairqPgk0veiXHjVdIZe2KAOk4VZ4WoZJ7QJVKw=',
 );
 const String defaultHandleWitnessUrl = String.fromEnvironment(
   'HANDLE_WITNESS_URL',
-  defaultValue: '',
+  defaultValue: 'https://handle-witness.zmessengers.com/sth.json',
 );
 const String defaultHandleWitnessPub = String.fromEnvironment(
   'HANDLE_WITNESS_PUB',
-  defaultValue: '',
+  defaultValue: 'k6gYMic9NKPSltS+5LP4DGQJVAbDW51K30bxA/L/a0A=',
 );
 
 /// A configuration that cannot be saved ([HandleService.setConfig]):

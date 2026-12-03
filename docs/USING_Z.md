@@ -127,9 +127,19 @@ dot, and two to six digits. It is optional. Z never offers one when you
 start, and nobody needs yours to add you: your code and CONNECT work as they
 always did.
 
-Handles need a handle service, and this version of Z has none set up yet, so
-Settings › Your handle, and the Handle tab under Add contact, say handles are
-not available. The rest of this section is how they work once there is one.
+Handles stay optional: you never need one to use Z, and nobody needs yours to
+add you. They need a handle service, and from version 4.11.0 Z has one set up,
+so Settings › Your handle and the Handle tab under Add contact work. (On a device
+where the handle service has been cleared in developer mode, they say handles
+are not available.) The handle service keeps every handle's public record for
+good, and sees the network address a claim or a lookup comes from; the
+handle service's witness is asked for its record at every lookup and, on the
+phone that holds a handle, about every 15 minutes while Z is open (at most
+once in ten minutes), so its host sees your address and roughly when Z is
+open — never which handle. The same operator runs it; see `docs/DATA_MAP.md`.
+If you never claim or look up a handle, nothing goes to either. A request through a handle is an ordinary contact
+request, so it is not post-quantum protected; messages in a conversation are,
+after its first exchange.
 
 ### Claiming one
 

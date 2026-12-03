@@ -3,8 +3,8 @@
 // Claiming a handle is offered here and nowhere else — never during
 // onboarding (F5): a claim made the moment an account is created would tie
 // the two together by their timing. What the screen has to say plainly, in
-// order: whether handles exist at all in this build (no handle service is
-// configured until one is deployed), whether this device can hold one (only
+// order: whether handles exist at all on this device (no handle service is
+// configured when the pinned one has been cleared in developer mode), whether this device can hold one (only
 // the account's main device, in v1), what a handle makes public, and — once
 // one is claimed — that the recovery code is shown once and is the stronger
 // secret, and that finding someone by a handle verifies nothing.

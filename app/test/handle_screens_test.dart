@@ -6,7 +6,8 @@
 // reach them (handle_flow_test.dart drives the real ones).
 //
 // Criteria, each a test below:
-//   1. with no handle service configured — this build's defaults — the
+//   1. with no handle service configured on the device (`HandleConfig.off`;
+//      the build pins one since 4.11.0) the
 //      Settings row says handles are not available, and the handle screen
 //      and the Handle tab say so plainly and offer nothing;
 //   2. on a linked device, with a service configured, the handle screen says
@@ -267,7 +268,7 @@ void main() {
     '1. no handle service: every surface says so and offers nothing',
     (tester) async {
       await tester.runAsync(() async {
-        final svc = await service();
+        final svc = await service(config: HandleConfig.off);
         expect(svc.handles.available, isFalse);
         expect(handleRowText(l, svc.handles), l.hdlRowUnavailable);
         await tester.pumpWidget(wrap(svc, const HandleScreen()));

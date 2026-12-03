@@ -1300,4 +1300,5 @@ What the operator has to do, none of it done by deploying this code:
 4. **Set `KT_CLIENT_IP_HEADER`** as for the transparency log, once only
    Cloudflare can reach it.
 5. **Find a witness operator** for it (`--mode handles`); THREAT_MODEL
-   records the handle log as unwitnessed until one co‑signs (R50).
+   records a witness run by the log's own operator as not independent (R50,
+   which stays open until someone else's witness co‑signs).
