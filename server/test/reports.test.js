@@ -13,20 +13,36 @@
 //   7. Retention: a report older than REPORTS_RETENTION_HOURS is gone, and a
 //      full store drops the oldest.
 //   8. A resend of the same report id is kept once.
+//   9. Reports are read, then acknowledged: a read alone removes nothing.
+//  10. Fair share: a flood in one reason cannot push out the others, by
+//      count or by bytes, and what is dropped is counted in /metrics.
+//  11. A token under 32 characters leaves reports off.
+//  12. Failed moderator logins are throttled per address, and a correct
+//      token is not looked at once an address has used its allowance.
+//  13. A body that declares itself too large is refused before it is read.
 
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http');
+
+// Read when server.js loads: lets this file scrape /metrics.
+const METRICS_TOKEN = 'metrics-token-for-the-reports-test';
+process.env.METRICS_TOKEN = METRICS_TOKEN;
 
 const { createServer } = require('../server.js');
 const {
   validateReport,
   ReportStore,
   ReportLimiter,
+  AuthThrottle,
   LIMITS,
+  MIN_TOKEN_CHARS,
+  REASONS,
+  reportsConfig,
+  createReportsHandler,
 } = require('../reports.js');
 
-const TOKEN = 'test-token-not-a-secret';
+const TOKEN = 'test-token-not-a-secret-0123456789abcdef';
 const RID = 'A'.repeat(43);
 
 function report(over = {}) {
@@ -52,14 +68,19 @@ async function stop(httpServer) {
   await new Promise((res) => httpServer.close(res));
 }
 
-function call(server, method, { body, type = 'application/json', auth } = {}) {
+function call(server, method, { body, type = 'application/json', auth, path = '/reports', headers: extra = {} } = {}) {
   const { port } = server.address();
   return new Promise((resolve, reject) => {
-    const headers = {};
-    if (body !== undefined) headers['content-type'] = type;
+    const headers = { ...extra };
+    const payload = body === undefined ? null : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
+    if (payload) {
+      headers['content-type'] = type;
+      // Node sends a DELETE's body unframed unless told its length.
+      headers['content-length'] = payload.length;
+    }
     if (auth) headers.authorization = `Bearer ${auth}`;
     const req = http.request(
-      { host: '127.0.0.1', port, path: '/reports', method, headers },
+      { host: '127.0.0.1', port, path, method, headers },
       (res) => {
         let data = '';
         res.on('data', (d) => (data += d));
@@ -73,7 +94,7 @@ function call(server, method, { body, type = 'application/json', auth } = {}) {
       }
     );
     req.on('error', reject);
-    if (body !== undefined) req.write(typeof body === 'string' ? body : JSON.stringify(body));
+    if (payload) req.write(payload);
     req.end();
   });
 }
@@ -82,6 +103,8 @@ const config = (over = {}) => ({
   token: TOKEN,
   retentionMs: 72 * 3600 * 1000,
   maxStored: 100,
+  maxStoredBytes: 16 * 1024 * 1024,
+  authFailuresPer15Min: 5,
   perAddressPerHour: 50,
   globalPerMinute: 500,
   ...over,
@@ -97,7 +120,7 @@ test('1. off unless a token is configured', async () => {
   }
 });
 
-test('2 and 3. accepted, drained once with the token, nothing added', async () => {
+test('2, 3 and 9. accepted, read with the token, acknowledged, nothing added', async () => {
   const s = await start(config());
   try {
     const sent = report({
@@ -124,8 +147,17 @@ test('2 and 3. accepted, drained once with the token, nothing added', async () =
     assert.strictEqual(kept.receivedAt % 60000, 0);
     assert.deepStrictEqual(kept.messages, sent.messages);
 
+    // 9. A read removes nothing; an acknowledgement does, and only that.
     const again = await call(s, 'GET', { auth: TOKEN });
-    assert.deepStrictEqual(again.json.reports, []);
+    assert.strictEqual(again.json.reports.length, 1);
+    assert.strictEqual((await call(s, 'DELETE', { body: { ids: [kept.reportId] } })).status, 401);
+    assert.strictEqual(
+      (await call(s, 'DELETE', { auth: TOKEN, body: { ids: ['nope'] } })).status,
+      400
+    );
+    const ack = await call(s, 'DELETE', { auth: TOKEN, body: { ids: [kept.reportId, 'x'.repeat(22)] } });
+    assert.deepStrictEqual(ack.json, { ok: true, removed: 1 });
+    assert.deepStrictEqual((await call(s, 'GET', { auth: TOKEN })).json.reports, []);
   } finally {
     await stop(s);
   }
@@ -187,6 +219,30 @@ test('4b, 5. refused over HTTP and nothing kept', async () => {
   }
 });
 
+test('13. a body that declares itself too large is refused before it is read', async () => {
+  const s = await start(config());
+  try {
+    const { port } = s.address();
+    const net = require('net');
+    const answer = await new Promise((resolve) => {
+      const sock = net.connect(port, '127.0.0.1', () => {
+        sock.write(
+          'POST /reports HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n' +
+            `Content-Length: ${LIMITS.bodyBytes + 1}\r\n\r\n`
+        );
+      });
+      let data = '';
+      sock.on('data', (d) => (data += d));
+      sock.on('close', () => resolve(data));
+      sock.on('error', () => resolve(data));
+      setTimeout(() => sock.destroy(), 3000).unref();
+    });
+    assert.match(answer, /^HTTP\/1\.1 413 /);
+  } finally {
+    await stop(s);
+  }
+});
+
 test('6. rate limited per address, global cap, no address in the clear', async () => {
   const s = await start(config({ perAddressPerHour: 2 }));
   try {
@@ -224,7 +280,171 @@ test('7 and 8. retention, size cap, resends kept once', () => {
   store.add(mk('3'));
   store.add(mk('4'));
   assert.deepStrictEqual(
-    store.drain().map((r) => r.reportId[0]),
+    store.peek().map((r) => r.reportId[0]),
     ['3', '4']
   );
+  assert.strictEqual(store.dropped.expired, 1);
+  assert.strictEqual(store.remove(store.peek().map((r) => r.reportId)), 2);
+  assert.strictEqual(store.size, 0);
+});
+
+const mk = (reason, id, text) =>
+  validateReport(
+    report({
+      reportId: id.padEnd(22, 'a'),
+      reason,
+      note: text,
+      createdAt: Date.now(),
+    }),
+    Date.now()
+  ).report;
+
+test('10. fair share by count: a flood in one reason cannot push out the others', () => {
+  const store = new ReportStore({ retentionMs: 3600000, maxStored: 12, maxStoredBytes: 1e9 });
+  store.add(mk('child_safety', 'cs1'));
+  store.add(mk('illegal', 'il1'));
+  for (let i = 0; i < 40; i++) store.add(mk('spam', `sp${i}`));
+  const ids = store.peek(100).map((r) => r.reportId);
+  assert.ok(ids.includes('cs1'.padEnd(22, 'a')), 'child_safety kept');
+  assert.ok(ids.includes('il1'.padEnd(22, 'a')), 'illegal kept');
+  assert.strictEqual(store.size, 12);
+  assert.strictEqual(store.dropped.capacity, 42 - 12);
+  // The spam that survives is the newest.
+  assert.ok(ids.includes('sp39'.padEnd(22, 'a')));
+  assert.ok(!ids.includes('sp0'.padEnd(22, 'a')));
+  // Each category keeps at least a sixth of the bound, when it has that many.
+  for (let i = 0; i < 2; i++) store.add(mk('harassment', `ha${i}`));
+  for (let i = 0; i < 40; i++) store.add(mk('spam', `sq${i}`));
+  const left = store.peek(100).map((r) => r.reportId);
+  assert.ok(left.includes('ha0'.padEnd(22, 'a')) && left.includes('ha1'.padEnd(22, 'a')));
+});
+
+test('10b. fair share by bytes, and a total byte cap', () => {
+  const big = 'b'.repeat(900);
+  const one = Buffer.byteLength(JSON.stringify(mk('spam', 'probe', big)), 'utf8');
+  const store = new ReportStore({
+    retentionMs: 3600000,
+    maxStored: 1000,
+    maxStoredBytes: one * 6,
+  });
+  store.add(mk('child_safety', 'cs1', big));
+  for (let i = 0; i < 30; i++) store.add(mk('spam', `sp${i}`, big));
+  assert.ok(store.bytes <= one * 6 + 200, `bytes ${store.bytes} within the cap`);
+  assert.ok(store.peek(100).some((r) => r.reason === 'child_safety'));
+  assert.ok(store.dropped.bytes > 0);
+  assert.strictEqual(store.dropped.capacity, 0);
+});
+
+test('10c. drops and counts are in /metrics, with no reason or address', async () => {
+  const s = await start(config({ maxStored: 2 }));
+  try {
+    for (let i = 0; i < 4; i++) {
+      assert.strictEqual(
+        (await call(s, 'POST', { body: report({ reportId: `${i}`.padEnd(22, 'm') }) })).status,
+        202
+      );
+    }
+    assert.strictEqual((await call(s, 'POST', { body: report({ reason: 'x' }) })).status, 400);
+    const { port } = s.address();
+    const text = await new Promise((resolve, reject) => {
+      http
+        .get(
+          { host: '127.0.0.1', port, path: '/metrics', headers: { authorization: `Bearer ${METRICS_TOKEN}` } },
+          (res) => {
+            let d = '';
+            res.on('data', (c) => (d += c));
+            res.on('end', () => resolve(d));
+          }
+        )
+        .on('error', reject);
+    });
+    assert.match(text, /^z_reports_accepted_total 4$/m);
+    assert.match(text, /^z_reports_dropped_total\{cause="capacity"\} 2$/m);
+    assert.match(text, /^z_reports_refused_total\{cause="invalid"\} 1$/m);
+    assert.match(text, /^z_reports_held 2$/m);
+    assert.ok(!/spam|harassment|127\.0\.0\.1"/.test(text.split('z_reports')[1] || ''));
+  } finally {
+    await stop(s);
+  }
+});
+
+test('metrics carry nothing about reports while they are off', async () => {
+  const s = await start(config({ token: null }));
+  try {
+    const { port } = s.address();
+    const text = await new Promise((resolve, reject) => {
+      http
+        .get(
+          { host: '127.0.0.1', port, path: '/metrics', headers: { authorization: `Bearer ${METRICS_TOKEN}` } },
+          (res) => {
+            let d = '';
+            res.on('data', (c) => (d += c));
+            res.on('end', () => resolve(d));
+          }
+        )
+        .on('error', reject);
+    });
+    assert.ok(!text.includes('z_reports'));
+  } finally {
+    await stop(s);
+  }
+});
+
+test('11. a token under 32 characters leaves reports off', () => {
+  assert.strictEqual(MIN_TOKEN_CHARS, 32);
+  const short = reportsConfig({ REPORTS_TOKEN: 'x'.repeat(31) });
+  assert.strictEqual(short.token, null);
+  assert.strictEqual(short.tokenTooShort, true);
+  const ok = reportsConfig({ REPORTS_TOKEN: 'x'.repeat(32) });
+  assert.strictEqual(ok.token, 'x'.repeat(32));
+  assert.strictEqual(ok.tokenTooShort, false);
+  const unset = reportsConfig({});
+  assert.strictEqual(unset.token, null);
+  assert.strictEqual(unset.tokenTooShort, false);
+  assert.strictEqual(unset.maxStoredBytes, 16 * 1024 * 1024);
+});
+
+test('12. failed moderator logins are throttled per address', async () => {
+  let t = 1_000_000;
+  const addr = { v: '203.0.113.1' };
+  const h = createReportsHandler({
+    config: config({ authFailuresPer15Min: 3 }),
+    addressOf: () => addr.v,
+    clock: () => t,
+  });
+  const run = (auth) =>
+    new Promise((resolve) => {
+      const res = {
+        status: 0,
+        writeHead(s) {
+          this.status = s;
+        },
+        end() {
+          resolve(this.status);
+        },
+      };
+      h.handle(
+        { url: '/reports', method: 'GET', headers: auth ? { authorization: `Bearer ${auth}` } : {} },
+        res
+      );
+    });
+  for (let i = 0; i < 3; i++) assert.strictEqual(await run('wrong'), 401);
+  // Used up: refused without the token being looked at, even a right one.
+  assert.strictEqual(await run('wrong'), 429);
+  assert.strictEqual(await run(TOKEN), 429);
+  // Another address is unaffected, and a right token there works.
+  addr.v = '203.0.113.2';
+  assert.strictEqual(await run(TOKEN), 200);
+  // The window ends.
+  addr.v = '203.0.113.1';
+  t += 15 * 60 * 1000;
+  assert.strictEqual(await run(TOKEN), 200);
+  assert.strictEqual(h.stats().authThrottled, 2);
+  assert.strictEqual(h.stats().authFailed, 3);
+  for (const k of h.auth.failures.keys()) assert.ok(!k.includes('203.0.113'));
+  assert.ok(new AuthThrottle({ authFailuresPer15Min: 1 }));
+});
+
+test('every reason the relay takes is a category of the store', () => {
+  assert.strictEqual(REASONS.size, 6);
 });
