@@ -38,17 +38,20 @@
 //      its cap is said as a warning with the cap; in Spanish too;
 //  10. Settings says whether the handle service is checked against its
 //      witness (2026-10-19), outside developer mode once a witness is set,
-//      each state in English and in Spanish: no answer yet; agreed, with
-//      when, in the agreeing tone; gone quiet, with since when, in the
-//      warning tone; a history the witness did not see, with when, in the
-//      danger tone and before anything else; and with no witness, no row —
-//      but in developer mode a row saying it is off, beside the row that
-//      edits the pair;
+//      each state in English and in Spanish: not asked yet, while nothing on
+//      the device has asked it — no handle looked up, none held — and not
+//      that an answer is awaited; no answer yet, once a lookup has asked it
+//      without one; agreed, with when, in the agreeing tone; gone quiet, with
+//      since when, in the warning tone; a history the witness did not see,
+//      with when, in the danger tone and before anything else; and with no
+//      witness, no row — but in developer mode a row saying it is off,
+//      beside the row that edits the pair;
 //  11. in developer mode the witness's address and key are edited in one
 //      dialog and saved together: an address alone, or a key that is not
 //      one, is refused there with its reason and nothing is saved; both are
-//      saved, sealed, and the row asks for an answer; and the log's address
-//      edited afterwards keeps the witness beside it;
+//      saved, sealed, and the row says the new witness has not been asked
+//      yet; and the log's address edited afterwards keeps the witness beside
+//      it;
 //  12. a claim the handle service refused as taken, whose read-back its
 //      witness then contradicted, says that — not that someone else holds
 //      the handle, nor the words for a claim a restore brought back — and
@@ -694,8 +697,9 @@ void main() {
 
   testWidgets(
       '10. Settings says whether the handle service is checked against '
-      'its witness — no answer yet, agreed, quiet, a history the witness did '
-      'not see, and off — in English and in Spanish', (tester) async {
+      'its witness — not asked yet, no answer yet, agreed, quiet, a history '
+      'the witness did not see, and off — in English and in Spanish',
+      (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.runAsync(() async {
@@ -751,10 +755,27 @@ void main() {
       }
 
       expect(svc.devMode, isFalse, reason: 'the row is everyone’s');
+      // Nothing on this device has asked the witness — no handle looked up,
+      // none held, nothing kept — as on every device whose owner has never
+      // used handles: the row says it has not been asked and when it would
+      // be, not that an answer is awaited.
       expect(svc.handles.witnessState, HandleWitnessState.pending);
+      expect(svc.handles.witnessSinceMs, isNull);
+      await settingsOf(
+        tester,
+        svc,
+        dir,
+        'the row, nothing asked',
+        ready: () => find.text(l.stHdlWitness).evaluate().isNotEmpty,
+      );
+      expect(
+        find.text(l.stHdlWitnessPending),
+        findsNothing,
+        reason: 'nothing has asked the witness, so no answer is awaited',
+      );
       await says(
-        'no answer yet',
-        (w, _) => w.stHdlWitnessPending,
+        'not asked yet',
+        (w, _) => w.stHdlWitnessUnasked,
         tone: (c) => c.z.textSecondary,
       );
       expect(
@@ -763,8 +784,23 @@ void main() {
         reason: 'the pair is edited in developer mode only',
       );
 
-      // Agreed five minutes ago, in the agreeing tone.
+      // A lookup asked it ten minutes ago and its check ended without the
+      // witness agreeing, as such a lookup leaves the times: no answer yet.
       final now = DateTime.now().millisecondsSinceEpoch;
+      svc.handles.witnessSinceMs =
+          now - const Duration(minutes: 10).inMilliseconds;
+      svc.handles.witnessLastAskMs = svc.handles.witnessSinceMs;
+      expect(svc.handles.witnessState, HandleWitnessState.pending);
+      await says(
+        'asked, no answer yet',
+        (w, _) => w.stHdlWitnessPending,
+        tone: (c) => c.z.textSecondary,
+      );
+
+      // Agreed five minutes ago, in the agreeing tone: the asking without an
+      // answer is over.
+      svc.handles.witnessSinceMs = null;
+      svc.handles.witnessLastAskMs = null;
       svc.handles.witnessOkMs = now - const Duration(minutes: 5).inMilliseconds;
       expect(svc.handles.witnessState, HandleWitnessState.agreed);
       await says(
@@ -824,6 +860,7 @@ void main() {
       // Each of them Spanish, not English copied.
       for (final (en, sp) in [
         (l.stHdlWitness, es.stHdlWitness),
+        (l.stHdlWitnessUnasked, es.stHdlWitnessUnasked),
         (l.stHdlWitnessPending, es.stHdlWitnessPending),
         (l.stHdlWitnessAgreed('x'), es.stHdlWitnessAgreed('x')),
         (l.stHdlWitnessQuiet('x'), es.stHdlWitnessQuiet('x')),
@@ -898,7 +935,8 @@ void main() {
         reason: 'nor stored',
       );
 
-      // Both: saved together, sealed, and the row asks for an answer.
+      // Both: saved together, sealed, and the row says the new witness has
+      // not been asked yet: nothing on this device has looked a handle up.
       await tester.enterText(keyField, key);
       await tester.tap(save);
       await until(
@@ -915,8 +953,8 @@ void main() {
       );
       await until(
         tester,
-        () => find.text(l.stHdlWitnessPending).evaluate().isNotEmpty,
-        'no answer yet',
+        () => find.text(l.stHdlWitnessUnasked).evaluate().isNotEmpty,
+        'not asked yet',
       );
       final rows = await svc.vault.db.query(
         'kv',

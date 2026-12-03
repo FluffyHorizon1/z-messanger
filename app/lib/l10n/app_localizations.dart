@@ -4442,7 +4442,7 @@ abstract class AppLocalizations {
   /// **'Handle service public key (base64)'**
   String get stHdlLogKeyTitle;
 
-  /// Settings row label, in the Handle section, for whether the handle service is being checked against its witness: a copy of the service that somebody else runs, there to catch it showing different people different records.
+  /// Settings row label, in the Handle section, for whether the handle service is being checked against its witness: a separate copy of the service, with its own key, there to catch it showing different people different records. The witness the app pins is run by the same operator as the service.
   ///
   /// In en, this message translates to:
   /// **'Handle witness'**
@@ -4454,11 +4454,17 @@ abstract class AppLocalizations {
   /// **'Off: nothing is checked against a witness'**
   String get stHdlWitnessOff;
 
-  /// Handle witness value before the witness has first agreed with the handle service: not asked yet, or asked for less than a day without an answer that counts.
+  /// Handle witness value once this device has asked the witness — at a lookup, or reading the record of a handle it holds — and the witness has not yet agreed with the handle service: asked for less than a day without an answer that counts. Before anything on this device has asked it, stHdlWitnessUnasked is shown instead.
   ///
   /// In en, this message translates to:
   /// **'No answer from its witness yet'**
   String get stHdlWitnessPending;
+
+  /// Handle witness value while nothing on this device has asked the witness for its record under the witness configured now: no handle looked up and none held, so no lookup and no read of a held handle's record has fetched it, and no answer is awaited. The row is shown to everyone once a witness is configured, and the build pins one, so most people see this: it must not read as a fault. 'it' is the handle witness, the row's label.
+  ///
+  /// In en, this message translates to:
+  /// **'Not asked yet: it is asked only when this device looks up a handle or holds one'**
+  String get stHdlWitnessUnasked;
 
   /// Handle witness value: the last time the witness's record was current and a lookup's answer was shown consistent with it. {when} is a date and time.
   ///

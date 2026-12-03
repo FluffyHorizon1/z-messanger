@@ -2873,6 +2873,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get stHdlWitnessPending => 'Aún sin respuesta de su testigo';
 
   @override
+  String get stHdlWitnessUnasked =>
+      'Aún no consultado: solo se consulta cuando este dispositivo busca un alias o tiene uno';
+
+  @override
   String stHdlWitnessAgreed(String when) {
     return 'El servicio de alias coincidió con su testigo $when';
   }

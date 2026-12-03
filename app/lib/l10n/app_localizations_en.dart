@@ -2845,6 +2845,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stHdlWitnessPending => 'No answer from its witness yet';
 
   @override
+  String get stHdlWitnessUnasked =>
+      'Not asked yet: it is asked only when this device looks up a handle or holds one';
+
+  @override
   String stHdlWitnessAgreed(String when) {
     return 'The handle service agreed with its witness $when';
   }

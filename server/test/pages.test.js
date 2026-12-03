@@ -401,6 +401,35 @@ test('copy matches what this version of the app actually does', async () => {
   assert.ok(!/voice call|video call/i.test(all), 'the site offers calls');
 });
 
+test('the privacy policy says what a live handle sends, and who sees it', async () => {
+  // From 4.11.0 the app pins the handle log and its witness
+  // (app/lib/core/handles.dart). A phone that holds a live handle reads the
+  // handle's record from the log before every read of its inbox — 3 to 30
+  // seconds after the app comes to the front, then every 10 to 20 minutes
+  // while it stays there (_recordBeforeDrain, then _resolve) — and asks the
+  // witness only when the record it holds is ten minutes old: so the log is
+  // asked at least as often as the witness. Both hosts are reached through
+  // Cloudflare. While the log holds fewer than 32 handles a lookup asks for
+  // all of them (handleBitsFor is 0 below 64), and a handle given up stays in
+  // the log. The page promises a new effective date for a material change.
+  const privacy = (await get('/privacy')).body.replace(/\s+/g, ' ');
+  assert.ok(privacy.includes('Effective 3 December 2026'),
+    'the effective date is the date the handle text changed');
+  assert.ok(/applies to the Z app[^<]*handles\.zmessengers\.com[^<]*handle-witness\.zmessengers\.com/.test(privacy),
+    'the scope line names the handle log and its witness');
+  assert.ok(/log's operator also sees your IP address each time the phone that holds a handle reads the handle's inbox/.test(privacy),
+    'the handle log is asked at every read of a holder\'s inbox, not only the witness');
+  assert.ok(/a phone that holds a handle contacts both about every 15 minutes while the app is open/.test(privacy),
+    'the choices list says a holder contacts the log as well as the witness');
+  assert.ok(/every handle in the log, while it holds fewer than 32/.test(privacy),
+    'a lookup in a log of fewer than 32 handles hides among all of them, not 32 to 64');
+  assert.ok(/the handle log and its witness — is reached through Cloudflare/.test(privacy),
+    'Cloudflare is named in front of the handle log and its witness');
+  assert.ok(/stays in the public handle log for good, even after you give the handle up/.test(privacy),
+    'a handle given up stays in the log');
+  assert.ok(!/if you mean it to go/.test(privacy), 'giving a handle up does not make its record go');
+});
+
 test('the features page states the group cap and the file-to-group cap', async () => {
   const r = await get('/features');
   const text = r.body.replace(/\s+/g, ' ');

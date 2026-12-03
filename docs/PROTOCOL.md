@@ -6758,9 +6758,8 @@ transparency log's, and never one fetched from the log. A client with no
 handle log configured says, wherever a handle could be claimed or looked
 up, that handles are unavailable, and does nothing else with a handle — a
 public link typed there is still opened, as it needs no log (§21.9); the
-reference
-build's defaults are empty until a build pins the log and its witness
-(below). A request goes to the
+reference build's defaults were empty until 4.10.0, and from 4.11.0 pin the
+log and its witness (below). A request goes to the
 requester's own relay: as for every envelope today (`adr/0008`, deferred),
 the owner must use the same one.
 

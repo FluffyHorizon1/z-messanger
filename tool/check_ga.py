@@ -20,7 +20,8 @@ The other four are facts about this tree, and facts drift:
 And one fact about the handle log that no row states but the roadmap's rule
 needs (THREAT_MODEL R50, ROADMAP 36–38): its four values in
 app/lib/core/handles.dart — the log's address and key, its witness's record
-address and key — are set together or not at all.
+address and key — are set together or not at all; and once they are set, no
+document still says the build has no handle service.
 
 The last one is the point. The failure mode for a checklist is not that a row
 is wrong; it is that the summary at the top says "ready" while a row below it
@@ -237,6 +238,45 @@ def main() -> int:
                     "With no log the witness is never asked; the four are "
                     "pinned together, in one release."
                 )
+
+    # And once they are pinned, nothing the project publishes may still say
+    # the build has no handle service — G3's lesson above, learnt again: a
+    # guard on one copy of a claim is not a guard on the claim. 4.11.0 pinned
+    # the four values (2026-12-03) and rewrote most sentences that said so;
+    # seven files went on saying that no build pins a handle log or its
+    # witness, among them DATA_MAP's list of every host the app contacts
+    # ("none is in this build"), because nothing read them. The log is pinned
+    # when `defaultHandleLogPub` has a non-empty default, the value the check
+    # above reads. Each phrase is one such claim, as it was worded; a sentence
+    # that says what builds before 4.11.0 did matches none of them.
+    if handle_values.get("HANDLE_LOG_PUB"):
+        for rel, phrases in (
+            ("docs/THREAT_MODEL.md", ("this one pins none",)),
+            ("docs/WHAT_Z_CANNOT_DO.md",
+             ("this version of z has none set up",
+              "once a version of z lets you claim one")),
+            ("docs/SELF_HOSTING.md",
+             ("until then the app says handles are unavailable",)),
+            ("docs/DATA_MAP.md", ("none is in this build",)),
+            ("docs/AUDIT_SCOPE.md", ("no build pins a witness yet",)),
+            ("docs/adr/README.md", ("pinned by no build yet",)),
+            ("docs/PROTOCOL.md", ("defaults are empty until a build pins",)),
+            ("server/pages.js",
+             ("not pointed at a handle service", "does not offer handles")),
+        ):
+            p = ROOT / rel
+            if not p.exists():
+                continue
+            flat = re.sub(r"\s+", " ", p.read_text().lower())
+            for phrase in phrases:
+                if phrase in flat:
+                    problems.append(
+                        f"{rel} still says this build has no handle service "
+                        f"(\"{phrase}\"), but app/lib/core/handles.dart pins "
+                        f"the handle log and its witness (defaultHandleLogPub "
+                        f"is set), as every build from 4.11.0 does. Say what "
+                        f"the build does, and what builds before 4.11.0 did."
+                    )
 
     # And the values live in the SOURCE, not in a build command.
     #

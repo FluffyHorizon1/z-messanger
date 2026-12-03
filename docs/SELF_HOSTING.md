@@ -1320,8 +1320,10 @@ What the operator has to do, none of it done by deploying this code:
    witness's `defaultHandleWitnessUrl` and `defaultHandleWitnessPub` (step 5)
    beside them: `tool/check_ga.py` refuses some of the four without the rest.
    Or per device in Settings › Developer mode, then Handle service address and
-   key, where a witness is optional; until then the app says handles are
-   unavailable and reads no handle log.
+   key, where a witness is optional. Until then the app uses the handle log
+   its build pins — from 4.11.0 the public one, `handles.zmessengers.com`,
+   and its witness — and a build that pins none (every build until 4.10.0)
+   says handles are unavailable and reads no handle log.
 4. **Set `KT_CLIENT_IP_HEADER`** as for the transparency log, once only
    Cloudflare can reach it.
 5. **Find a witness operator** for it (`--mode handles`); THREAT_MODEL

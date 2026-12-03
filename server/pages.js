@@ -1287,14 +1287,16 @@ const PRIVACY_HTML = page(
   "No number, email or contacts. See the full data map of what exists and where it lives.",
   `
   <h1>Privacy policy</h1>
-  <p class="muted">Effective 2 December 2026 · applies to the Z app, the relay
-  service at zmessengers.com and the transparency log at kt.zmessengers.com</p>
+  <p class="muted">Effective 3 December 2026 · applies to the Z app, the relay
+  service at zmessengers.com, the transparency log at kt.zmessengers.com, and
+  the handle log at handles.zmessengers.com and its witness at
+  handle-witness.zmessengers.com</p>
 
   <p>Z is built so that, wherever it can be, we <i>cannot</i> know things about
   you, rather than merely promising not to look — and where we can, this page
   says so. It describes exactly what data exists, where it lives, and what the
-  operator of the relay and the transparency log, and Cloudflare in front of
-  both, can and cannot see.</p>
+  operator of the relay, the transparency log, the handle log and its witness,
+  and Cloudflare in front of them, can and cannot see.</p>
 
   <h2>What we never collect</h2>
   <ul>
@@ -1372,14 +1374,19 @@ const PRIVACY_HTML = page(
   the app. Anyone can look a handle up. The log keeps every record for good,
   as a log must; giving a handle up publishes a last record that takes no
   requests. When you claim, change or look up a handle, the log's operator
-  sees your IP address — and of a lookup, only a group of 32 to 64 handles,
-  not which one. The log's witness (a separate service that checks the log,
-  run by the same operator, so not an independent check) is asked for its
-  latest record at every lookup, and, on the phone that holds a handle, about
-  every 15 minutes while the app is open (at most once in ten minutes, before
-  each read of the handle's inbox), when the app reads its own record, and when
-  it checks a request it sent. So the witness's host sees your IP address and
-  roughly when the app is open — never which handle. Nothing goes to either if
+  sees your IP address — and of a lookup, only a group of 32 to 64 handles
+  (every handle in the log, while it holds fewer than 32), not which one. The
+  log's operator also sees your IP address each time the phone that holds a
+  handle reads the handle's inbox — a few seconds after you open the app, then
+  about every 15 minutes while it is open — because the app reads the
+  handle's record from the log first. The log's witness (a separate service
+  that checks the log, run by the same operator, so not an independent check)
+  is asked for its latest record at every lookup, and, on the phone that holds
+  a handle, about every 15 minutes while the app is open (at most once in ten
+  minutes, before each read of the handle's inbox), when the app reads its own
+  record, and when it checks a request it sent. So the log's operator and the
+  witness's host each see your IP address and roughly when the app is open;
+  the witness never sees which handle. Nothing goes to either if
   you never claim or look up a handle. Requests to your handle go to an inbox at the relay made for
   the handle, not to your own mailbox: the relay sees how many arrive and when,
   and the IP address your device reads them from. A request you send to a
@@ -1414,14 +1421,16 @@ const PRIVACY_HTML = page(
   five seconds to a minute, so a single one no longer pairs a sender with a
   recipient; a pattern over many messages still can, and you can turn
   receipts off.</p>
-  <p>This service — the relay and the transparency log — is reached through
-  Cloudflare, which terminates the encrypted connection (TLS) in front of it.
-  Cloudflare therefore sees, beside your IP address, the same connection
-  metadata the relay does: the mailbox ID your device connects as, the mailbox
-  each envelope is addressed to and its padded size, your push token, and
-  which groups of accounts your app asks the log about. It never sees message
-  contents, which are end-to-end encrypted inside that connection. Running
-  your own relay and log removes it from the path.</p>
+  <p>This service — the relay, the transparency log, and the handle log and
+  its witness — is reached through Cloudflare, which terminates the encrypted
+  connection (TLS) in front of it. Cloudflare therefore sees, beside your IP
+  address, the same connection metadata the relay does: the mailbox ID your
+  device connects as, the mailbox each envelope is addressed to and its padded
+  size, your push token, and which groups of accounts your app asks the
+  transparency log about — and, of handles, what the handle log and its
+  witness see. It never
+  sees message contents, which are end-to-end encrypted inside that
+  connection. Running your own relay and logs removes it from the path.</p>
 
   <h2>Your choices</h2>
   <ul>
@@ -1432,15 +1441,16 @@ const PRIVACY_HTML = page(
     once Developer mode is on.</li>
     <li>Handles are optional: if you never claim one, nothing goes to the
     handle log or its witness. Looking one up contacts both, and a phone that
-    holds a handle contacts the witness about every 15 minutes while the app
-    is open; the witness is a separate service run by the same operator, and
-    both see your IP address.</li>
+    holds a handle contacts both about every 15 minutes while the app is open;
+    the witness is a separate service run by the same operator, and both see
+    your IP address.</li>
     <li><a href="/self-host">Point the app at your own relay</a> so no traffic
     touches ours.</li>
     <li>Delete everything at any time with Settings → Wipe everything. There is
     nothing server-side to request deletion of. A handle record is the exception:
-    it stays in the public handle log for good, and wiping the app does not give
-    it up. Give a handle up in Settings → Your handle first if you mean it to go.</li>
+    it stays in the public handle log for good, even after you give the handle
+    up, and wiping the app does not give it up. Give a handle up in Settings →
+    Your handle first if you mean it to stop taking requests.</li>
   </ul>
 
   <h2>Children</h2>
