@@ -2817,7 +2817,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get hdlYourHandle => 'Tu alias';
 
   @override
-  String get hdlRowUnavailable => 'No disponible en esta versión';
+  String get hdlRowUnavailable => 'No disponible en este dispositivo';
 
   @override
   String get hdlRowLinked => 'Lo tiene tu dispositivo principal';
@@ -2910,7 +2910,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get hdlUnavailable =>
-      'Los alias aún no están disponibles. Esta versión de Z no tiene un servicio de alias configurado, así que no puedes reservar un alias ni buscar a nadie por uno.';
+      'Los alias no están disponibles aquí. Este dispositivo no tiene un servicio de alias configurado, así que no puedes reservar un alias ni buscar a nadie por uno.';
 
   @override
   String get hdlLinkedDevice =>

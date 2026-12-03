@@ -4370,10 +4370,10 @@ abstract class AppLocalizations {
   /// **'Your handle'**
   String get hdlYourHandle;
 
-  /// Settings row subtitle when this build has no handle service configured, so handles cannot be used at all.
+  /// Settings row subtitle when this device has no handle service configured, so handles cannot be used at all.
   ///
   /// In en, this message translates to:
-  /// **'Not available in this version'**
+  /// **'Not available on this device'**
   String get hdlRowUnavailable;
 
   /// Settings row subtitle on a linked device: only the account's main device can hold and manage a handle.
@@ -4508,10 +4508,10 @@ abstract class AppLocalizations {
   /// **'Your handle'**
   String get hdlTitle;
 
-  /// Shown on every handle surface when this build has no handle service configured. Plain and complete: nothing about handles works yet.
+  /// Shown on every handle surface when this device has no handle service configured. Plain and complete: nothing about handles works without one.
   ///
   /// In en, this message translates to:
-  /// **'Handles are not available yet. This version of Z has no handle service set up, so you cannot claim a handle or find anyone by one.'**
+  /// **'Handles are not available here. No handle service is set up on this device, so you cannot claim a handle or find anyone by one.'**
   String get hdlUnavailable;
 
   /// Shown on a linked device: in this version only the account's main device holds and manages the handle; contacts made through it still sync to this device.

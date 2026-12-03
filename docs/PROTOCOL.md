@@ -6744,7 +6744,7 @@ configured beside it as the transparency log's is: the address of the record
 it serves and a key the client pins, both or neither — half a pair is refused
 when it is set, and one held from before is no witness and is never fetched.
 A self‑hoster may run a log with none; the reference build pins the log and
-its witness together, all four values in one release, and pins none yet.
+its witness together, all four values in one release — 4.11.0 is the first to pin them.
 With a witness configured, every lookup — finding a handle, checking that one
 is free, a recovery's read, and the owner's reads of its own record at a
 refresh, before each change, before each drain and after a claim the log

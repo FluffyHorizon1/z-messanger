@@ -2790,7 +2790,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hdlYourHandle => 'Your handle';
 
   @override
-  String get hdlRowUnavailable => 'Not available in this version';
+  String get hdlRowUnavailable => 'Not available on this device';
 
   @override
   String get hdlRowLinked => 'Held by your main device';
@@ -2882,7 +2882,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hdlUnavailable =>
-      'Handles are not available yet. This version of Z has no handle service set up, so you cannot claim a handle or find anyone by one.';
+      'Handles are not available here. No handle service is set up on this device, so you cannot claim a handle or find anyone by one.';
 
   @override
   String get hdlLinkedDevice =>

@@ -1,2 +1,2 @@
-- App dependency updates, including secure storage, voice recording and video playback.
-- No new post-quantum protection in this update. Messages in a conversation are already protected post-quantum after its first exchange. Still classical: the opening exchange, contact requests, invites this version creates, the sealed-sender layer, and a linked device's channel if its first key offer is lost.
+- New: optional public handles. Claim a name like @alex.42 so people can find you; Z never asks for one. The handle log keeps its public record for good and sees your IP address.
+- Handle requests are ordinary contact requests, so not post-quantum. Still classical: the opening exchange, contact requests, invites this version creates, the sealed-sender layer, and a linked device's channel if its first key offer is lost.

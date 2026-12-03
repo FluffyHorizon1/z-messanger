@@ -1331,10 +1331,11 @@ void main() {
   });
 
   test(
-      '12. no handle log configured: unavailable everywhere; a log off '
+      '12. the pinned handle log is unavailable inside a test; a log off '
       'loopback is never contacted by a test', () async {
-    expect(defaultHandleLogUrl, isEmpty, reason: 'this build pins no log');
-    expect(defaultHandleLogPub, isEmpty);
+    expect(defaultHandleLogUrl, 'https://handles.zmessengers.com');
+    expect(defaultHandleLogPub, isNotEmpty, reason: 'this build pins a log');
+    expect(HandleConfig.off.enabled, isFalse, reason: 'no log, no handles');
     final una = await boot('Una', config: HandleConfig.defaults);
     expect(una.handles.available, isFalse);
     await expectLater(

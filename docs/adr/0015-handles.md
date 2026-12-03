@@ -9,11 +9,11 @@ reasoning that chose E, the Context and the shapes, stands as it was.
 **Built:** the protocol library (36.1 — `PROTOCOL.md` §21.0–§21.4, §21.7),
 the handle log (36.2, §21.5), introduction mailboxes at the relay (37,
 §21.6) and the app (38, §21.8), with the claims bill below paid in the
-repository. **Not pinned:** a handle log runs, at `handles.zmessengers.com`,
-and so does its witness, at `handle-witness.zmessengers.com`, but the app's
-defaults name neither, so until a build pins them the app says handles are
-unavailable; the Play listing and the Data safety form change before the
-release that ships them. What Finnian may still veto is listed at the end of
+repository. **Pinned in 4.11.0:** a handle log runs, at `handles.zmessengers.com`,
+and so does its witness, at `handle-witness.zmessengers.com`; the app's
+defaults named neither until 4.11.0, which pins all four values together
+(before it, the app said handles were unavailable); the Play listing and the
+Data safety form change before the release that ships them is promoted. What Finnian may still veto is listed at the end of
 the Decision.
 **Decides:** whether an account can claim a searchable name, where such a
 registry would live, what would have to stop being true for it to exist —
@@ -280,8 +280,10 @@ renumbered when they were written.
   log will not prove the way between them (`PROTOCOL.md` §21.8). That does
   not catch a history that departs after the witness's latest co‑signed
   head, shown at a first lookup: the lookup's head extends the record, and
-  nothing is held to look again. No build pins the witness yet, nor the log;
-  the release that pins them pins all four values together.) (2026‑10‑20:
+  nothing is held to look again. Builds from 4.11.0 pin the witness and the
+  log, all four values together; before it none did. The witness is a
+  separate service with its own key, but the same operator runs it, so R50
+  stays open until an independent witness co‑signs.) (2026‑10‑20:
   Finnian's decision is to catch that after the fact, as the transparency
   client does, rather than wait for the witness before sending, which would
   make handles depend on the witness being there. The head a request is

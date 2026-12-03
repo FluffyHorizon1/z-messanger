@@ -757,7 +757,7 @@ const LANDING_HTML = page(
 
   <h2>What we don't collect</h2>
   <ul>
-    <li class="no">No phone number, no email address, and no username. This version of Z does not offer handles, and there is no sign-up.</li>
+    <li class="no">No phone number, no email address, and no sign-up. From version 4.11.0 you can choose to claim a public handle (a name like @alex.42); Z never asks for one, and nobody needs it to add you.</li>
     <li class="no">No contact list stored on our servers, and no access to your address book — though the transparency log learns which groups of accounts your app checks (<a href="/privacy">privacy policy</a>).</li>
     <li class="no">No analytics, no advertising SDKs, no crash reporting.</li>
     <li class="yes">Only ciphertext, briefly, in memory. <a href="/privacy">Privacy policy</a>
@@ -1299,8 +1299,8 @@ const PRIVACY_HTML = page(
   <h2>What we never collect</h2>
   <ul>
     <li>No accounts, passwords, phone numbers or email addresses — the app has
-    no registration at all. A <a href="#handles">handle</a> is not offered in
-    this version.</li>
+    no registration at all. A <a href="#handles">handle</a> is optional, public
+    by design, and never asked for.</li>
     <li>No message content: every message and attachment is end-to-end
     encrypted on your device (double-ratchet, forward-secret). The relay can
     never decrypt it and holds no keys.</li>
@@ -1359,13 +1359,12 @@ const PRIVACY_HTML = page(
   is on.</p>
 
   <h2 id="handles">Handles (optional)</h2>
-  <p>A handle would be a name, like @alex.42, that people could look up to send
-  a contact request. This version of Z is not pointed at a handle service, so
-  handles are not available: the app says so, and it sends nothing about
-  them. You cannot claim, pause or give one up in the build you install
-  today.</p>
-  <p>If a later build is configured for a handle service and you claim one, the
-  app publishes a record of it to a public
+  <p>A handle is a name, like @alex.42, that people can look up to send a
+  contact request. It is optional: the app never asks for one, and it sends
+  nothing about handles until you claim one or look one up. From version 4.11.0
+  the app is pointed at a handle service (a public handle log and a witness
+  that checks it), so you can claim, pause or give one up.</p>
+  <p>If you claim one, the app publishes a record of it to a public
   handle log: keys made for the handle — never your account's key — how much
   work a request to it must cost, and a commitment to its recovery code, under
   a label computed from the handle, with the hour it was published. The
@@ -1424,14 +1423,15 @@ const PRIVACY_HTML = page(
     who write to you then see one tick, never two.</li>
     <li>Turn the transparency log off, or point it at your own, in Settings
     once Developer mode is on.</li>
-    <li>Handles are not in this version, so there is nothing to claim, pause
-    or give up.</li>
+    <li>Handles are optional: if you never claim one, nothing goes to the
+    handle log. Looking one up also contacts the handle log and its witness
+    (they see your IP address).</li>
     <li><a href="/self-host">Point the app at your own relay</a> so no traffic
     touches ours.</li>
     <li>Delete everything at any time with Settings → Wipe everything. There is
-    nothing server-side to request deletion of. This version cannot claim a
-    handle. A record published by a build that could would stay in the handle
-    log, and wiping the app would not give it up.</li>
+    nothing server-side to request deletion of. A handle record is the exception:
+    it stays in the public handle log for good, and wiping the app does not give
+    it up. Give a handle up in Settings → Your handle first if you mean it to go.</li>
   </ul>
 
   <h2>Children</h2>

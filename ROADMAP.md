@@ -47,7 +47,7 @@ Each milestone below has a **DoD** (definition of done) that names the proof.
 | 33 Linked devices as equals | ✅ done | `linked_equals_test.dart`, `mirrored_contact_test.dart`; closes P1-5 |
 | 34 Transparency log health | ✅ done | `kt/test/log_memory.test.js`, `kt/test/publish_limits.test.js`; closes P1-17 |
 | 35 Private transparency lookups | ✅ done (4.1.0; its hardening 4.2.0) | `adr/0023`, PROTOCOL §19.9, `kt_private_lookup_test.dart`, `transparency_bucket_test.dart`, `kt/test/bucket.test.js`; closes P0-5 |
-| 36–38 Handles | 36.1–36.2/37 done; 38 done (4.1.0); hardening done (4.3.0); the client's check of the handle log's witness built, not released; dormant until a build pins the handle log, deployed at `handles.zmessengers.com`, and its witness, deployed at `handle-witness.zmessengers.com` — all four values in one release | `adr/0015` rev 2, PROTOCOL §21, `handles_test.dart`, `intro_mailbox.test.js`, `handle_flow_test.dart`, `kt/test/handle_mode.test.js`, register R47–R50 |
+| 36–38 Handles | 36.1–36.2/37 done; 38 done (4.1.0); hardening done (4.3.0); the client's check of the handle log's witness built; the handle log (`handles.zmessengers.com`) and its witness (`handle-witness.zmessengers.com`) pinned, all four values in one release, from 4.11.0 (R50 stays open: the witness is run by the same operator as the log, until an independent one co-signs) | `adr/0015` rev 2, PROTOCOL §21, `handles_test.dart`, `intro_mailbox.test.js`, `handle_flow_test.dart`, `kt/test/handle_mode.test.js`, register R47–R50 |
 | 39 Public introduction link | started: 39.1–39.4 built — the link in the protocol library, the `/c` page, and the owner's and the opener's sides in the app, switched off behind `introLinksEnabled`; 39.5, the register and the claims, written ahead of it (R34, R47–R49, R55, saying what holds once a release turns links on); nothing makes, opens or drains a link yet, and it goes live only once the deployed relay is confirmed to run the handles hardening, in a release that flips `introLinksEnabled` and adds the Android `/c` path | `adr/0032`, PROTOCOL §21.9, `handles_test.dart`, `vectors/handles/intro_link.json`, `pages.test.js`, `intro_link_test.dart`, register R34, R47–R49 and R55; `adr/0009`'s deferred public invite |
 | 40 Invites bound to their secret | ✅ done | `adr/0024`, PROTOCOL §20.8, `connect_test.dart`; closes P1-9 |
 | 41 Metadata: receipts, push, CDN | ✅ done (4.2.0) | `adr/0028`, `receipt_timing_test.dart`, `delivery_receipts_test.dart`, register R41/R44; closes P1-15, P1-20 code half |
@@ -64,8 +64,8 @@ Each milestone below has a **DoD** (definition of done) that names the proof.
 **Next up:** 4.2.0 shipped phases 18.5–18.7, 23.4–23.5, 41 and 42 and the
 lookups hardening. 18.4 (the dormant hybrid certificate retired, `adr/0031`)
 shipped in 4.2.1, and the hardening the handles need before they are switched
-on in 4.3.0; the client's check of the handle log's witness is built, not
-released. The transparency log's **witness** (phase 19) runs under
+on in 4.3.0; the client's check of the handle log's witness was built before
+it was released, and 4.11.0 pins the handle log and its witness. The transparency log's **witness** (phase 19) runs under
 another person's account and is pinned in the app since 2026‑10‑17, and
 every release since 4.4.2 carries it
 (`adr/0006` says what "live" means, `docs/SELF_HOSTING.md` how), so G3 waits
@@ -488,16 +488,16 @@ here. No branch may edit the Blueprints, so they are yours to set.
 
 Handles are shape E′ of `adr/0015` revision 2: a handle resolves to an
 introduction mailbox, never to the account key (PROTOCOL §21). The registry and
-introduction mailboxes shipped in 4.0.1, the app in 4.1.0; handles stay
-**dormant until a build pins the handle log and its witness**, all four values
-in one release. An independent review of the handles then broke four things in
+introduction mailboxes shipped in 4.0.1, the app in 4.1.0; handles stayed
+**dormant until a build pinned the handle log and its witness**, all four values
+in one release — 4.11.0. An independent review of the handles then broke four things in
 them; the fixes shipped in 4.3.0.
 
 | Phase | Status | What it builds |
 |---|---|---|
 | 36 Handles I: the registry | Done; hardening done (4.3.0) | The protocol library and a separate log in handle mode (`KT_MODE=handles`) with the owner rule, recovery and the bucket query; Dart and Node refuse weak keys and huge versions alike |
 | 37 Handles II: introduction mailboxes | Done; hardening done (4.3.0) | The relay checks a proof of work on anything sent to an introduction mailbox, holds copies once, caps envelopes at 64 KiB; a lapsed flag keeps the mailbox guarded, and the stamp travels with the envelope |
-| 38 Handles III: the app | Done (4.1.0); hardening done (4.3.0); the witness check built, not released; off until a build pins the handle log and its witness, all four values in one release | Claim, find, request, accept, pause, rotate, retire, recover, in English and Spanish; handle requests capped apart from code requests, each stamp counted once, lookups hidden among decoys sized from counted labels; each lookup's head held to the handle log's witness once one is configured, and a lookup refused when its record contradicts the lookup's head or the log will not prove the way between them — and a history that departs after the witness's latest head, shown at a first lookup, caught after the fact once a request is sent on it: the head kept, every later head a lookup ends with held to it and the record that covers it too, checked on its own 20 to 30 minutes and 30 days on when nothing looks it up, each check made once it has its answers, and a head that goes before the witness covered it, or that the log shows the device two histories about while it is kept, said as never confirmed (2026‑10‑20; PROTOCOL §21.8, R50). A release that moves the pinned handle witness or log ships after a build has checked back its kept heads, or decides how to: a build pinning another one ends every head still kept as never confirmed, one the old witness covered among them (§21.8) |
+| 38 Handles III: the app | Done (4.1.0); hardening done (4.3.0); the witness check built; the handle log and its witness are pinned together from 4.11.0 (R50 open: same-operator witness, until an independent one co-signs) | Claim, find, request, accept, pause, rotate, retire, recover, in English and Spanish; handle requests capped apart from code requests, each stamp counted once, lookups hidden among decoys sized from counted labels; each lookup's head held to the handle log's witness once one is configured, and a lookup refused when its record contradicts the lookup's head or the log will not prove the way between them — and a history that departs after the witness's latest head, shown at a first lookup, caught after the fact once a request is sent on it: the head kept, every later head a lookup ends with held to it and the record that covers it too, checked on its own 20 to 30 minutes and 30 days on when nothing looks it up, each check made once it has its answers, and a head that goes before the witness covered it, or that the log shows the device two histories about while it is kept, said as never confirmed (2026‑10‑20; PROTOCOL §21.8, R50). A release that moves the pinned handle witness or log ships after a build has checked back its kept heads, or decides how to: a build pinning another one ends every head still kept as never confirmed, one the old witness covered among them (§21.8) |
 | 39 The public introduction link | Started: 39.1–39.4 built, 39.3–39.4 switched off; 39.5 written (`adr/0032`) | A link or QR carrying an introduction key directly, for people reachable from a public page without a registry (`adr/0009`'s deferred public invite). Built: 39.1, the `zi1.` code and its reader in the protocol library; 39.2, the `/c` page; 39.3, Settings › Your public link — made on the main device, drained on its own timer, *Ask more work*, replace, withdraw, backed up and restored held; 39.4, a link pasted, scanned, read from an image, searched for or tapped, held until *Send request*. 39.3–39.4 are off: everything a person can see or do with a link is behind one build constant, `introLinksEnabled`, `false`. The switch-on release, once the deployed relay is confirmed to run the handles hardening, flips it and adds the Android `/c` path (`android:path="/c"` on both hosts). 39.5 — the register and the claims — is written ahead of it: R34, R47–R49 and R55, DATA_MAP, USING_Z's section, WHAT_Z_CANNOT_DO and AUDIT_SCOPE say what holds once a release turns links on, and that none does yet |
 
 The revision fixed the proposal's flaws, each named in `adr/0015`:
@@ -517,10 +517,10 @@ The revision fixed the proposal's flaws, each named in `adr/0015`:
 
 The claims bill is paid: every "no directory" sentence now names the directory
 Z has, and register rows R47–R50 state the residuals, the last being that the
-handle log is unwitnessed (R50). Before a release ships handles live, the Play
-listing's "no username" and its Data-safety answers must change, and a build
-must pin the handle log and its witness, all four values in one release — both
-yours.
+handle log's witness is run by the log's own operator (R50, open). 4.11.0 pins the
+handle log and its witness, all four values in one release. Before that
+release is promoted to production, the Play listing's "no username" and its
+Data-safety answers must change — both yours.
 
 ### Phases 40–44 — invites, metadata, devices, releases, the PQ edges
 
@@ -609,9 +609,9 @@ those:
 - **Play Console:** delete the three false bullets in the older "What's new"
   (P1-21), promote a build at or past the post-quantum safety number (P0-1),
   and declare the FCM token in Data safety (P1-20).
-- **Before a release ships handles live:** deploy a handle log
-  (`KT_MODE=handles`, its own key and service), set the two defaults in
-  `app/lib/core/handles.dart`, and change the Play listing's "no username" and
+- **Before 4.11.0 (which ships handles live) is promoted to production:** the
+  handle log and its witness are deployed and pinned in
+  `app/lib/core/handles.dart`; change the Play listing's "no username" and
   Data-safety answers.
 - **Decisions taken on a default**, any reversible before they ship: digits
   after a handle (`finnian.42`); proof of work as the handle spam control until
