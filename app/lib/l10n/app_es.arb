@@ -748,6 +748,7 @@
   "stHdlWitness": "Testigo del servicio de alias",
   "stHdlWitnessOff": "Desactivado: no se comprueba nada con un testigo",
   "stHdlWitnessPending": "Aún sin respuesta de su testigo",
+  "stHdlWitnessUnasked": "Aún no consultado: solo se consulta cuando este dispositivo busca un alias o tiene uno",
   "stHdlWitnessAgreed": "El servicio de alias coincidió con su testigo {when}",
   "stHdlWitnessQuiet": "Sin una respuesta al día del testigo desde {when}. Hasta que responda, el servicio de alias no se está comprobando con él.",
   "stHdlWitnessForked": "El servicio de alias mostró a este dispositivo un historial que su testigo no vio, el {when}. No se usó ni se envió nada de esa respuesta.",

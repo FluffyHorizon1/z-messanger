@@ -119,20 +119,24 @@ log, ends their encryption in transit (not the messages', which is
 end-to-end): it sees your address beside your mailbox, which mailbox each
 envelope you send is for, and which buckets you ask the log about (R44).
 
-Handles would add one more. They need a handle service, and this version of
-Z has none set up, so it says handles are unavailable: nobody using it as it
-ships can claim a handle or find anyone by one. Once a version has one, if
-you claim a handle, or look one up, **the handle service** sees the address
-each claim, change and lookup comes from — a lookup names up
-to four groups of 32 to 64 handles, counted by the app rather than taken from
-the service, instead of the one asked about, which hides what was asked and
-not who asked (though two of your devices, or a reinstall without a backup,
-looking up one handle share only its group); a service that claims handles of
-its own makes the groups smaller than they look, and one that changes who holds
-a handle is caught only by someone who looked it up before — and the relay sees
-how many requests your handle's
-inbox receives and the address your phone reads them from, the same address
-your own mailbox is held open from (R47, R49).
+Handles add one more, if you use them. From version 4.11.0 Z has a handle
+service set up (a handle log, and a witness run by the same operator);
+until 4.10.0 it had none and said handles were unavailable. If you claim a
+handle, or look one up, **the handle service**, and Cloudflare in front of
+it (R44), sees the address each claim, change and lookup comes from; on the
+phone that holds a handle, it also sees the address Z reads the handle's
+record from before each read of the handle's inbox, a few seconds after Z
+comes to the front and then about every 15 minutes while it is open. A
+lookup names up to four groups of 32 to 64 handles, counted by the app
+rather than taken from the service — or every handle in the log, while it
+holds fewer than 32 — instead of the one asked about, which hides what was
+asked and not who asked (though two of your devices, or a reinstall without
+a backup, looking up one handle share only its group); a service that claims
+handles of its own makes the groups smaller than they look, and one that
+changes who holds a handle is caught only by someone who looked it up
+before. And the relay sees how many requests your handle's inbox receives
+and the address your phone reads them from, the same address your own
+mailbox is held open from (R47, R49).
 
 Someone watching **both ends** can correlate timing and volume regardless of
 any of it. That is a property of the internet, not of Z. If being seen to use
@@ -149,9 +153,9 @@ your passphrase, restore your history, or prove to a contact that you are you.
 
 If you lose your only device without a backup, the identity and the history
 are gone. This is not a support failure — it is the same fact that means a
-subpoena to us produces nothing. A handle, once a version of Z lets you claim
-one, is the same: lose the phone and its recovery code, and nobody can give
-the handle back — or take it from whoever holds that code.
+subpoena to us produces nothing. A handle, if you claim one, is the same:
+lose the phone and its recovery code, and nobody can give the handle back —
+or take it from whoever holds that code.
 
 `USING_Z.md` has the recovery guidance. The short version: make a backup,
 write the recovery code on paper, keep them apart.

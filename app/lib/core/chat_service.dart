@@ -642,8 +642,10 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     KtConfig ktConfig = KtConfig.defaults,
     int Function()? ktNow,
     // Phase 38: the handle log (`kt/` with KT_MODE=handles). The build-time
-    // defaults are empty, so handles are unavailable until a log is
-    // configured; a test passes one on loopback.
+    // defaults pin the public log and its witness (4.11.0; until 4.10.0 they
+    // were empty, and handles unavailable until a log was configured). Under
+    // `flutter test` they are never contacted (`_offLimitsInTest`); a test
+    // passes a log on loopback.
     HandleConfig handleConfig = HandleConfig.defaults,
     KtFetcher? handleFetcher,
     int Function()? handleNow,
@@ -838,7 +840,7 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     // no-op until a log is configured.
     svc.kt.start();
     // Handles: a claim waiting for its moment, and the introduction mailbox
-    // on its own clock — on the primary device, once a log is configured.
+    // on its own clock — on the primary device, once it holds a handle.
     svc.handles.start();
     // 9.5: a scheduled backup, if the user asked for one. Off by default, in
     // which case this costs two key-value reads and stops. Unawaited and

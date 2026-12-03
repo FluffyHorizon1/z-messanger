@@ -1,2 +1,2 @@
-- New: optional public handles (@alex.42); Z never asks for one. The handle log keeps your record for good and sees your IP when you claim or look up. Its witness sees it at lookups and, with a handle, every ~15 min while the app is open.
+- New: optional public handles (@alex.42); Z never asks for one. The handle log keeps your record for good and sees your IP when you claim or look up. Its witness sees it at lookups. With a handle, both see it every ~15 min while the app is open.
 - Handle requests are ordinary contact requests, so not post-quantum. Still classical: the opening exchange, contact requests, invites this version creates, the sealed-sender layer, and a linked device's channel if its first key offer is lost.

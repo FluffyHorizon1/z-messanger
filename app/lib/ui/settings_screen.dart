@@ -210,8 +210,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           // Where the handle log is and which key signs it, and its witness:
-          // developer-mode rows like the transparency log's, empty until a
-          // build pins them.
+          // developer-mode rows like the transparency log's, showing the
+          // values the build pins (from 4.11.0) unless changed here.
           if (svc.devMode) ...[
             ListTile(
               leading: const Icon(Icons.dns_outlined),
@@ -882,7 +882,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ) =>
       switch (h.witnessState) {
         HandleWitnessState.none => l.stHdlWitnessOff,
-        HandleWitnessState.pending => l.stHdlWitnessPending,
+        // Pending with nothing recorded under this configuration: no check
+        // on this device has asked the witness — each that does records an
+        // agreement, a fork or witnessSinceMs — as on every device that has
+        // neither looked a handle up nor held one. Said as that, not as an
+        // answer awaited.
+        HandleWitnessState.pending => h.witnessSinceMs == null
+            ? l.stHdlWitnessUnasked
+            : l.stHdlWitnessPending,
         HandleWitnessState.agreed => l.stHdlWitnessAgreed(
             whenText(context, h.witnessOkMs ?? 0),
           ),

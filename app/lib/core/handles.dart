@@ -1478,8 +1478,11 @@ String? _rid(Object? rid) {
 /// configured; [quiet] when lookups have asked it for more than
 /// [handleWitnessQuietAfter] — from the first whose check ended without its
 /// agreement to the latest — and none agreed; otherwise [agreed] once it has
-/// agreed with the log over a current record, and [pending] before. A
-/// witness gone quiet is one the handle log is not being checked against.
+/// agreed with the log over a current record, and [pending] before — which
+/// Settings says as not asked yet while no check has asked it under this
+/// configuration ([HandleService.witnessSinceMs] unset), as on a device that
+/// has neither looked a handle up nor held one. A witness gone quiet is one
+/// the handle log is not being checked against.
 enum HandleWitnessState { none, pending, agreed, quiet, unconfirmed, forked }
 
 /// What a warning found after the fact says (§21.8).
@@ -4954,8 +4957,9 @@ class HandleService extends ChangeNotifier {
   //
   // A link is an introduction mailbox handed out directly, with no handle log
   // between, so nothing here reads or needs one: a link is made, drained and
-  // answered on a device that has no handle log configured, which is every
-  // device until a build pins one. What it shares with the handle is the
+  // answered on a device that has no handle log configured — every device
+  // until 4.10.0, and from 4.11.0 one whose handle log was cleared in
+  // developer mode — as on one that has. What it shares with the handle is the
   // drain ([_readMailbox]), the ledger, the cap (the chat service's, one for
   // both doors) and the acknowledgement; the seeds of links it replaced are
   // kept in its own row ([IntroLinkRow]), not among the handle's.
