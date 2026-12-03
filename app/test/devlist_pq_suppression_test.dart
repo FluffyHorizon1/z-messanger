@@ -1375,7 +1375,25 @@ void main() {
           alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
       what: 'the signature kept for the list taken once the list installs',
     );
-    expect(await alice.debugHeldPqListSignature(ben.myRid), genuine);
+    // Ben signs his list again each time he sends it, and ML-DSA-65 signing
+    // is hedged, so the broadcast above (or any later re-send) makes new
+    // bytes over the same list at the same version, and one of those can be
+    // the one Alice ends up holding. So what is checked is that the one held
+    // is Ben's own, over the list held: not a byte match with the copy taken
+    // before the broadcast, which failed about half the time locally and in
+    // three CI runs on 3 Dec 2026 (47174376690, 47155722977, 47154870191).
+    final held = HybridDeviceListSignature.fromJson(
+      (jsonDecode((await alice.debugHeldPqListSignature(ben.myRid))!) as Map)
+          .cast<String, Object?>(),
+    );
+    final benList = SignedDeviceList.fromJson(
+      (jsonDecode((await ben.vault.kvGet('own_list_json'))!) as Map)
+          .cast<String, Object?>(),
+    );
+    expect(benList.version, v + 1);
+    expect(held.version, v + 1);
+    expect(await held.verifies(benList, (await ben.pqAccountPublic())!), isTrue,
+        reason: 'the signature held is one Ben made over the list held');
     expect(alice.debugNextPqListVersion(ben.myRid), isNull);
     expect(alice.pqListRequestsSent(ben.myRid), 0,
         reason: 'the claim was met by the signature kept: nothing asked');
