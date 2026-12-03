@@ -497,7 +497,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        // Edge-to-edge: keep the last row clear of the navigation bar.
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          16 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Center(
             child: CircleAvatar(

@@ -251,7 +251,12 @@ class _AddContactScreenState extends State<AddContactScreen>
   Widget _myCodeTab(AppLocalizations l) {
     final code = _myCode;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        24,
+        24,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Column(
         children: [
           Text(

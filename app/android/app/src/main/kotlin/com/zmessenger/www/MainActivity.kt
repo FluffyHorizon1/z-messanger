@@ -1,7 +1,9 @@
 package com.zmessenger.www
 
 import android.content.Intent
+import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.enableEdgeToEdge
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -15,6 +17,17 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private val deeplink = Deeplink()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Edge-to-edge on every Android version, declared natively as well as in
+        // Dart (SystemChrome in main.dart). From Android 15 an app targeting
+        // SDK 35+ is drawn edge-to-edge regardless; calling this makes it the
+        // same on 14 and below and is what Play Console looks for. Bars are
+        // transparent; the icon colours follow the theme from Dart
+        // (AnnotatedRegion in main.dart). Must run before super.onCreate.
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
