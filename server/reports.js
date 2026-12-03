@@ -73,6 +73,7 @@ function reportsConfig(env = process.env) {
     maxStoredBytes: intFrom(env, 'REPORTS_MAX_STORED_BYTES', 16 * 1024 * 1024),
     perAddressPerHour: intFrom(env, 'REPORTS_PER_ADDRESS_PER_HOUR', 10),
     globalPerMinute: intFrom(env, 'REPORTS_GLOBAL_PER_MINUTE', 120),
+    malformedPerAddressPerHour: intFrom(env, 'REPORTS_MALFORMED_PER_ADDRESS_PER_HOUR', 5),
     authFailuresPer15Min: intFrom(env, 'REPORTS_AUTH_FAILURES_PER_15_MIN', 5),
   };
 }
@@ -281,13 +282,15 @@ class ReportStore {
 
 /** Fixed-window counters keyed by a keyed hash of the address. */
 class ReportLimiter {
-  constructor({ perAddressPerHour, globalPerMinute }, clock = Date.now) {
+  constructor({ perAddressPerHour, globalPerMinute, malformedPerAddressPerHour = 5 }, clock = Date.now) {
     this.perAddress = perAddressPerHour;
     this.globalPerMinute = globalPerMinute;
+    this.malformedPerAddress = malformedPerAddressPerHour;
     this.clock = clock;
     this.key = crypto.randomBytes(32); // never leaves this process
     this.hourStart = 0;
     this.byAddress = new Map();
+    this.byAddressMalformed = new Map();
     this.minuteStart = 0;
     this.global = 0;
   }
@@ -297,6 +300,7 @@ class ReportLimiter {
     if (now - this.hourStart >= 3600 * 1000) {
       this.hourStart = now;
       this.byAddress.clear(); // the window's hashes go with it
+      this.byAddressMalformed.clear();
     }
     if (now - this.minuteStart >= MINUTE) {
       this.minuteStart = now;
@@ -304,14 +308,27 @@ class ReportLimiter {
     }
   }
 
-  /** Charge one request to [address]'s own allowance. */
-  allowAddress(address) {
+  _charge(map, address, cap) {
     this._roll();
     const k = crypto.createHmac('sha256', this.key).update(String(address)).digest('base64url');
-    const n = this.byAddress.get(k) || 0;
-    if (n >= this.perAddress) return false;
-    this.byAddress.set(k, n + 1);
+    const n = map.get(k) || 0;
+    if (n >= cap) return false;
+    map.set(k, n + 1);
     return true;
+  }
+
+  /** Charge one valid report to [address]'s own allowance. */
+  allowAddress(address) {
+    return this._charge(this.byAddress, address, this.perAddress);
+  }
+
+  /**
+   * Charge one malformed request to [address]'s junk allowance, which is
+   * smaller and separate: a flood of 400s cannot spend the valid-report
+   * allowance, including when several reporters share one address.
+   */
+  allowMalformed(address) {
+    return this._charge(this.byAddressMalformed, address, this.malformedPerAddress);
   }
 
   /** Charge one request to the relay-wide allowance for the minute. */
@@ -330,9 +347,11 @@ class ReportLimiter {
 
 /**
  * Failed moderator logins per address, in 15-minute windows, keyed like the
- * limiter. Past the allowance an address is refused (429) without its token
- * being looked at, until the window ends. The table is bounded: past
- * [MAX_TRACKED] distinct addresses in a window, new ones are counted together.
+ * limiter. A correct token always works. Only wrong guesses are counted;
+ * once an address has used up its wrong guesses for the window, further
+ * wrong guesses are refused (429) until the window ends. The table is
+ * bounded: past [MAX_TRACKED] distinct addresses in a window, new ones are
+ * counted together.
  */
 class AuthThrottle {
   static MAX_TRACKED = 10000;
@@ -462,7 +481,7 @@ function createReportsHandler({
     return false;
   };
 
-  const readJson = (req, res, limit, onBody) => {
+  const readJson = (req, res, limit, onBody, onBadJson) => {
     const chunks = [];
     let size = 0;
     let over = false;
@@ -484,8 +503,11 @@ function createReportsHandler({
       try {
         obj = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       } catch {
-        counters.refusedInvalid++;
-        send(res, 400, { ok: false, error: 'json' });
+        if (onBadJson) onBadJson('json');
+        else {
+          counters.refusedInvalid++;
+          send(res, 400, { ok: false, error: 'json' });
+        }
         return;
       }
       onBody(obj);
@@ -544,12 +566,6 @@ function createReportsHandler({
       req.resume();
       return true;
     }
-    if (!limiter.allowAddress(address)) {
-      counters.refusedRate++;
-      send(res, 429, { ok: false, error: 'rate' }, { 'retry-after': '3600' });
-      req.resume();
-      return true;
-    }
     // A body that says up front it is too big is refused before it is read.
     const declared = parseInt(req.headers['content-length'] || '', 10);
     if (Number.isFinite(declared) && declared > LIMITS.bodyBytes) {
@@ -558,15 +574,29 @@ function createReportsHandler({
       req.destroy();
       return true;
     }
+    const refuseMalformed = (error) => {
+      // A separate, smaller per-address allowance: not the valid-report one.
+      if (!limiter.allowMalformed(address)) {
+        counters.refusedRate++;
+        send(res, 429, { ok: false, error: 'rate' }, { 'retry-after': '3600' });
+        return;
+      }
+      counters.refusedInvalid++;
+      send(res, 400, { ok: false, error });
+    };
     readJson(req, res, LIMITS.bodyBytes, (obj) => {
       const v = validateReport(obj, clock());
       if (!v.ok) {
-        counters.refusedInvalid++;
-        send(res, 400, { ok: false, error: v.error });
+        refuseMalformed(v.error);
         return;
       }
-      // The relay-wide allowance is charged only for a report that is valid:
-      // junk has already been charged to its own address.
+      // Valid reports only: the per-address allowance, then the relay-wide
+      // one. Malformed requests have already been charged to their own bucket.
+      if (!limiter.allowAddress(address)) {
+        counters.refusedRate++;
+        send(res, 429, { ok: false, error: 'rate' }, { 'retry-after': '3600' });
+        return;
+      }
       if (!limiter.allowGlobal()) {
         counters.refusedRate++;
         send(res, 429, { ok: false, error: 'rate' }, { 'retry-after': '60' });
@@ -581,7 +611,7 @@ function createReportsHandler({
       }
       counters.accepted++;
       send(res, 202, { ok: true, reportId: v.report.reportId });
-    });
+    }, refuseMalformed);
     return true;
   };
   return { handle, store, limiter, auth, stats };

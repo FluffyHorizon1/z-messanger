@@ -178,10 +178,13 @@ The relay keeps reports the way it keeps everything else: in memory only.
   terms).
 - Limits: 10 reports per address per hour, 120 per minute in total (both
   configurable); a body larger than 48 KB (bytes, as sent) is refused, from
-  its declared length before it is read. Each request is charged to its own
-  address first; the relay-wide allowance is charged only once the report
-  has been read and found valid, so malformed requests use up their own
-  address's allowance and not everyone's.
+  its declared length before it is read. A valid report is charged to its
+  address's allowance and then to the relay-wide one. A request refused as
+  malformed (`400`) is charged to a separate, smaller per-address allowance
+  (default 5 an hour, `REPORTS_MALFORMED_PER_ADDRESS_PER_HOUR`), so junk from
+  one address cannot spend the valid-report room of others who share it
+  (for example behind a proxy). Past that smaller allowance, further
+  malformed requests from the same address are refused with `429`.
 - **Capacity.** At most `REPORTS_MAX_STORED` reports (default 2 000) and
   `REPORTS_MAX_STORED_BYTES` bytes (default 16 MiB) are held. **A report that
   is held is never pushed out to make room for a newer one.** A report that

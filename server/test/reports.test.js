@@ -27,7 +27,9 @@
 //      the scheme in any case, spaces or tabs, then the token; anything else
 //      is no token. The same parse serves /metrics.
 //  15. The relay-wide allowance is charged only for a valid report: junk
-//      is counted against its own address and leaves the allowance to others.
+//      is counted against a separate, smaller per-address bucket, not the
+//      valid-report allowance, so it cannot spend a genuine reporter's room
+//      (including when several reporters share one address).
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -523,7 +525,7 @@ test('14b. the lower-case and tab forms authorize at the endpoint', async () => 
 });
 
 test('15. junk is charged to its own address, not to the relay-wide allowance', async () => {
-  const s = await start(config({ globalPerMinute: 2, perAddressPerHour: 100 }));
+  const s = await start(config({ globalPerMinute: 2, perAddressPerHour: 100, malformedPerAddressPerHour: 20 }));
   try {
     for (let i = 0; i < 6; i++) {
       assert.strictEqual((await call(s, 'POST', { body: report({ reason: 'nope' }) })).status, 400);
@@ -534,14 +536,53 @@ test('15. junk is charged to its own address, not to the relay-wide allowance', 
   } finally {
     await stop(s);
   }
-  // And the address allowance is charged for the junk.
-  const s2 = await start(config({ globalPerMinute: 100, perAddressPerHour: 3 }));
+  // The valid-report allowance is not charged for the junk.
+  const s2 = await start(config({ globalPerMinute: 100, perAddressPerHour: 2, malformedPerAddressPerHour: 20 }));
   try {
-    for (let i = 0; i < 3; i++) {
-      assert.strictEqual((await call(s2, 'POST', { body: report({ reason: 'nope' }) })).status, 400);
+    for (let i = 0; i < 6; i++) {
+      assert.strictEqual((await call(s2, 'POST', { body: report({ reason: 'nope' }) })).status, 400, `junk ${i}`);
     }
-    assert.strictEqual((await call(s2, 'POST', { body: report() })).status, 429);
+    assert.strictEqual((await call(s2, 'POST', { body: report({ reportId: 'd'.repeat(22) }) })).status, 202);
+    assert.strictEqual((await call(s2, 'POST', { body: report({ reportId: 'e'.repeat(22) }) })).status, 202);
+    assert.strictEqual((await call(s2, 'POST', { body: report({ reportId: 'f'.repeat(22) }) })).status, 429);
   } finally {
     await stop(s2);
   }
+});
+
+test('15b. malformed requests have their own, smaller, per-address allowance', async () => {
+  const s = await start(config({ globalPerMinute: 100, perAddressPerHour: 10, malformedPerAddressPerHour: 3 }));
+  try {
+    for (let i = 0; i < 3; i++) {
+      const r = await call(s, 'POST', { body: report({ reason: 'nope' }) });
+      assert.strictEqual(r.status, 400, `junk ${i}`);
+    }
+    const over = await call(s, 'POST', { body: report({ reason: 'nope' }) });
+    assert.strictEqual(over.status, 429);
+    assert.strictEqual(over.headers['retry-after'], '3600');
+    // A valid report from the same address still goes through.
+    assert.strictEqual((await call(s, 'POST', { body: report({ reportId: 'g'.repeat(22) }) })).status, 202);
+    // Non-JSON is the same bucket.
+    const s3 = await start(config({ globalPerMinute: 100, perAddressPerHour: 10, malformedPerAddressPerHour: 1 }));
+    try {
+      assert.strictEqual((await call(s3, 'POST', { body: '{not json' })).status, 400);
+      assert.strictEqual((await call(s3, 'POST', { body: '{also not' })).status, 429);
+      assert.strictEqual((await call(s3, 'POST', { body: report({ reportId: 'h'.repeat(22) }) })).status, 202);
+    } finally {
+      await stop(s3);
+    }
+  } finally {
+    await stop(s);
+  }
+  let t = 0;
+  const lim = new ReportLimiter({ perAddressPerHour: 2, globalPerMinute: 10, malformedPerAddressPerHour: 3 }, () => t);
+  assert.ok(lim.allowMalformed('203.0.113.7'));
+  assert.ok(lim.allowMalformed('203.0.113.7'));
+  assert.ok(lim.allowMalformed('203.0.113.7'));
+  assert.ok(!lim.allowMalformed('203.0.113.7'));
+  assert.ok(lim.allowAddress('203.0.113.7'), 'the valid-report allowance is untouched');
+  assert.ok(lim.allowAddress('203.0.113.7'));
+  assert.ok(!lim.allowAddress('203.0.113.7'));
+  assert.ok(lim.allowMalformed('203.0.113.8'));
+  for (const k of lim.byAddressMalformed.keys()) assert.ok(!k.includes('203.0.113'));
 });
