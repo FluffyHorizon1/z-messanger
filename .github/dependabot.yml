@@ -76,6 +76,13 @@ updates:
         update-types:
           - minor
           - patch
+    # Runtime majors need a reviewed decision because CI still tests the relay
+    # on Node 22, and on Node 26 server/test/vectors.test.js ('what OpenSSL
+    # alone says') fails because OpenSSL is stricter. Lift the ignore when CI
+    # moves to a newer Node and that test is fixed.
+    ignore:
+      - dependency-name: node
+        versions: [">=23"]
 
   - package-ecosystem: docker
     directory: /kt
@@ -87,6 +94,13 @@ updates:
         update-types:
           - minor
           - patch
+    # Runtime majors need a reviewed decision because CI still tests the relay
+    # on Node 22, and on Node 26 server/test/vectors.test.js ('what OpenSSL
+    # alone says') fails because OpenSSL is stricter. Lift the ignore when CI
+    # moves to a newer Node and that test is fixed.
+    ignore:
+      - dependency-name: node
+        versions: [">=23"]
 
   - package-ecosystem: github-actions
     directory: /
