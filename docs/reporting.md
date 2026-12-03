@@ -25,16 +25,21 @@ that carries a field not listed below.
 4. A review screen lists every field of the report, as it will be sent, and
    says what is not sent. Nothing leaves the device until they press
    **Send report**.
+   The screen measures the report as it will be sent, in bytes, and says so
+   if it is over the relay's 48 KB limit; they then untick messages or
+   shorten the note.
 5. Once it is sent they see its reference and can also block the account.
    Blocking deletes the contact and the conversation from their account and
    refuses any further request from that account (the same block the request
-   screen has; `docs/adr/0011`).
+   screen has; `docs/adr/0011`). It applies on all of their linked devices:
+   see "Blocking on linked devices" below.
 
 ## What a report contains
 
 Every report is one JSON object with exactly these fields. Nothing else is
-sent: no header the app adds identifies the reporter, and the request carries
-no cookie, account token or credential.
+sent: the app adds no user-agent, and the request carries no cookie, account
+token or credential. The network connection itself is another matter: see
+"What a report does not hide" below.
 
 | Field | Always? | What it is | Why it is needed |
 |---|---|---|---|
@@ -57,9 +62,11 @@ The relay adds one field when it accepts a report:
 ### What is never in a report
 
 - **The reporter's identity.** Not their routing id, name, handle, keys or
-  devices. A report is anonymous to whoever reads it; the reference is how a
+  devices. **A report carries no reporter identity**; the reference is how a
   reporter can identify their own report if they follow it up through another
-  channel. (See the open question on follow-up below.)
+  channel. That is a statement about the report's contents, not about the
+  connection it travels on: see "What a report does not hide" below. (See
+  the open question on follow-up.)
 - The reporter's contacts, groups or any other conversation.
 - Device information beyond the app version: no model, operating system,
   language, push token or advertising id.
@@ -80,6 +87,23 @@ that would let a reviewer verify a reported message came from the reported
 account); it would need a change to the message format and to the relay, and
 it is listed as possible future work, not something this feature claims.
 
+### What a report does not hide
+
+Sending a report is a web request to the relay (or to the build's reports
+address). **The report carries no reporter identity, but whoever runs that
+server can still correlate it with the connection it arrived on**: it sees the
+sender's network address and the time while the request is open, and the relay
+operator is also the party that sees the same address and times when that
+person uses the messenger. The relay does not store the address with the
+report (below), but it cannot be prevented from seeing it, and nor can the
+hosting platform or any proxy in front of it. Someone who needs the report to
+be unlinkable to their network should send it over a connection they are
+comfortable being seen from. The app does not route reports through any
+anonymising network.
+
+Likewise the text of attached messages, and the reported account id, are
+visible to the operator, as they are meant to be.
+
 ## Where a report goes
 
 - **Default:** an HTTPS `POST` to `/reports` on the relay the app already
@@ -87,6 +111,12 @@ it is listed as possible future work, not something this feature claims.
   party learns that the person uses Z.
 - **Build-time override:** a build may name a different HTTPS address with
   `--dart-define=Z_REPORTS_URL=https://…`. Only `https` is accepted.
+- **Only over a secure channel.** The app sends a report only to an `https`
+  address, or to an `http` address on the device itself or a private network
+  (loopback, `10.x`, `172.16–31.x`, `192.168.x`, `localhost`, `*.local`: for a
+  relay under development). Any other address is refused before anything is
+  sent, because a report can carry message text; the reporter is told the
+  address is not secure.
 - **Email fallback:** a build may name an address with
   `--dart-define=Z_REPORTS_EMAIL=…`. If it does and sending fails, the
   reporter is offered a copy of the report's text to paste into an email
@@ -95,8 +125,9 @@ it is listed as possible future work, not something this feature claims.
   provider under its own terms, which the privacy policy would have to say.
 
 The relay takes reports only when its operator has configured it to
-(`REPORTS_TOKEN` set). Unconfigured, `/reports` answers 404 and the app tells
-the reporter it could not be sent. **No relay is configured to take reports
+(`REPORTS_TOKEN` set, at least 32 characters; a shorter one is refused and
+reports stay off, and the relay says so when it starts). Unconfigured,
+`/reports` answers 404 and the app tells the reporter it could not be sent. **No relay is configured to take reports
 yet**; turning it on is an operator decision.
 
 ## On the relay: storage, retention, access
@@ -105,23 +136,73 @@ The relay keeps reports the way it keeps everything else: in memory only.
 
 | What | Where | Who can read it | How long |
 |---|---|---|---|
-| Accepted reports, exactly the fields above plus `receivedAt` | The relay process's RAM. Not on disk, not in the shared store, never written to a log. | Whoever holds the operator's `REPORTS_TOKEN`, through `GET /reports` | Until read through `GET /reports` (reading removes them), or `REPORTS_RETENTION_HOURS` after arrival (default **72 hours**), or until the process restarts, whichever comes first. If more than `REPORTS_MAX_STORED` (default 2 000) are waiting, the oldest is dropped. |
-| Rate-limit counters | RAM | Nobody: they are keyed by a keyed hash of the sending network address, under a key made when the process starts and never stored or shown | One hour (the window); then the counters and the hashes go together |
+| Accepted reports, exactly the fields above plus `receivedAt` | The relay process's RAM. Not on disk, not in the shared store, never written to a log. | Whoever holds the operator's `REPORTS_TOKEN`, through `GET /reports` | Until the operator acknowledges them (below), or `REPORTS_RETENTION_HOURS` after arrival (default **72 hours**), or until the process restarts, whichever comes first. |
+| Rate-limit and failed-sign-in counters | RAM | Nobody: they are keyed by a keyed hash of the sending network address, under a key made when the process starts and never stored or shown | The window (an hour; 15 minutes for sign-in); then the counters and the hashes go together |
+| Counts of reports accepted, refused and dropped | RAM, and the `/metrics` endpoint when `METRICS_TOKEN` is set | Whoever holds `METRICS_TOKEN` | Until the process restarts. Totals only: no ids, no content, no address. |
 
+- **The 72-hour default matters for disappearing messages.** A conversation
+  may delete its messages after a timer; a report that attaches them keeps
+  that text on the relay for up to the retention period (default 72 hours), or
+  until the operator acknowledges it. The operator may shorten the period.
+  Once the operator has read a report, what they do with it is outside this
+  code.
 - The relay **does not record the reporter's network address** with a report,
   or anywhere else for reports. Like any web server it necessarily sees the
   address while the connection is open, and so may anything in front of it
   (the hosting platform and any CDN in front of the relay, under their own
   terms).
 - Limits: 10 reports per address per hour, 120 per minute in total (both
-  configurable); a body larger than 48 KB is refused.
+  configurable); a body larger than 48 KB (bytes, as sent) is refused, from
+  its declared length before it is read.
+- **Capacity.** At most `REPORTS_MAX_STORED` reports (default 2 000) and
+  `REPORTS_MAX_STORED_BYTES` bytes (default 16 MiB) are held. When either is
+  full the relay makes room by dropping the oldest report of whichever reason
+  has the most waiting, so each reason keeps a share of the space and a flood
+  of one reason cannot push the others out. Every drop is counted, by cause
+  (`expired`, `capacity`, `bytes`), in `z_reports_dropped_total` on
+  `/metrics`, with the accepted and refused totals.
+- **Reading and acknowledging.** `GET /reports` returns what is held (up to
+  the first 100) and removes nothing; the operator then sends
+  `DELETE /reports` with `{"ids": [...]}` for the ones they have safely
+  stored. A reader that fails midway therefore loses nothing.
+- **Operator sign-in.** Both need `Authorization: Bearer <REPORTS_TOKEN>`.
+  Failed attempts are counted per network address (5 per 15 minutes by
+  default, `REPORTS_AUTH_FAILURES_PER_15_MIN`); past that the address is
+  refused without its token being checked, until the window passes.
+- **Client addresses.** The per-address limits count the address the relay
+  sees. Behind a proxy that is the proxy's, so all clients would share one
+  allowance, unless the relay is told which header names the client
+  (`CLIENT_IP_HEADER`, the same setting the rest of the relay uses). The relay
+  prints a warning at start-up if `REPORTS_TOKEN` is set and
+  `CLIENT_IP_HEADER` is not, and once more if it sees a forwarding header
+  while that is unset. `docs/SELF_HOSTING.md` says what to set.
 - In a deployment with more than one relay instance, each instance holds the
   reports it received; whoever reviews them must read every instance. (Open
   question below.)
-- Once a report has been read through `GET /reports` it is no longer on the
-  relay. Where it goes then, who sees it and for how long is up to the
+- Once a report has been acknowledged it is no longer on the relay. Where
+  it goes then, who sees it and for how long is up to the
   operator's moderation process, which is outside this code and must be
   described separately.
+
+## Blocking on linked devices
+
+Blocking is the same block the request screen has (`docs/adr/0011`: an id is
+never both a contact and blocked). From the report flow it also works on every
+device linked to the reporter's account. The device that blocks deletes the
+contact and blocks the id, and tells the others with a `cbd` word ("delete this
+contact if you hold it, then block") over the account's private sync channel.
+A device applies it to a contact added no later than the block was made, so a
+person re-added since is not removed by a late word, and never to the
+account's own devices.
+
+- A device on an **older build** does not know `cbd`. The device that blocks
+  also sends the older `cblock`, which an older device applies only if it does
+  not hold the person as a contact; so on an older build the contact may
+  remain until it is deleted there. This is a limit of the older build, not
+  something this page can promise away.
+- The delete and the block are two steps on the device that blocks; a crash
+  between them leaves the contact deleted and not yet blocked, and blocking
+  again finishes it.
 
 ## What happens after a report
 
@@ -134,7 +215,8 @@ promise any action, response or response time.
 
 These need a decision before the feature is switched on:
 
-1. **Follow-up channel.** Reports are anonymous, so the operator cannot reply.
+1. **Follow-up channel.** Reports carry no reporter identity, so the operator
+   cannot reply.
    An opt-in "you may contact me about this report" with an address the
    reporter types would allow follow-up at the cost of identifying them. Not
    built; the reference shown to the reporter is the current answer.
