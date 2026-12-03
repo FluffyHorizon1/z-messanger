@@ -20,11 +20,11 @@ dependencies:
   provider: ^6.1.2
 
   # Encrypted local vault.
-  sqflite_common_ffi: ^2.3.3
+  sqflite_common_ffi: ^2.4.7
   # 2.x pairs with sqlite3_flutter_libs (compiled from source on
   # Linux/Windows, bundled on Android/macOS) — no binary downloads at build.
-  sqlite3: ">=2.4.0 <3.0.0"
-  sqlite3_flutter_libs: ^0.5.24
+  sqlite3: ^3.5.2
+  sqlite3_flutter_libs: ^0.6.0+eol
   path_provider: ^2.1.4
   path: ^1.9.0
   flutter_secure_storage: ^10.3.4
@@ -33,7 +33,7 @@ dependencies:
   # whose native libraries are 16 KB-page aligned — a Play requirement for
   # Android 15+ targets, checked on every build by app/tool/check_16k.sh.
   qr_flutter: ^4.1.0
-  mobile_scanner: ^7.4.0
+  mobile_scanner: ^7.5.0
 
   # Attachments.
   file_picker: ^10.2.4
@@ -44,7 +44,7 @@ dependencies:
   # rides the SAME sealed-attachment pipeline as any file — read into memory,
   # capped at maxAttachmentBytes, and the picker's plaintext copy deleted at
   # once — nothing new lands unencrypted.
-  image_picker: ^1.1.2
+  image_picker: ^1.2.4
   # Inline video (continuous-b, playback half). video_player has no in-memory
   # source, so a received video is NOT handed to it as a file: the decrypted
   # bytes stay in RAM and are served to the player over a loopback HTTP server
