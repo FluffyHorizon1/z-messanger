@@ -1,5 +1,5 @@
 # Z relay — zero-knowledge, RAM-only. Runs fine with a read-only root fs.
-FROM node:26-alpine
+FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json* ./
