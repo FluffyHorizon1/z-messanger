@@ -3793,7 +3793,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get rptNotSent =>
-      'No se envía: tu nombre ni tu cuenta, tus contactos, tu dispositivo, tu ubicación.';
+      'No se envía: tu nombre ni tu cuenta, tus contactos, tu dispositivo, tu ubicación. Quienes gestionan el relé sí pueden ver la dirección de red desde la que llega una denuncia.';
 
   @override
   String get rptSend => 'Enviar denuncia';
@@ -3847,7 +3847,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String rptBlockConfirmBody(String name) {
-    return 'Esto elimina a $name y tu conversación con esa persona de esta cuenta, también en tus otros dispositivos vinculados, y rechaza cualquier solicitud que vuelva a enviarte.';
+    return 'Esto elimina a $name y tu conversación con esa persona de esta cuenta, también en tus otros dispositivos vinculados (uno con una versión anterior puede conservar el contacto), y rechaza cualquier solicitud que vuelva a enviarte.';
   }
 
   @override
@@ -3891,4 +3891,8 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get rptFailedFull =>
       'Tu denuncia no se ha recibido: el relé no pudo aceptarla ahora. Vuelve a intentarlo más tarde.';
+
+  @override
+  String get rptFailedOff =>
+      'Este relé no acepta denuncias, así que tu denuncia no se ha recibido. Volver a intentarlo no servirá.';
 }

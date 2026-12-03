@@ -234,6 +234,8 @@ void main() {
       status = 400;
       expect(await t.send(d), ReportOutcome.refused);
       status = 404;
+      expect(await t.send(d), ReportOutcome.notTaken);
+      status = 500;
       expect(await t.send(d), ReportOutcome.unreachable);
       expect(
         await HttpReportTransport(null).send(d),

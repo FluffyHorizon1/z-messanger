@@ -5852,10 +5852,10 @@ abstract class AppLocalizations {
   /// **'Report reference'**
   String get rptFieldReportId;
 
-  /// Report, review step: what a report never contains. Load-bearing; keep every item.
+  /// Report, review step: what a report never contains, and what the relay's operators can still see. Load-bearing; keep every item, including that the network address is visible to the relay's operators.
   ///
   /// In en, this message translates to:
-  /// **'Not sent: your name or account, your contacts, your device, your location.'**
+  /// **'Not sent: your name or account, your contacts, your device, your location. The people who run the relay can still see the network address a report comes from.'**
   String get rptNotSent;
 
   /// Report, review step: the button that sends.
@@ -5936,10 +5936,10 @@ abstract class AppLocalizations {
   /// **'Block {name}?'**
   String rptBlockConfirmTitle(String name);
 
-  /// Report: body of the dialog confirming a block. Load-bearing clauses: the contact and the conversation are deleted, on the other linked devices too; new requests are refused.
+  /// Report: body of the dialog confirming a block. Load-bearing clauses: the contact and the conversation are deleted, on the other linked devices too, though a device on an older version may keep the contact; new requests are refused.
   ///
   /// In en, this message translates to:
-  /// **'This deletes {name} and your conversation with them from this account, including on your other linked devices, and refuses any request they send you again.'**
+  /// **'This deletes {name} and your conversation with them from this account, including on your other linked devices (a device on an older version may keep the contact), and refuses any request they send you again.'**
   String rptBlockConfirmBody(String name);
 
   /// Report: the dialog's button that blocks.
@@ -6001,6 +6001,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your report has not been received: the relay could not take it right now. Try again later.'**
   String get rptFailedFull;
+
+  /// Report: the relay answered 404, so reports are off there. Load-bearing clauses: the report was NOT received, and a retry will not help.
+  ///
+  /// In en, this message translates to:
+  /// **'This relay is not taking reports, so your report has not been received. Trying again will not help.'**
+  String get rptFailedOff;
 }
 
 class _AppLocalizationsDelegate

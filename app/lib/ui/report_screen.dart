@@ -457,6 +457,7 @@ class _ReportScreenState extends State<ReportScreen> {
               ReportOutcome.refused => l.rptFailedRefused,
               ReportOutcome.tooLarge => l.rptFailedTooLarge,
               ReportOutcome.notReceived => l.rptFailedFull,
+              ReportOutcome.notTaken => l.rptFailedOff,
               ReportOutcome.insecure => l.rptFailedInsecure,
               _ => l.rptFailedUnreachable,
             },

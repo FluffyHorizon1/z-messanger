@@ -12,6 +12,10 @@
 //      than the word, and not to one added after it; and never to one of
 //      the account's own devices.
 //   5. A malformed word is ignored.
+//   6. A device that was offline applies the contact's `cadd` and then an
+//      earlier-dated (but later than the add) `cbd` in order: the contact
+//      ends up deleted and blocked. A contact added after the block stays.
+//   7. The word is idempotent, and works after a `cblock`.
 @Tags(['integration'])
 @Timeout(Duration(minutes: 5))
 library;
@@ -338,5 +342,99 @@ void main() {
     }
     expect(alice.svc.contacts.containsKey(bobRid), isTrue);
     expect(alice.svc.isBlocked(bobRid), isFalse);
+  });
+
+  test(
+      '6. cadd applied late, then a cbd dated before it was applied: the '
+      'contact is deleted and blocked', () async {
+    final alice = await person('Alice6');
+    final carol = await person('Carol6');
+    final dave = await person('Dave6');
+    final erin = await person('Erin6');
+    await connected([alice]);
+    final carolRid = carol.svc.myRid;
+    final daveRid = dave.svc.myRid;
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    Future<void> cadd(Person who, int ts) async {
+      final bundle = await ContactBundle.decode(await who.svc.myContactCode());
+      await alice.svc.debugApplyMirrored(
+        'dev',
+        InnerMessage(
+          kind: 'cadd',
+          mid: newMessageId(),
+          ts: ts,
+          data: {
+            'rid': who.svc.myRid,
+            'bundle': bundle.toJson(),
+            'name': who.name,
+          },
+        ),
+      );
+    }
+
+    InnerMessage cbd(String rid, int ts) => InnerMessage(
+          kind: 'cbd',
+          mid: newMessageId(),
+          ts: ts,
+          data: {'rid': rid},
+        );
+
+    // The phone added Carol a minute ago and blocked her 30 s ago; this
+    // device was offline and applies both only now, in that order.
+    await cadd(carol, now - 60000);
+    expect(alice.svc.contacts.containsKey(carolRid), isTrue);
+    expect(
+      alice.svc.contacts[carolRid]!.createdMs,
+      now - 60000,
+      reason: 'dated with when it was added, not when it was applied',
+    );
+    await alice.svc.debugApplyMirrored('dev', cbd(carolRid, now - 30000));
+    expect(alice.svc.contacts.containsKey(carolRid), isFalse);
+    expect(alice.svc.isBlocked(carolRid), isTrue);
+
+    // Dave was added after a block word that is dated before the add: he stays.
+    await cadd(dave, now - 30000);
+    await alice.svc.debugApplyMirrored('dev', cbd(daveRid, now - 60000));
+    expect(alice.svc.contacts.containsKey(daveRid), isTrue);
+    expect(alice.svc.isBlocked(daveRid), isFalse);
+
+    // A cadd with no usable stamp is dated now, so an earlier block word does
+    // not apply to it.
+    await cadd(erin, 0);
+    expect(alice.svc.contacts[erin.svc.myRid]!.createdMs,
+        greaterThanOrEqualTo(now));
+    await alice.svc.debugApplyMirrored('dev', cbd(erin.svc.myRid, now - 30000));
+    expect(alice.svc.contacts.containsKey(erin.svc.myRid), isTrue);
+    expect(alice.svc.isBlocked(erin.svc.myRid), isFalse);
+  });
+
+  test('7. the word is idempotent, and applies after a cblock', () async {
+    final alice = await person('Alice7');
+    final bob = await person('Bob7');
+    await pairUp(alice, bob);
+    final bobRid = bob.svc.myRid;
+    final later = DateTime.now().millisecondsSinceEpoch + 60000;
+    InnerMessage word(String kind) => InnerMessage(
+          kind: kind,
+          mid: newMessageId(),
+          ts: later,
+          data: {'rid': bobRid},
+        );
+
+    // A cblock alone changes nothing while Bob is a contact (ADR 0011);
+    // the cbd after it does.
+    await alice.svc.debugApplyMirrored('dev', word('cblock'));
+    expect(alice.svc.contacts.containsKey(bobRid), isTrue);
+    expect(alice.svc.isBlocked(bobRid), isFalse);
+    await alice.svc.debugApplyMirrored('dev', word('cbd'));
+    expect(alice.svc.contacts.containsKey(bobRid), isFalse);
+    expect(alice.svc.isBlocked(bobRid), isTrue);
+
+    // Again: nothing changes, nothing throws.
+    await alice.svc.debugApplyMirrored('dev', word('cbd'));
+    await alice.svc.debugApplyMirrored('dev', word('cblock'));
+    expect(alice.svc.isBlocked(bobRid), isTrue);
+    expect(await blockedRows(alice, bobRid), hasLength(1));
   });
 }

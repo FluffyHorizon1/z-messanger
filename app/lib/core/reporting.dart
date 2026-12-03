@@ -251,6 +251,10 @@ enum ReportOutcome {
   /// is full). The report was not received.
   notReceived,
 
+  /// The relay is not taking reports (404: reports are off there). The report
+  /// was not received, and trying again will not help.
+  notTaken,
+
   /// The destination is neither https nor a local or private address, so
   /// nothing was sent.
   insecure,
@@ -303,8 +307,9 @@ class HttpReportTransport implements ReportTransport {
         200 || 201 || 202 => ReportOutcome.sent,
         413 => ReportOutcome.tooLarge,
         503 => ReportOutcome.notReceived,
+        404 => ReportOutcome.notTaken,
         429 => ReportOutcome.rateLimited,
-        _ => res.statusCode >= 500 || res.statusCode == 404
+        _ => res.statusCode >= 500
             ? ReportOutcome.unreachable
             : ReportOutcome.refused,
       };

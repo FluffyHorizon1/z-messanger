@@ -3758,7 +3758,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rptNotSent =>
-      'Not sent: your name or account, your contacts, your device, your location.';
+      'Not sent: your name or account, your contacts, your device, your location. The people who run the relay can still see the network address a report comes from.';
 
   @override
   String get rptSend => 'Send report';
@@ -3812,7 +3812,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String rptBlockConfirmBody(String name) {
-    return 'This deletes $name and your conversation with them from this account, including on your other linked devices, and refuses any request they send you again.';
+    return 'This deletes $name and your conversation with them from this account, including on your other linked devices (a device on an older version may keep the contact), and refuses any request they send you again.';
   }
 
   @override
@@ -3855,4 +3855,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get rptFailedFull =>
       'Your report has not been received: the relay could not take it right now. Try again later.';
+
+  @override
+  String get rptFailedOff =>
+      'This relay is not taking reports, so your report has not been received. Trying again will not help.';
 }

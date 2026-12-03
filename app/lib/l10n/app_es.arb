@@ -1025,8 +1025,8 @@
   "@rptFieldAppVersion": {"description": "Report, review step: label."},
   "rptFieldReportId": "Referencia de la denuncia",
   "@rptFieldReportId": {"description": "Report, review step: label of the random reference the report carries."},
-  "rptNotSent": "No se envía: tu nombre ni tu cuenta, tus contactos, tu dispositivo, tu ubicación.",
-  "@rptNotSent": {"description": "Report, review step: what a report never contains. Load-bearing; keep every item."},
+  "rptNotSent": "No se envía: tu nombre ni tu cuenta, tus contactos, tu dispositivo, tu ubicación. Quienes gestionan el relé sí pueden ver la dirección de red desde la que llega una denuncia.",
+  "@rptNotSent": {"description": "Report, review step: what a report never contains, and what the relay's operators can still see. Load-bearing; keep every item, including that the network address is visible to the relay's operators."},
   "rptSend": "Enviar denuncia",
   "@rptSend": {"description": "Report, review step: the button that sends."},
   "rptSending": "Enviando…",
@@ -1053,8 +1053,8 @@
   "@rptBlockOffer": {"description": "Report, last step: the offer to also block. {name} is the reported contact's name.", "placeholders": {"name": {"type": "String"}}},
   "rptBlockConfirmTitle": "¿Bloquear a {name}?",
   "@rptBlockConfirmTitle": {"description": "Report: title of the dialog confirming a block.", "placeholders": {"name": {"type": "String"}}},
-  "rptBlockConfirmBody": "Esto elimina a {name} y tu conversación con esa persona de esta cuenta, también en tus otros dispositivos vinculados, y rechaza cualquier solicitud que vuelva a enviarte.",
-  "@rptBlockConfirmBody": {"description": "Report: body of the dialog confirming a block. Load-bearing clauses: the contact and the conversation are deleted, on the other linked devices too; new requests are refused.", "placeholders": {"name": {"type": "String"}}},
+  "rptBlockConfirmBody": "Esto elimina a {name} y tu conversación con esa persona de esta cuenta, también en tus otros dispositivos vinculados (uno con una versión anterior puede conservar el contacto), y rechaza cualquier solicitud que vuelva a enviarte.",
+  "@rptBlockConfirmBody": {"description": "Report: body of the dialog confirming a block. Load-bearing clauses: the contact and the conversation are deleted, on the other linked devices too, though a device on an older version may keep the contact; new requests are refused.", "placeholders": {"name": {"type": "String"}}},
   "rptBlock": "Bloquear",
   "@rptBlock": {"description": "Report: the dialog's button that blocks."},
   "rptBlocked": "{name} está bloqueado.",
@@ -1074,5 +1074,7 @@
   "rptChildSafetyCeop": "Para denunciar abuso o explotación sexual de menores en línea en el Reino Unido, usa CEOP (National Crime Agency): {url}",
   "@rptChildSafetyCeop": {"description": "Report: shown under the child-safety note. {url} is CEOP's reporting page, shown as text to copy. Load-bearing clause: CEOP is the UK route for reporting online child sexual abuse.", "placeholders": {"url": {"type": "String"}}},
   "rptFailedFull": "Tu denuncia no se ha recibido: el relé no pudo aceptarla ahora. Vuelve a intentarlo más tarde.",
-  "@rptFailedFull": {"description": "Report: the relay answered that it cannot take reports right now (its store is full). Load-bearing clause: the report was NOT received."}
+  "@rptFailedFull": {"description": "Report: the relay answered that it cannot take reports right now (its store is full). Load-bearing clause: the report was NOT received."},
+  "rptFailedOff": "Este relé no acepta denuncias, así que tu denuncia no se ha recibido. Volver a intentarlo no servirá.",
+  "@rptFailedOff": {"description": "Report: the relay answered 404, so reports are off there. Load-bearing clauses: the report was NOT received, and a retry will not help."}
 }

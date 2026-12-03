@@ -2682,12 +2682,26 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   ///
   /// Two awaited steps here ([deleteContact], then [blockRequest]): a crash
   /// between them leaves the contact deleted and not blocked, and a repeat
-  /// of the action finishes it.
+  /// of the action finishes it. The word to the other devices goes after
+  /// both.
+  ///
+  /// "Added no later than the block" compares the time the contact was added
+  /// (a contact mirrored from another device is dated with the add time the
+  /// `cadd` carries, not the time it was applied here, so a device that was
+  /// offline and applies `cadd` then `cbd` in order still converges) with
+  /// the time the block was made. The two come from the clocks of the devices
+  /// that made them; skew of more than a few minutes can go either way. The
+  /// words of one account travel in order, so a contact re-added after the
+  /// block arrives after it; a `cbd` delivered out of order could block a
+  /// person re-added since.
   Future<void> blockContact(String rid) async {
     if (_myAccountRids.contains(rid)) return;
-    _mirrorRequestOutcome('cbd', rid);
     if (contacts.containsKey(rid)) await deleteContact(rid);
     await blockRequest(rid);
+    // After the local steps: the other devices are told only of a block that
+    // took effect here. (A throw above leaves them untold, and this device
+    // as it was, or the contact deleted and not yet blocked.)
+    _mirrorRequestOutcome('cbd', rid);
   }
 
   /// [rid]'s request goes from the list, with the record of which of my
@@ -2781,6 +2795,15 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
           if (c.pqPub != null) 'pqk': b64(c.pqPub!),
         },
       );
+
+  /// The time to record for a contact mirrored with `cadd` stamped [ts]: that
+  /// stamp when it is a plausible past time, else now (a missing, zero or
+  /// future stamp — an older build's word, or a skewed clock — is no earlier
+  /// than the moment it is applied).
+  int _addedAt(int ts) {
+    final now = _now();
+    return (ts > 0 && ts < now) ? ts : now;
+  }
 
   /// A contact announced by one of MY devices (13.7).
   ///
@@ -2975,7 +2998,9 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
       name: (inner.data['name'] as String?)?.trim().isNotEmpty == true
           ? (inner.data['name'] as String).trim()
           : (bundle.displayName ?? 'Unknown'),
-      createdMs: _now(),
+      // When it was added, by the device that added it, not when this device
+      // heard of it: a `cbd` made after the add must find it no newer.
+      createdMs: _addedAt(inner.ts),
       pqCommit: commit,
       pqPub: pqPub,
       accountEdPub: acct,

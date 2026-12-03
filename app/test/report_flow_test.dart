@@ -14,7 +14,8 @@
 //      cannot go on until something is unticked; the same words at 3 messages
 //      of 4-byte characters it fits.
 //   8. Every way sending can fail is said in words of its own and can be
-//      retried: refused, unreachable, too large, not secure.
+//      retried: refused, rate limited, unreachable, too large, not received,
+//      not taken (reports off), not secure.
 //   9. A block that fails says so and can be tried again.
 //  10. The review shows the account id as the field that is sent, and the
 //      contact's name only as something shown here.
@@ -125,6 +126,7 @@ void main() {
     await tap(tester, find.byKey(const ValueKey('rpt-next-details')));
     expect(find.text(l.rptReviewTitle), findsOneWidget);
     expect(find.text(l.rptNotSent), findsOneWidget);
+    expect(l.rptNotSent, contains('network address'));
     expect(find.text(l.rptReasonSpam), findsOneWidget);
     expect(find.text(rid), findsOneWidget);
     expect(find.text(l.rptReviewAbout('Mallory')), findsOneWidget);
@@ -299,6 +301,8 @@ void main() {
     (ReportOutcome.unreachable, l.rptFailedUnreachable),
     (ReportOutcome.tooLarge, l.rptFailedTooLarge),
     (ReportOutcome.notReceived, l.rptFailedFull),
+    (ReportOutcome.notTaken, l.rptFailedOff),
+    (ReportOutcome.rateLimited, l.rptFailedRate),
     (ReportOutcome.insecure, l.rptFailedInsecure),
   ]) {
     testWidgets('8. a failed send, ${c.$1.name}: said, and retried',
