@@ -44,6 +44,11 @@ UNCITED_OK = {
         "the report payload and its transport; docs/reporting.md is the claim",
     "app/test/report_flow_test.dart":
         "the report screens; docs/reporting.md is the claim",
+    "app/test/report_block_test.dart":
+        "blocking from the report flow, across linked devices; "
+        "docs/reporting.md is the claim",
+    "server/test/reports_startup.test.js":
+        "how the relay starts with /reports; docs/reporting.md is the claim",
     "server/test/reports.test.js":
         "the relay's /reports endpoint; docs/reporting.md is the claim",
     "app/test/screenshots_test.dart":

@@ -2664,12 +2664,28 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
     notifyListeners();
   }
 
-  /// Block a CONTACT (the report flow's "also block", docs/reporting.md):
-  /// `contacts` and `blocked` never both name one id (ADR 0011), so the
-  /// contact is deleted as [deleteContact] deletes one, and then blocked as
-  /// a request is ([blockRequest]) — any request they send again is refused
-  /// without a trace, on every device of this account.
+  /// Block a CONTACT (the report flow's "also block", docs/reporting.md): the
+  /// contact is deleted and the id blocked, on this device and on every
+  /// other of this account's. `contacts` and `blocked` never both name one
+  /// id (ADR 0011).
+  ///
+  /// `cblock` alone could not do it: another device that holds the person as
+  /// a contact ignores a block (a block there is the other device's word, and
+  /// a person held here is not blocked by it), and a contact's deletion is
+  /// not mirrored. So this tells the other devices `cbd` — delete this
+  /// contact if you hold it, then block — which [_applyMirroredContact]
+  /// applies only to a contact added no later than the block was made, so a
+  /// person re-added since is not removed by a stale word. It also sends the
+  /// `cblock` [blockRequest] always sends, for the devices of a build that
+  /// does not know `cbd`: they block the person only if they do not hold
+  /// them as a contact.
+  ///
+  /// Two awaited steps here ([deleteContact], then [blockRequest]): a crash
+  /// between them leaves the contact deleted and not blocked, and a repeat
+  /// of the action finishes it.
   Future<void> blockContact(String rid) async {
+    if (_myAccountRids.contains(rid)) return;
+    _mirrorRequestOutcome('cbd', rid);
     if (contacts.containsKey(rid)) await deleteContact(rid);
     await blockRequest(rid);
   }
@@ -2827,6 +2843,30 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
         // `contacts` and `blocked` never name one id (ADR 0011): a person
         // held here as a contact is not blocked by another device's word.
         if (contacts.containsKey(r) || _myAccountRids.contains(r)) return;
+        await vault.db.insert(
+            'blocked',
+            {
+              'rid': r,
+              'created_ms': _now(),
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace);
+        _blocked.add(r);
+        await _removeRequest(r);
+        await vault.kvDelete('reqdecl_$r');
+        notifyListeners();
+        return;
+      case 'cbd':
+        // A contact deleted and blocked on another device (the report flow,
+        // [blockContact]). A contact added here since the block was made
+        // is a change of mind that came after it, and stays.
+        final r = inner.data['rid'];
+        if (r is! String || r.isEmpty || r.length > 256) return;
+        if (_myAccountRids.contains(r)) return;
+        final held = contacts[r];
+        if (held != null) {
+          if (held.createdMs > min(inner.ts, _now())) return;
+          await deleteContact(r);
+        }
         await vault.db.insert(
             'blocked',
             {
@@ -9160,6 +9200,13 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
   /// what happens AFTER the bytes arrive, without a network in the number.
   @visibleForTesting
   Future<void> debugInbound(RelayInbound m) => _onInbound(m);
+
+  /// Apply one record another device of this account mirrored, as if it had
+  /// arrived. Test seam: a mirrored word can be replayed in any order, as a
+  /// relay may deliver it.
+  @visibleForTesting
+  Future<void> debugApplyMirrored(String fromDeviceRid, InnerMessage inner) =>
+      _applyMirroredContact(fromDeviceRid, inner);
 
   /// Test seam: make the next self-sync vault write throw once, to prove a
   /// transient failure on the self-sync receive path leaves the envelope with
