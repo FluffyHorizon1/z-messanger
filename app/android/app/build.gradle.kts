@@ -23,10 +23,10 @@ if (hasReleaseSigning) {
 
 android {
     namespace = "com.zmessenger.www"
-    // Pinned to 36: newer plugins (file_picker → flutter_plugin_android_lifecycle)
-    // require consumers to compile against Android API 36+. This only sets which
-    // APIs can be compiled against — targetSdk/minSdk are unchanged below.
-    compileSdk = 36
+    // Pinned to 37: newer plugins (flutter_local_notifications 23, androidx.core
+    // 1.19) require consumers to compile against Android API 37+. This only sets
+    // which APIs can be compiled against — targetSdk/minSdk are unchanged below.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
