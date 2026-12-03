@@ -107,6 +107,7 @@ void main() {
       isFalse,
       reason: 'a closed vault is the one error this call swallows: $thrown',
     );
-    await svc.vault.db.execute('DROP TRIGGER IF EXISTS kv_refuse_requests_meta');
+    await svc.vault.db
+        .execute('DROP TRIGGER IF EXISTS kv_refuse_requests_meta');
   });
 }
