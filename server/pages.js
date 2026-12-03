@@ -758,7 +758,7 @@ const LANDING_HTML = page(
   <h2>What we don't collect</h2>
   <ul>
     <li class="no">No phone number, no email address, no username required, and no sign-up. A public handle (a name like @alex.42) is optional: from version 4.11.0 you can choose to claim one; Z never asks for one, and nobody needs it to add you.</li>
-    <li class="no">No contact list stored on our servers, and no access to your address book — though the transparency log learns which groups of accounts your app checks (<a href="/privacy">privacy policy</a>).</li>
+    <li class="no">No contact list stored on our servers, and no access to your address book — though the transparency log learns which groups of accounts your app checks, and, if you look up a handle, the handle log learns which group of handles (<a href="/privacy">privacy policy</a>).</li>
     <li class="no">No analytics, no advertising SDKs, no crash reporting.</li>
     <li class="yes">Only ciphertext, briefly, in memory. <a href="/privacy">Privacy policy</a>
     · <a href="${REPO}/blob/main/docs/DATA_MAP.md">the published data map</a>.</li>
@@ -1373,7 +1373,10 @@ const PRIVACY_HTML = page(
   as a log must; giving a handle up publishes a last record that takes no
   requests. When you claim, change or look up a handle, the log's operator
   sees your IP address — and of a lookup, only a group of 32 to 64 handles,
-  not which one. Requests to your handle go to an inbox at the relay made for
+  not which one. A lookup also asks the log's witness (a separate service
+  that checks the log, run by the same operator, so not an independent check)
+  for its latest record, so the witness's host sees your IP address and the
+  moment too, though not which handle. Requests to your handle go to an inbox at the relay made for
   the handle, not to your own mailbox: the relay sees how many arrive and when,
   and the IP address your device reads them from. A request you send to a
   handle carries your display name and public key to whoever holds it.</p>
@@ -1424,8 +1427,8 @@ const PRIVACY_HTML = page(
     <li>Turn the transparency log off, or point it at your own, in Settings
     once Developer mode is on.</li>
     <li>Handles are optional: if you never claim one, nothing goes to the
-    handle log. Looking one up also contacts the handle log and its witness
-    (they see your IP address).</li>
+    handle log. Looking one up contacts the handle log and its witness, a
+    separate service run by the same operator; both see your IP address.</li>
     <li><a href="/self-host">Point the app at your own relay</a> so no traffic
     touches ours.</li>
     <li>Delete everything at any time with Settings → Wipe everything. There is

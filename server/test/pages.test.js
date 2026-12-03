@@ -374,6 +374,10 @@ test('copy matches what this version of the app actually does', async () => {
   assert.ok(home.includes('there is no iOS build'), 'home omits the missing iOS build');
   assert.ok(home.includes('is optional: from version 4.11.0 you can choose to claim one'), 'home says handles are optional');
   assert.ok(!home.includes('does not offer handles'), 'home still says handles are not offered');
+  const privacy = pages.find((p) => p.path === '/privacy').body;
+  assert.ok(/handle[\s\S]{0,400}witness[\s\S]{0,200}IP address/.test(privacy), 'privacy says the witness sees your IP address');
+  assert.ok(privacy.includes('same operator'), 'privacy does not call the witness independent');
+  assert.ok(!/independent witness/i.test(privacy), 'privacy claims an independent witness');
   assert.ok(home.includes('Post-quantum after the first round trip'), 'PQ heading');
 
   const download = pages.find((p) => p.path === '/download').body;

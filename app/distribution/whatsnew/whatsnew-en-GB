@@ -1,2 +1,2 @@
-- New: optional public handles. Claim a name like @alex.42 so people can find you; Z never asks for one. The handle log keeps its public record for good and sees your IP address.
+- New: optional public handles, like @alex.42; Z never asks for one. The public handle log keeps your record for good and sees your IP address when you claim or look up; a lookup also contacts its witness, which sees it too.
 - Handle requests are ordinary contact requests, so not post-quantum. Still classical: the opening exchange, contact requests, invites this version creates, the sealed-sender layer, and a linked device's channel if its first key offer is lost.
