@@ -356,18 +356,125 @@ void main() {
     return rows.isEmpty ? null : rows.single['status'] as int;
   }
 
+  /// Outbox rows and the relay's recent lines, for a wait that gave up.
+  /// Payloads stay out: they are sealed, and the ids are what shows whether
+  /// a receipt was queued, taken, or delivered.
+  Future<String> stallDump(ChatService s, String thread, String mid) async {
+    final b = StringBuffer();
+    final st = await statusOf(s, thread, mid);
+    b.writeln(
+      '${s.displayName} status of $mid is ${st ?? 'absent'} '
+      '(thread $thread, pending receipts ${s.pendingReceipts})',
+    );
+    final tail = events.length <= 15
+        ? events
+        : events.sublist(events.length - 15);
+    b.writeln('relay events ${events.length}, last ${tail.length}:');
+    for (final e in tail) {
+      b.writeln(
+        '  ${e.ev} to=${e.to} id=${e.id} rid=${e.rid} '
+        'bytes=${e.bytes} anon=${e.anon} at=${e.at}',
+      );
+    }
+    for (final svc in live) {
+      List<Map<String, Object?>> rows;
+      try {
+        rows = await svc.vault.db.query(
+          'outbox',
+          columns: ['seq', 'id', 'rid', 'mid', 'created_ms'],
+          orderBy: 'seq',
+        );
+      } catch (e) {
+        b.writeln('outbox ${svc.displayName}: $e');
+        continue;
+      }
+      b.writeln(
+        'outbox ${svc.displayName} (${svc.myRid}): ${rows.length} row(s), '
+        'pendingReceipts=${svc.pendingReceipts} '
+        'connected=${svc.transport.isConnected}',
+      );
+      final shown = rows.length <= 20 ? rows : rows.sublist(rows.length - 20);
+      for (final r in shown) {
+        b.writeln(
+          '  seq=${r['seq']} id=${r['id']} rid=${r['rid']} '
+          'mid=${r['mid']} created=${r['created_ms']}',
+        );
+      }
+    }
+    return b.toString();
+  }
+
+  /// Deliveries the relay wrote to a socket. `ready`, `accept`, and the push
+  /// lines are the relay doing something else; counting those kept a wait
+  /// alive while the receipt itself had stopped.
+  String deliverySnap() {
+    final b = StringBuffer();
+    for (final e in events) {
+      if (e.ev != 'deliver') continue;
+      b.write('${e.id}@${e.to},');
+    }
+    return b.toString();
+  }
+
+  /// What moved since the previous look: the message's status, every live
+  /// outbox, the deliveries, and held receipts. A timestamp is not in here,
+  /// and neither is an unrelated relay line.
+  Future<String> progressSnap() async {
+    final b = StringBuffer('deliver=${deliverySnap()};');
+    for (final svc in live) {
+      final rows = await svc.vault.db.query(
+        'outbox',
+        columns: ['id', 'rid', 'mid'],
+        orderBy: 'seq',
+      );
+      b.write('${svc.myRid}:${svc.pendingReceipts}:');
+      for (final r in rows) {
+        b.write('${r['id']}/${r['rid']}/${r['mid']},');
+      }
+      b.write(';');
+    }
+    return b.toString();
+  }
+
+  /// Wait until [s] shows [mid] at [status] or above. [timeout] is how long
+  /// the wait survives with nothing moving; while the outbox, a delivery,
+  /// or the status itself changes, the wait continues, up to 90 s (or
+  /// [timeout], when that is already longer). A fixed 30 s expired under
+  /// load while a receipt was still in flight.
   Future<void> reaches(
     ChatService s,
     String thread,
     String mid,
     int status, {
     Duration timeout = const Duration(seconds: 30),
-  }) =>
-      waitUntil(
-        () async => (await statusOf(s, thread, mid) ?? 0) >= status,
-        timeout: timeout,
-        what: '${s.displayName} shows $mid at status $status',
-      );
+  }) async {
+    final started = DateTime.now();
+    final cap = timeout < const Duration(seconds: 90)
+        ? const Duration(seconds: 90)
+        : timeout;
+    final capAt = started.add(cap);
+    var deadline = started.add(timeout);
+    String? prev;
+    while (true) {
+      final st = await statusOf(s, thread, mid) ?? 0;
+      if (st >= status) return;
+      final snap = '$st|${await progressSnap()}';
+      if (prev != null && snap != prev) {
+        final extended = DateTime.now().add(timeout);
+        if (extended.isAfter(deadline)) {
+          deadline = extended.isBefore(capAt) ? extended : capAt;
+        }
+      }
+      prev = snap;
+      if (!DateTime.now().isBefore(deadline)) {
+        throw TimeoutException(
+          'condition not met: ${s.displayName} shows $mid at status $status\n'
+          '${await stallDump(s, thread, mid)}',
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+  }
 
   /// When the relay first wrote envelope [id] to its recipient's socket.
   RelayEvent delivery(String id) =>

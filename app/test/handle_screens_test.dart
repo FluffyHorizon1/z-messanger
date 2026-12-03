@@ -463,8 +463,12 @@ void main() {
           final reqs = (jsonDecode(stored) as Map)['reqs'] as Map?;
           return (reqs?[rid] as Map?)?['seen'] == 1;
         }, 'the seen mark stored in the vault');
-        // Off the screen, so no frame asks again while the vault closes.
+        // Off the screen, so no later frame asks again. The callback that
+        // marked the request seen is not awaited by the screen; finish that
+        // write before tearDown closes the vault under it.
         await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        await svc.markRequestsSeen();
       });
     },
   );
