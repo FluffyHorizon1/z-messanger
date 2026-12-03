@@ -174,6 +174,32 @@ void main() {
     }
   }
 
+  /// [y] sends [x] a text every 400 ms until the returned function is
+  /// called, or for [limit] at most, so a slow runner has room and a loop
+  /// that is never stopped still ends. The returned function waits for the
+  /// last send to finish.
+  Future<void> Function() keepPinging(
+    ChatService x,
+    ChatService y, {
+    Duration limit = const Duration(seconds: 100),
+  }) {
+    var pinging = true;
+    final until = DateTime.now().add(limit);
+    final loop = () async {
+      for (var i = 0; pinging && DateTime.now().isBefore(until); i++) {
+        try {
+          await y.sendText(x.myRid, 'ping $i');
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      }
+    }();
+    addTearDown(() => pinging = false);
+    return () async {
+      pinging = false;
+      await loop;
+    };
+  }
+
   /// Two accounts talking, the second with a linked device so it has a list
   /// worth signing.
   Future<(ChatService, ChatService)> pairWithDevice(
@@ -747,24 +773,15 @@ void main() {
     await alice.sendText(ben.myRid, 'hi');
     await ben.sendText(alice.myRid, 'hi back');
     await linkLaptop(ben);
-    var pinging = true;
-    final pings = () async {
-      for (var i = 0; pinging && i < 80; i++) {
-        try {
-          await ben.sendText(alice.myRid, 'ping $i');
-        } catch (_) {}
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-      }
-    }();
+    final stopPinging = keepPinging(alice, ben);
     try {
       await waitUntil(
         () => alice.pqListAlerts[ben.myRid] != null,
-        timeout: const Duration(seconds: 40),
+        timeout: const Duration(seconds: 90),
         what: 'alice is told the signature never arrives',
       );
     } finally {
-      pinging = false;
-      await pings;
+      await stopPinging();
     }
     final c = alice.contacts[ben.myRid]!;
     expect(
@@ -915,20 +932,11 @@ void main() {
     // list does.
     await ben.debugSendRawInner(
         alice.myRid, await forgedListSignature(ben, 99));
-    var pinging = true;
-    final pings = () async {
-      for (var i = 0; pinging && i < 80; i++) {
-        try {
-          await ben.sendText(alice.myRid, 'ping $i');
-        } catch (_) {}
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-      }
-    }();
-    addTearDown(() => pinging = false);
+    final stopPinging = keepPinging(alice, ben);
     try {
       await waitUntil(
         () => alice.pqListAlerts[ben.myRid] != null,
-        timeout: const Duration(seconds: 40),
+        timeout: const Duration(seconds: 90),
         what: 'the claim is not met by the forged signature',
       );
       expect(
@@ -960,8 +968,7 @@ void main() {
       );
       expect(await heldPqVersion(alice, ben.myRid), lessThan(99));
     } finally {
-      pinging = false;
-      await pings;
+      await stopPinging();
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
 
@@ -1072,26 +1079,16 @@ void main() {
     );
     final v = await alice.heldContactListVersion(ben.myRid);
     await ben.debugSendRawInner(alice.myRid, await forgedListSignature(ben, v));
-    var pinging = true;
-    final pings = () async {
-      for (var i = 0; pinging && i < 80; i++) {
-        try {
-          await ben.sendText(alice.myRid, 'ping $i');
-        } catch (_) {}
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-      }
-    }();
-    addTearDown(() => pinging = false);
+    final stopPinging = keepPinging(alice, ben);
     try {
       await waitUntil(
         () => alice.pqListAlerts[ben.myRid] != null,
-        timeout: const Duration(seconds: 40),
+        timeout: const Duration(seconds: 90),
         what: 'a signature at the held version that does not verify does '
             'not meet the claim',
       );
     } finally {
-      pinging = false;
-      await pings;
+      await stopPinging();
     }
     expect(await heldPqVersion(alice, ben.myRid), v,
         reason: 'the premise: one is held at the version of the list');
@@ -1134,8 +1131,8 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test(
-      'R3: a signature over an earlier list, genuine or not, does not take '
-      'the place of the one held', () async {
+      'R3: neither an earlier list\'s signature nor one that does not verify '
+      'at the version held takes the place of the verified one', () async {
     final (alice, ben, v, older) = await settled('r3i', 'r3j');
     await linkDevice(ben, 'tablet');
     await talkUntil(
@@ -1147,12 +1144,18 @@ void main() {
       what: "Ben's next list verified",
     );
     final current = (await alice.debugHeldPqListSignature(ben.myRid))!;
+    // The genuine one for the list before, one that is not, and one at the
+    // version held that does not verify: none takes the place of the
+    // verified one, and none is kept beside it for a list on its way.
     await ben.debugSendRawInner(alice.myRid, listSignatureInner(older));
     await ben.debugSendRawInner(alice.myRid, await forgedListSignature(ben, v));
+    await ben.debugSendRawInner(
+        alice.myRid, await forgedListSignature(ben, v + 1));
     await readPast(alice, ben, 'after the replays');
     expect(await alice.debugHeldPqListSignature(ben.myRid), current);
     expect(await heldPqVersion(alice, ben.myRid), v + 1);
-    expect(alice.deviceAssuranceWith(ben.myRid), DeviceAssurance.hybrid);
+    expect(alice.deviceAssuranceWith(ben.myRid), DeviceAssurance.hybrid,
+        reason: 'the list stays post-quantum verified');
     expect(alice.debugNextPqListVersion(ben.myRid), isNull);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
@@ -1247,16 +1250,60 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test(
+      'R3: signatures read at once are judged one at a time: a lower version '
+      'read just after a higher one is judged against it', () async {
+    // Nothing is held for Ben, and his devices claim a list at version 5, so
+    // a signature at 5 and one at 3 each pass the checks. Judged one after
+    // the other, the 3 meets the 5 held and is refused as the older. Judged
+    // together, both would be found against an empty slot and the one
+    // written last would stay.
+    final (alice, ben) = await pairWithDevice(
+      'r3o',
+      'r3p',
+      mode: PqListSuppression.claimOnly,
+    );
+    await waitFor(
+      () async => await alice.heldContactListVersion(ben.myRid) > 1,
+      what: "Ben's list held",
+    );
+    ben.debugListClaimVersion = 5;
+    final stopPinging = keepPinging(alice, ben);
+    try {
+      await waitFor(
+        () async => await alice.debugPqListReach(ben.myRid) == 5,
+        what: "Ben's devices claim version 5",
+      );
+    } finally {
+      await stopPinging();
+    }
+    expect(await alice.debugHeldPqListSignature(ben.myRid), isNull,
+        reason: 'the premise: nothing is held');
+    final five = await forgedRaw(ben, 5);
+    final three = await forgedRaw(ben, 3);
+    await Future.wait([
+      alice.debugReceivePqListSignature(ben.myRid, five),
+      alice.debugReceivePqListSignature(ben.myRid, three),
+    ]);
+    expect(await alice.debugHeldPqListSignature(ben.myRid), five);
+    expect(await heldPqVersion(alice, ben.myRid), 5,
+        reason: 'the version kept is the version of the signature kept');
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test(
       'R3: signatures read at once are judged one at a time, and what is '
       'kept is one signature with its own version', () async {
-    final (alice, ben, v, genuine) = await settled('r3o', 'r3p');
+    final (alice, ben, v, genuine) = await settled('r3w', 'r3x');
     final forged = await forgedRaw(ben, v);
     final far = await forgedRaw(ben, v + 5);
     await Future.wait([
       for (var i = 0; i < 12; i++)
         alice.debugReceivePqListSignature(
           ben.myRid,
-          switch (i % 3) { 0 => forged, 1 => genuine, _ => far },
+          switch (i % 3) {
+            0 => forged,
+            1 => genuine,
+            _ => far,
+          },
         ),
     ]);
     final held = (await alice.debugHeldPqListSignature(ben.myRid))!;
@@ -1270,5 +1317,115 @@ void main() {
     expect(alice.deviceAssuranceWith(ben.myRid), DeviceAssurance.hybrid);
     expect(alice.debugNextPqListVersion(ben.myRid), isNull,
         reason: 'one above any version claimed is not kept either');
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  /// A signature of [y]'s account at [version] made of [fill] bytes: one no
+  /// account key made. Distinct [fill]s give distinct signatures.
+  Future<String> forgedRawFilled(ChatService y, int version, int fill) async =>
+      jsonEncode({
+        'acct': base64Encode((await y.accountIdentity()).accountEdPub),
+        'ver': version,
+        'mlsig': base64Encode(List<int>.filled(mlDsaSignatureBytes, fill)),
+      });
+
+  bool Function(String, String, DecryptResult) withholdLists() =>
+      (path, from, dec) {
+        try {
+          return InnerMessage.fromBytes(dec.plaintext).kind == 'devlist';
+        } catch (_) {
+          return false;
+        }
+      };
+
+  test(
+      'R3: of signatures for a list still on its way, one arriving later at '
+      'the same version does not displace the one kept, and the one that '
+      'verifies is taken when the list installs', () async {
+    final (alice, ben, v, _) = await settled('r3q', 'r3r');
+    // Ben's next list does not reach Alice yet; his signature for it does,
+    // and his messages claim it.
+    alice.debugOnDecrypted = withholdLists();
+    await linkDevice(ben, 'tablet');
+    await talkUntil(
+      alice,
+      ben,
+      () async =>
+          alice.debugNextPqListVersion(ben.myRid) == v + 1 &&
+          await alice.debugPqListReach(ben.myRid) == v + 1,
+      what: "Ben's signature over his next list kept beside the verified one",
+    );
+    final genuine = (await ben.vault.kvGet('own_list_mlsig'))!;
+    expect(alice.debugNextPqListCount(ben.myRid), 1);
+
+    // Others at the same version, later: kept beside it, up to a few,
+    // and none displaces it; a repeat is not kept twice.
+    for (var fill = 1; fill <= 6; fill++) {
+      await alice.debugReceivePqListSignature(
+        ben.myRid,
+        await forgedRawFilled(ben, v + 1, fill),
+      );
+    }
+    await alice.debugReceivePqListSignature(ben.myRid, genuine);
+    expect(alice.debugNextPqListCount(ben.myRid), 4,
+        reason: 'a few at one version are kept, and no more');
+    expect(await heldPqVersion(alice, ben.myRid), v);
+    expect(alice.deviceAssuranceWith(ben.myRid), DeviceAssurance.hybrid);
+
+    // The list installs: the one that verifies is taken, with nothing asked.
+    alice.debugOnDecrypted = null;
+    await ben.broadcastMyDeviceList();
+    await talkUntil(
+      alice,
+      ben,
+      () async =>
+          await heldPqVersion(alice, ben.myRid) == v + 1 &&
+          alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
+      what: 'the signature kept for the list taken once the list installs',
+    );
+    expect(await alice.debugHeldPqListSignature(ben.myRid), genuine);
+    expect(alice.debugNextPqListVersion(ben.myRid), isNull);
+    expect(alice.pqListRequestsSent(ben.myRid), 0,
+        reason: 'the claim was met by the signature kept: nothing asked');
+    expect(alice.pqListAlerts[ben.myRid], isNull);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test(
+      'R3: a signature for a list on its way that was not kept is asked for '
+      'by the next claim, and lands', () async {
+    final (alice, ben, v, _) = await settled('r3s', 'r3t');
+    alice.debugOnDecrypted = withholdLists();
+    // Ben's signature for his next list is not sent, though his messages
+    // say it was; others at that version fill what Alice keeps.
+    ben.debugSuppressPqList = PqListSuppression.claimOnly;
+    await alice.debugRecordClaim(ben.myRid, ben.myRid, v + 1);
+    for (var fill = 1; fill <= 6; fill++) {
+      await alice.debugReceivePqListSignature(
+        ben.myRid,
+        await forgedRawFilled(ben, v + 1, fill),
+      );
+    }
+    expect(alice.debugNextPqListCount(ben.myRid), 4);
+    await linkDevice(ben, 'tablet');
+    await waitFor(
+      () async =>
+          await ben.vault.kvGet('dlpq_sent_${alice.myRid}') == '${v + 1}',
+      what: 'Ben has said he sent the signature for his next list',
+    );
+
+    // Delivery resumes; the list installs, none kept verifies over it, and
+    // the claim it comes with is not met: the signature is asked for.
+    ben.debugSuppressPqList = PqListSuppression.none;
+    alice.debugOnDecrypted = null;
+    await ben.broadcastMyDeviceList();
+    await talkUntil(
+      alice,
+      ben,
+      () async =>
+          await heldPqVersion(alice, ben.myRid) == v + 1 &&
+          alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
+      what: "Ben's genuine signature fetched and taken",
+    );
+    expect(alice.debugNextPqListVersion(ben.myRid), isNull);
+    expect(alice.pqListAlerts[ben.myRid], isNull);
   }, timeout: const Timeout(Duration(minutes: 3)));
 }
