@@ -12793,8 +12793,16 @@ class ChatService extends ChangeNotifier implements KtHost, HandleHost {
             // `pending`, which is the truth. Said in a debug build only:
             // `debugPrint` is not stripped from a release build, and this line
             // names a group member's routing id in the system log.
+            //
+            // Cut short: a database error carries the failed statement's
+            // parameters, and for a file chunk that is hundreds of kilobytes
+            // on one line, which a CI log does not survive.
             if (kDebugMode) {
-              debugPrint('group fan-out to $rid failed, will retry: $e');
+              final said = '$e';
+              debugPrint(
+                'group fan-out to $rid failed, will retry: '
+                '${said.length <= 200 ? said : '${said.substring(0, 200)}…'}',
+              );
             }
           }
         }
