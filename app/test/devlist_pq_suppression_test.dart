@@ -1397,7 +1397,16 @@ void main() {
     // Ben's signature for his next list is not sent, though his messages
     // say it was; others at that version fill what Alice keeps.
     ben.debugSuppressPqList = PqListSuppression.claimOnly;
-    await alice.debugRecordClaim(ben.myRid, ben.myRid, v + 1);
+    // The claim is Ben's own, made on his messages, as in the other tests: a
+    // claim recorded by hand would be replaced by the next message of his
+    // that is still on its way, which carries the version he is at.
+    ben.debugListClaimVersion = v + 1;
+    await talkUntil(
+      alice,
+      ben,
+      () async => await alice.debugPqListReach(ben.myRid) == v + 1,
+      what: 'Ben claims his next list',
+    );
     for (var fill = 1; fill <= 6; fill++) {
       await alice.debugReceivePqListSignature(
         ben.myRid,
@@ -1406,6 +1415,7 @@ void main() {
     }
     expect(alice.debugNextPqListCount(ben.myRid), 4);
     await linkDevice(ben, 'tablet');
+    ben.debugListClaimVersion = null;
     await waitFor(
       () async =>
           await ben.vault.kvGet('dlpq_sent_${alice.myRid}') == '${v + 1}',
