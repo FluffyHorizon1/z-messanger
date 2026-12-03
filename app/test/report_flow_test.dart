@@ -291,6 +291,14 @@ void main() {
     await tap(tester, find.byKey(const ValueKey('rpt-msg-h3')));
     expect(find.byKey(const ValueKey('rpt-too-large')), findsNothing);
     await tap(tester, next());
+    // The review shows every attached message whole, so with messages this
+    // long the button is far down a list that builds only what is near the
+    // screen: scroll to it, as a person would.
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('rpt-send')),
+      2000,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tap(tester, find.byKey(const ValueKey('rpt-send')));
     expect(t.sent.single.fitsBudget, isTrue);
     expect(t.sent.single.messages.length, 3);
