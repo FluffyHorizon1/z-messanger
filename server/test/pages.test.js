@@ -842,13 +842,34 @@ test('/robots.txt and /sitemap.xml list the public pages', async () => {
   const map = await get('/sitemap.xml');
   assert.strictEqual(map.status, 200);
   assert.ok(map.type.includes('application/xml') || map.type.includes('text/xml'), map.type);
-  for (const path of ['/', ...PAGES.map(([p]) => p), '/i', '/c']) {
-    const loc = path === '/'
-      ? 'https://www.zmessengers.com/'
-      : `https://www.zmessengers.com${path}`;
-    assert.ok(map.body.includes(`<loc>${loc}</loc>`), `${loc} missing from sitemap`);
-  }
+  const locs = [...map.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  const expected = ['/', ...PAGES.map(([p]) => p)].map((path) =>
+    path === '/' ? 'https://www.zmessengers.com/' : `https://www.zmessengers.com${path}`
+  );
+  assert.deepStrictEqual(locs, expected);
   assert.ok(!map.body.includes('/health'), 'sitemap must not list /health');
+});
+
+test('/i and /c are noindex and are not in the sitemap', async () => {
+  const map = await get('/sitemap.xml');
+  for (const path of ['/i', '/c']) {
+    const loc = `https://www.zmessengers.com${path}`;
+    assert.ok(!map.body.includes(`<loc>${loc}</loc>`), `${loc} is still in the sitemap`);
+    assert.ok(!map.body.includes(`<loc>${loc}/</loc>`), `${loc}/ is still in the sitemap`);
+    for (const form of [path, `${path}/`]) {
+      const r = await get(form);
+      assert.strictEqual(r.status, 200, form);
+      assert.ok(
+        r.body.includes('<meta name="robots" content="noindex">'),
+        `${form} is not noindex`
+      );
+    }
+  }
+  // A listed page stays indexable. noindex is not a site-wide default.
+  for (const path of ['/', ...PAGES.map(([p]) => p)]) {
+    const r = await get(path);
+    assert.ok(!r.body.includes('name="robots"'), `${path} must stay indexable`);
+  }
 });
 
 test('39.2 (5): /c is unlisted, like /i', async () => {

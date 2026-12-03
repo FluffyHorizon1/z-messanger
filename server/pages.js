@@ -1529,7 +1529,19 @@ function latestJson(raw) {
   return `${JSON.stringify({ version: v, url: RELEASES }, null, 2)}\n`;
 }
 
-const INVITE_HTML = page(
+// /i and /c are one document for every invite and every public link. They are
+// not places to browse to, so they are absent from the sitemap, and a crawler
+// that follows a shared link is told not to index them. Listed pages stay
+// indexable: this tag is added only to these two documents.
+function noindex(html) {
+  const at = '<meta charset="utf-8">';
+  if (!html.includes(at)) {
+    throw new Error('noindex: pages no longer start the head with a charset meta');
+  }
+  return html.replace(at, `${at}\n<meta name="robots" content="noindex">`);
+}
+
+const INVITE_HTML = noindex(page(
   '/i',
   'Someone invited you to Z',
   'You have been invited to Z, a messenger with no account and no phone number. Install it, open the invite again, and the app finishes adding your contact.',
@@ -1571,7 +1583,7 @@ const INVITE_HTML = page(
   you can invite someone yourself. Google Play and the Google Play logo are
   trademarks of Google LLC.</p>
 `
-);
+));
 
 /**
  * The page a public introduction link lands on (39.2; ADR 0032, PROTOCOL
@@ -1587,7 +1599,7 @@ const INVITE_HTML = page(
  * to update and paste.
  * And it says that a link verifies nothing.
  */
-const LINK_HTML = page(
+const LINK_HTML = noindex(page(
   '/c',
   'A public link to someone on Z',
   'This address is the shape of a public link to someone on Z. This version of Z does not open public links. A link verifies nothing.',
@@ -1624,7 +1636,7 @@ const LINK_HTML = page(
   <p class="muted">Google Play and the Google Play logo are trademarks of
   Google LLC.</p>
 `
-);
+));
 
 // path → html, used by the server's request listener and by the tests.
 const ROUTES = new Map([
@@ -1682,9 +1694,12 @@ Disallow: /latest.json
 Sitemap: ${ORIGIN}/sitemap.xml
 `;
 
+// /i and /c are deliberately absent. Both are noindex (see noindex(), above):
+// listing a URL the page itself tells crawlers not to index just asks them
+// to fetch a landing page that is the same for every link.
 const SITEMAP_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${['/', ...PAGES.map(([path]) => path), '/i', '/c']
+${['/', ...PAGES.map(([path]) => path)]
   .map((path) => `  <url><loc>${canonicalUrl(path)}</loc></url>`)
   .join('\n')}
 </urlset>
