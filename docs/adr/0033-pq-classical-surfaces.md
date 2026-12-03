@@ -338,11 +338,12 @@ records when this phase's client half lands.
   handle owner signatures.
 * **R43 grows.** A sealing key is long-term and decapsulates any ciphertext
   anyone addresses to its mailbox, and the relay sees when each envelope is
-  acknowledged: a KyberSlash-class timing leak in `pqcrypto` meets chosen
-  ciphertexts. A recovered key reduces that device's seal to today's, never
+  acknowledged. Upstream `pqcrypto` 0.4.5 reports hardening of
+  secret-dependent arithmetic and still does not claim constant-time
+  operation. A recovered key reduces that device's seal to today's, never
   below — but **`zs2.` is not switched on until decapsulation is
   constant-time**, and Finnian's decision of 2026‑10‑17 is to wait for
-  upstream for it.
+  upstream for it. Z's existing gates stay on.
 * **Storage.** Vault `seal_seed`, `pqdc`, each contact device's sealing key
   and `pqs`; the archive carries `seal_seed` and `pqdc` as records an older
   build keeps (ADR 0025).

@@ -101,7 +101,9 @@ class SealingKey {
   /// the seed, as [pqDecapsulate] computes it. Never throws for a ciphertext
   /// of the right length that is not ours: FIPS 203's implicit rejection
   /// gives a pseudorandom secret, and the envelope's AEAD then fails. Not
-  /// constant-time in `pqcrypto` 0.4.1 — see `SealedEnvelopeV2.open`.
+  /// constant-time in `pqcrypto` 0.4.5: upstream reports hardening of
+  /// secret-dependent arithmetic and still does not claim constant-time
+  /// operation, so this gate stays on — see `SealedEnvelopeV2.open`.
   Uint8List decapsulate(List<int> ct) =>
       pqDecapsulate(seed, Uint8List.fromList(ct));
 }

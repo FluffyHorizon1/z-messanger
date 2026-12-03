@@ -153,7 +153,8 @@ into option (b). The security here comes entirely from the QR carrying a
 ## Measured, not assumed
 
 Three things this ADR left open have now been measured against `pqcrypto`
-0.4.1 and the current relay. Two are fine. The third is a problem, and it is
+(originally 0.4.1; the app now pins 0.4.5, with the same key, signature and
+ciphertext sizes) and the current relay. Two are fine. The third is a problem, and it is
 the more interesting one.
 
 **Verification cost — acceptable.** Median over 20 runs in this container:

@@ -1342,16 +1342,15 @@ class PairingInitiatorV3 {
     final theirEph = _fixed(responderReply, 'ephx', 32);
     final ct = _fixed(responderReply, 'ct', pqCtLength);
     final dh = await _dhV3(ephXSeed, theirEph);
-    // pqcrypto 0.4.1 does not decapsulate in constant time, and that gates
-    // `zs2.` (44.7, ADR 0033 decision 4) but not this. What separates the two
-    // is how many ciphertexts one key ever meets. `zs2.`'s sealing key lives
-    // as long as the device and decapsulates whatever anyone addresses to its
-    // mailbox, with the relay timing every acknowledgement: the stream of
-    // chosen ciphertexts a KyberSlash-class leak is exploited with. This key
-    // was drawn for this ceremony and decapsulates exactly once — the first
+    // pqcrypto 0.4.5 does not claim constant-time decapsulation. Upstream
+    // reports hardening of secret-dependent arithmetic; Dart still gives no
+    // timing guarantee. That gates `zs2.` (44.7, ADR 0033 decision 4) but
+    // not this. What separates the two is how many ciphertexts one key ever
+    // meets. `zs2.`'s sealing key lives as long as the device and
+    // decapsulates whatever anyone addresses to its mailbox. This key was
+    // drawn for this ceremony and decapsulates exactly once — the first
     // reply's ciphertext; [open] refuses a second — and is dropped with the
-    // ceremony. Whoever chose that ciphertext gets one measurement of a key
-    // that never decapsulates again.
+    // ceremony.
     _opened = true;
     final k = pqDecapsulate(kemSeed, ct);
     final ikm = concatBytes([dh, k]);
