@@ -4337,9 +4337,13 @@ A receiver MUST:
     the contact's established key;
   * while the signature it holds verifies, never puts one that does not in
     its place. One at a `ver` above the list held and within reach (below)
-    is kept beside it, for an update still on its way, and takes its place
-    only once that list is installed and it verifies over it; of two such,
-    the lower `ver` is kept. Any other is refused;
+    is kept beside it, for an update still on its way. At one `ver` up to
+    four distinct signatures are kept, first come first kept, and a later
+    one never displaces an earlier one. When that list is installed each is
+    checked over it and the first that verifies is taken; the rest are
+    dropped, and a signature that was not kept is asked for by the next
+    claim. Of kept signatures at different versions, those at the lower
+    `ver` are kept. Any other is refused;
   * where nothing it holds can be checked — the key not established, the
     list not held, or the signature held not verifying — takes one that
     does not verify only at a `ver` from the one held up to reach, and one
@@ -4347,12 +4351,7 @@ A receiver MUST:
   * computes reach as the version of the list held, or the latest version
     claimed (§7.7a) by a device on that list, if higher. A device no longer
     on the list, and a version a device no longer claims, do not count;
-  * judges and stores signatures from one contact one at a time.
-
-  Through 4.9.2 it held the highest `ver` stored, verified or not,
-  and took a claim as met by it, so a signature sent by one of their own
-  devices at a `ver` above any their account had signed left every genuine
-  one refused as lower and their list classical, with nothing reported;
+  * judges and stores signatures from one contact one at a time;
 * **store it even when it cannot yet be verified.** The contact's account
   ML‑DSA key arrives on its own independent schedule (§18.2) and may not be
   here yet. Discarding an early signature would make the two schedules depend
