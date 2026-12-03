@@ -1397,6 +1397,15 @@ void main() {
     // Ben's signature for his next list is not sent, though his messages
     // say it was; others at that version fill what Alice keeps.
     ben.debugSuppressPqList = PqListSuppression.claimOnly;
+    // What Alice asks Ben for, counted as it reaches him: her own count
+    // starts again once a claim is met.
+    var asked = 0;
+    ben.debugOnDecrypted = (path, from, dec) {
+      try {
+        if (InnerMessage.fromBytes(dec.plaintext).kind == 'dlpqreq') asked++;
+      } catch (_) {}
+      return false;
+    };
     // The claim is Ben's own, made on his messages, as in the other tests: a
     // claim recorded by hand would be replaced by the next message of his
     // that is still on its way, which carries the version he is at.
@@ -1435,6 +1444,10 @@ void main() {
           alice.deviceAssuranceWith(ben.myRid) == DeviceAssurance.hybrid,
       what: "Ben's genuine signature fetched and taken",
     );
+    expect(asked, greaterThan(0),
+        reason: 'none kept verified, so the signature was asked for');
+    expect(asked, lessThanOrEqualTo(3),
+        reason: 'and asking is limited to a few times a run');
     expect(alice.debugNextPqListVersion(ben.myRid), isNull);
     expect(alice.pqListAlerts[ben.myRid], isNull);
   }, timeout: const Timeout(Duration(minutes: 3)));
