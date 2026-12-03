@@ -271,7 +271,10 @@ renumbered when they were written.
 - **R49** — The operator and its CDN can link a handle to an IP address: at
   the claim and every update (the log), at every drain of the introduction
   mailbox (the relay), and at every lookup (the log — a bucket hides the
-  label, not who asked).
+  label, not who asked). From 4.11.0 the witness's host (the same operator,
+  a separate service) also sees the address of every fetch of its record: at
+  each lookup, and on the device that holds a handle before each drain, about
+  every 15 minutes while the app is open (at most once in ten minutes).
 - **R50** — The handle log is unwitnessed until phase 19 has an operator: a
   log that shows two people different records for one handle is caught only
   by a witness, as R7 says of the KT log. (2026‑10‑19: a witness runs, at
@@ -380,7 +383,8 @@ would have been a construction new to Z.
 
 1. **A second public service** (36.2): the handle log, its key, its disk and
    in time its witness — G3's question asked again — and an operator who
-   learns the addresses of claimants and resolvers (R49).
+   learns the addresses of claimants and resolvers (R49), and, once a witness
+   is pinned, of every device that holds a handle, while its app is open.
 2. **Wire: additive.** A log mode, a relay frame and a send member (37), one
    optional member in a `creq` (`ia`), a new vector file. Nothing an older
    client computes changes: it never claims or resolves, and it ignores `ia`.

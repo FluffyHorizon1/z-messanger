@@ -1373,10 +1373,14 @@ const PRIVACY_HTML = page(
   as a log must; giving a handle up publishes a last record that takes no
   requests. When you claim, change or look up a handle, the log's operator
   sees your IP address — and of a lookup, only a group of 32 to 64 handles,
-  not which one. A lookup also asks the log's witness (a separate service
-  that checks the log, run by the same operator, so not an independent check)
-  for its latest record, so the witness's host sees your IP address and the
-  moment too, though not which handle. Requests to your handle go to an inbox at the relay made for
+  not which one. The log's witness (a separate service that checks the log,
+  run by the same operator, so not an independent check) is asked for its
+  latest record at every lookup, and, on the phone that holds a handle, about
+  every 15 minutes while the app is open (at most once in ten minutes, before
+  each read of the handle's inbox), when the app reads its own record, and when
+  it checks a request it sent. So the witness's host sees your IP address and
+  roughly when the app is open — never which handle. Nothing goes to either if
+  you never claim or look up a handle. Requests to your handle go to an inbox at the relay made for
   the handle, not to your own mailbox: the relay sees how many arrive and when,
   and the IP address your device reads them from. A request you send to a
   handle carries your display name and public key to whoever holds it.</p>
@@ -1427,8 +1431,10 @@ const PRIVACY_HTML = page(
     <li>Turn the transparency log off, or point it at your own, in Settings
     once Developer mode is on.</li>
     <li>Handles are optional: if you never claim one, nothing goes to the
-    handle log. Looking one up contacts the handle log and its witness, a
-    separate service run by the same operator; both see your IP address.</li>
+    handle log or its witness. Looking one up contacts both, and a phone that
+    holds a handle contacts the witness about every 15 minutes while the app
+    is open; the witness is a separate service run by the same operator, and
+    both see your IP address.</li>
     <li><a href="/self-host">Point the app at your own relay</a> so no traffic
     touches ours.</li>
     <li>Delete everything at any time with Settings → Wipe everything. There is
