@@ -896,7 +896,7 @@ class KtLog {
       );
     }
     const last = this.store.readHead();
-    if (!last) this._settleRuleRefused(0);
+    if (!last) this._settleRuleRefused(0, false);
     if (!last) {
       // No head: a new log, or a file from before the head existed
       // (2026-09-13), or a head somebody removed. KT_MIN_SIZE is the floor
@@ -935,10 +935,11 @@ class KtLog {
           'the file is not a prefix of the history this key has already committed to'
       );
     }
-    this._settleRuleRefused(last.size);
+    this._settleRuleRefused(last.size, true);
     if (this.readOnly) {
       // A tool asking whether the file replays. The head's signatures are the
       // log's business, at its next start, and so is writing one.
+      this._reportRuleRefused(last.size, false);
       return;
     }
     // The head is this key's, or it is not a head. A root is something the
@@ -951,6 +952,7 @@ class KtLog {
           '(a different KT_SEED, or a head somebody else wrote): refusing to start against it'
       );
     }
+    this._reportRuleRefused(last.size, true);
     // Before anything below writes a new head over the evidence of how long
     // ago this log last ran.
     const resumed = this._checkResumed(last, size);
@@ -1142,31 +1144,40 @@ class KtLog {
    * its entries, so an entry cannot be skipped or dropped: the root would
    * stop matching and the log would be refused for forking. An entry that the
    * signed head at [coveredSize] already covers stays: the head, signed by
-   * this log's key, vouches for its content, and a signature under a key of
-   * small order proves nothing either way. The log starts and serves it, and
-   * says so on the operational log, once per entry (the first twenty, then a
-   * count). No new publish is accepted under such a key, and a client that
-   * applies the rule refuses the entry as well.
+   * this log's key, vouches for its content, and a signature under a key (or
+   * an R) of small order proves nothing either way. The log starts and serves
+   * it, and says so on the operational log, once per entry (the first twenty,
+   * then a count) — and only once the head's own signature has been checked
+   * (`_reportRuleRefused`). A new publish has to satisfy the rule, and a client
+   * that applies the rule refuses the entry as well.
    *
    * An entry NOT covered by a signed head — past the head, or in a file with
-   * no head — is a line nothing has vouched for, and under such a key anyone
-   * could have written it: the log refuses to start, naming the entry, as it
-   * does for any line it cannot vouch for. The recovery is in
-   * docs/SELF_HOSTING.md: cut the file back to the head's size and start.
+   * no head — is a line nothing has vouched for, and anyone could have written
+   * it: the log refuses to start, naming the entry, as it does for any line it
+   * cannot vouch for. The recovery is in docs/SELF_HOSTING.md. It is never
+   * "truncate to the head's size" when that size is 0: that wipes the log.
    */
-  _settleRuleRefused(coveredSize) {
+  _settleRuleRefused(coveredSize, hasHead) {
     const open = this._ruleRefused.filter((i) => i >= coveredSize);
-    if (open.length > 0) {
-      throw new Error(
-        `entry ${open[0]}: signed under a key or R the signature rule refuses, and no signed head covers it ` +
-          `(the last head covers ${coveredSize} entries): refusing to start. ` +
-          `Recovery: stop the log, truncate the entries file back to the head's size (${coveredSize} lines) and start it again`
-      );
-    }
+    if (open.length === 0) return;
+    const recovery =
+      hasHead && coveredSize > 0
+        ? `Recovery: stop the log, back up the data directory, truncate the entries file back to the head's size (${coveredSize} lines) and start it again`
+        : 'Recovery: stop the log and back up the data directory first. There is no signed head to cut the file back to, and truncating to zero lines ' +
+          'would wipe the log: restore the entries file together with its head file (entries.jsonl.head.json) from a backup that has both, or re-seed from a copy of the entries you trust';
+    throw new Error(
+      `entry ${open[0]}: signed under a key or R the signature rule refuses, and no signed head covers it ` +
+        `(${hasHead ? `the last head covers ${coveredSize} entries` : 'there is no head file'}): refusing to start. ${recovery}`
+    );
+  }
+
+  /** The operational-log lines for entries `_settleRuleRefused` let stay; [authenticated]: the head's signature was checked. */
+  _reportRuleRefused(coveredSize, authenticated) {
+    const by = authenticated ? 'the signed head' : 'the head (not authenticated: opened without the key)';
     for (const i of this._ruleRefused.slice(0, 20)) {
       console.warn(
-        `z-kt: entry ${i} is signed under a key the signature rule refuses; kept because the signed head at size ${coveredSize} covers it, ` +
-          'and no new publish is accepted under that key'
+        `z-kt: entry ${i} is signed under a key or R the signature rule refuses; kept because ${by} at size ${coveredSize} covers it. ` +
+          'A new publish has to satisfy the rule'
       );
     }
     if (this._ruleRefused.length > 20) console.warn(`z-kt: ${this._ruleRefused.length - 20} more entries kept the same way`);
