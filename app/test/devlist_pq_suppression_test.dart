@@ -399,23 +399,16 @@ void main() {
       's8',
       mode: PqListSuppression.claimOnly,
     );
-    var pinging = true;
-    final pings = () async {
-      for (var i = 0; pinging && i < 60; i++) {
-        try {
-          await ben.sendText(alice.myRid, 'ping $i');
-        } catch (_) {}
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-      }
-    }();
-    addTearDown(() => pinging = false);
-    await waitUntil(
-      () => alice.pqListAlerts[ben.myRid] != null,
-      timeout: const Duration(seconds: 40),
-      what: 'alice is told the signature never arrives',
-    );
-    pinging = false;
-    await pings;
+    final stopPinging = keepPinging(alice, ben);
+    try {
+      await waitUntil(
+        () => alice.pqListAlerts[ben.myRid] != null,
+        timeout: const Duration(seconds: 40),
+        what: 'alice is told the signature never arrives',
+      );
+    } finally {
+      await stopPinging();
+    }
 
     await alice.deleteContact(ben.myRid);
     expect(await alice.vault.kvGet('pql_alert_${ben.myRid}'), isNull);
