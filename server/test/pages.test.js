@@ -346,6 +346,54 @@ test('the share image and the home-screen icon are small PNGs of the right size'
   assert.ok(home.headers['content-security-policy'].includes("img-src 'self'"));
 });
 
+test('copy matches what this version of the app actually does', async () => {
+  const pages = [];
+  for (const path of ALL_PAGES) pages.push({ path, body: (await get(path)).body });
+  const all = pages.map((p) => p.body).join('\n');
+
+  const features = pages.find((p) => p.path === '/features').body.replace(/\s+/g, ' ');
+  assert.ok(/plays inline on Android and macOS/.test(features), 'inline video platforms');
+  assert.ok(/Windows and Linux it stays a file card with Save/.test(features), 'desktop video');
+  assert.ok(/is Android only/.test(features), 'camera and gallery');
+  assert.ok(!/Video plays inline on Android;/.test(features), 'old Android-only video sentence');
+  assert.ok(/largest file Z sends is 24 MiB/.test(features), 'file cap on features');
+
+  const how = pages.find((p) => p.path === '/how-it-works').body.replace(/\s+/g, ' ');
+  assert.ok(how.includes('The largest file Z sends is 24 MiB'), 'file cap on how-it-works');
+
+  for (const { path, body } of pages) {
+    assert.ok(!/quantum-proof/i.test(body), `${path} says quantum-proof`);
+    assert.ok(!/Ready for quantum/.test(body), `${path} implies the product is quantum-ready`);
+    assert.ok(!/\bopen source\b/i.test(body.replace(/not open\s+source/gi, '')),
+      `${path} calls Z open source`);
+    assert.ok(!/blob\/v4\.9\.2\//.test(body), `${path} links a release tag for a current document`);
+  }
+
+  const home = pages.find((p) => p.path === '/').body;
+  assert.ok(home.includes('Reproducible Android builds'), 'home does not scope reproducible builds');
+  assert.ok(home.includes('there is no iOS build'), 'home omits the missing iOS build');
+  assert.ok(home.includes('does not offer handles'), 'home offers handles');
+  assert.ok(home.includes('Post-quantum after the first round trip'), 'PQ heading');
+
+  const download = pages.find((p) => p.path === '/download').body;
+  assert.ok(download.includes('reproducible Android builds'), 'download scopes the rebuild');
+  assert.ok(download.includes('desktop builds have not been measured'), 'desktop measured');
+  assert.ok(download.includes('There is no iOS build'), 'download iOS');
+  assert.ok(download.includes('Windows, macOS and Linux builds are unsigned'), 'desktop signing');
+  assert.ok(download.includes('blob/main/SECURITY.md'), 'fingerprints point at main');
+  assert.ok(download.includes('SHA256SUMS.txt'), 'checksums stay');
+  assert.ok(!/>reproducible builds</.test(download), 'unscoped reproducible-builds link text');
+
+  const security = pages.find((p) => p.path === '/security').body.replace(/\s+/g, ' ');
+  assert.ok(security.includes('Reproducible Android builds'), 'security scopes the rebuild');
+  assert.ok(/from a conversation's first round trip/i.test(security), 'PQ starts after the round trip');
+
+  const about = pages.find((p) => p.path === '/about').body;
+  assert.ok(/not open\s+source/.test(about), 'about states the licence');
+
+  assert.ok(!/voice call|video call/i.test(all), 'the site offers calls');
+});
+
 test('the features page states the group cap and the file-to-group cap', async () => {
   const r = await get('/features');
   const text = r.body.replace(/\s+/g, ' ');
@@ -702,17 +750,17 @@ test('39.2 (3): nothing on /c can read the fragment, and a code is never echoed'
     );
   });
 
-test('39.2 (4): /c says what a public link is, how to open it, and that it verifies nothing',
+test('39.2 (4): /c says what a public link is, that this version cannot open one, and that it verifies nothing',
   async () => {
     const r = await get('/c');
     const text = r.body.replace(/\s+/g, ' ');
     assert.ok(/public link to someone on Z/.test(text), 'it does not say it is a Z public link');
-    assert.ok(/Open it in Z/.test(text), 'it does not say to open it in Z');
-    assert.ok(/update Z/.test(text), 'it does not say to update Z');
-    assert.ok(/paste it/.test(text), 'it does not say to paste it into Z');
+    assert.ok(/does not open public links/.test(text), 'it presents public links as available');
+    assert.ok(!/Open it in Z/.test(text), 'it tells the reader the shipped app can open the link');
+    assert.ok(!/update Z/.test(text), 'it tells the reader an update turns public links on');
     assert.ok(/A link verifies nothing/.test(text), 'it does not say a link verifies nothing');
-    assert.ok(/sees your name and your contact code/.test(text),
-      'it does not say what a request shows whoever made the link');
+    assert.ok(/see your name and your contact code/.test(text),
+      'it does not say what a request would show whoever made the link');
     assert.ok(r.body.includes(PLAY_URL), 'no link to the Play listing');
     assert.ok(r.body.includes('href="/verify"'), 'no link to how verifying works');
     assert.ok(/trademarks of\s+Google LLC/.test(r.body),
