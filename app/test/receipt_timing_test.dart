@@ -366,9 +366,8 @@ void main() {
       '${s.displayName} status of $mid is ${st ?? 'absent'} '
       '(thread $thread, pending receipts ${s.pendingReceipts})',
     );
-    final tail = events.length <= 15
-        ? events
-        : events.sublist(events.length - 15);
+    final tail =
+        events.length <= 15 ? events : events.sublist(events.length - 15);
     b.writeln('relay events ${events.length}, last ${tail.length}:');
     for (final e in tail) {
       b.writeln(
