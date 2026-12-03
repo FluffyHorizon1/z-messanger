@@ -258,7 +258,8 @@ has gone quiet only in Settings (`THREAT_MODEL.md`, R7).
 
 From version 4.11.0, Z has a handle service set up (a handle log, and a
 witness it is held to), so you can claim a handle or find someone by one. A
-handle is optional: nobody needs yours to add you.
+handle is optional: Z never asks for one, you can use Z without one, and
+nobody needs yours to add you.
 
 A handle — `@alex.42` — is a name someone claimed, first come, first served.
 Z checks that the account that answers a request is the one the handle sent

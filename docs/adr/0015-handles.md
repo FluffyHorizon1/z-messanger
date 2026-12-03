@@ -9,11 +9,12 @@ reasoning that chose E, the Context and the shapes, stands as it was.
 **Built:** the protocol library (36.1 — `PROTOCOL.md` §21.0–§21.4, §21.7),
 the handle log (36.2, §21.5), introduction mailboxes at the relay (37,
 §21.6) and the app (38, §21.8), with the claims bill below paid in the
-repository. **Pinned in 4.11.0:** a handle log runs, at `handles.zmessengers.com`,
+repository. **Pinned in 4.11.0 (handles stay optional):** a handle log runs, at `handles.zmessengers.com`,
 and so does its witness, at `handle-witness.zmessengers.com`; the app's
 defaults named neither until 4.11.0, which pins all four values together
-(before it, the app said handles were unavailable); the Play listing and the
-Data safety form change before the release that ships them is promoted. What Finnian may still veto is listed at the end of
+(before it, the app said handles were unavailable); the Play listing's
+wording (handles are optional, so "no username" can stand) and the Data safety
+form are settled before the release that ships them is promoted. What Finnian may still veto is listed at the end of
 the Decision.
 **Decides:** whether an account can claim a searchable name, where such a
 registry would live, what would have to stop being true for it to exist —

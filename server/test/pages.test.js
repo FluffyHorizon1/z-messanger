@@ -372,7 +372,7 @@ test('copy matches what this version of the app actually does', async () => {
   const home = pages.find((p) => p.path === '/').body;
   assert.ok(home.includes('Reproducible Android builds'), 'home does not scope reproducible builds');
   assert.ok(home.includes('there is no iOS build'), 'home omits the missing iOS build');
-  assert.ok(home.includes('you can choose to claim a public handle'), 'home says handles are optional');
+  assert.ok(home.includes('is optional: from version 4.11.0 you can choose to claim one'), 'home says handles are optional');
   assert.ok(!home.includes('does not offer handles'), 'home still says handles are not offered');
   assert.ok(home.includes('Post-quantum after the first round trip'), 'PQ heading');
 

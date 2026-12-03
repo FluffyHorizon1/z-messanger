@@ -757,7 +757,7 @@ const LANDING_HTML = page(
 
   <h2>What we don't collect</h2>
   <ul>
-    <li class="no">No phone number, no email address, and no sign-up. From version 4.11.0 you can choose to claim a public handle (a name like @alex.42); Z never asks for one, and nobody needs it to add you.</li>
+    <li class="no">No phone number, no email address, no username required, and no sign-up. A public handle (a name like @alex.42) is optional: from version 4.11.0 you can choose to claim one; Z never asks for one, and nobody needs it to add you.</li>
     <li class="no">No contact list stored on our servers, and no access to your address book — though the transparency log learns which groups of accounts your app checks (<a href="/privacy">privacy policy</a>).</li>
     <li class="no">No analytics, no advertising SDKs, no crash reporting.</li>
     <li class="yes">Only ciphertext, briefly, in memory. <a href="/privacy">Privacy policy</a>
