@@ -34,8 +34,10 @@
 //      answer, and an authenticated client connected alongside it keeps its
 //      session (it still gets `pong`).
 //
-// The flood is 20,000 fragments (about 140 KB on the wire): past the 16,384
-// cap with room to spare, and small enough to run in well under a second.
+// The flood is 20,000 fragments (about 140 KB on the wire): past the
+// relay's default maxFragments cap of 64 (and past ws's own default of
+// 16384) with room to spare, and small enough to run in well under a
+// second.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -58,7 +60,7 @@ const V2 = Buffer.from('z-relay-auth-v2:', 'utf8');
 // to 131072 and did not count empty fragments), and 8.23.0 also carries the
 // pending auto-pong fix, so anything older fails here.
 const WS_FIXED = [8, 23, 0];
-// More continuation frames than ws's default maxFragments (16384).
+// More continuation frames than the relay's default maxFragments (64).
 const FLOOD = 20000;
 
 function makeIdentity() {
