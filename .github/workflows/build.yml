@@ -549,6 +549,10 @@ jobs:
           # d varies locale and timezone and nothing else — the last inputs
           # nobody had checked. All three runners above share en_US.UTF-8 and
           # UTC, so a leak there would have been invisible in every run so far.
+          # fr_FR.UTF-8 is not installed on the runner image. Setting LC_ALL
+          # to it made setlocale refuse the change, and the build ran in the
+          # image's own locale, so the variation was never actually tested.
+          # The step below generates it and checks that `locale` shows it.
           - slot: d
             dir: z
             tz: Australia/Eucla
@@ -594,6 +598,110 @@ jobs:
             exit 1
           fi
           "$cmake" --version | head -1
+      # The runner image has C.UTF-8 and en_US.UTF-8. fr_FR.UTF-8 has to be
+      # generated or the build step's LC_ALL is ignored: glibc prints
+      # "setlocale: cannot change locale" and stays on the image default,
+      # which is the same locale as slots a–c.
+      - name: Install the locale this slot builds under
+        if: ${{ matrix.locale }}
+        run: |
+          locale_name="${{ matrix.locale }}"
+          sudo locale-gen "$locale_name"
+          sudo update-locale LANG="$locale_name" LC_ALL="$locale_name"
+          err=$(mktemp)
+          out=$(LC_ALL="$locale_name" LANG="$locale_name" locale 2>"$err" || true)
+          printf '%s\n' "$out"
+          if [ -s "$err" ]; then
+            cat "$err" >&2
+          fi
+          if grep -E -q 'cannot change locale|Cannot set LC_' "$err"; then
+            echo "locale $locale_name is not in effect" >&2
+            exit 1
+          fi
+          printf '%s\n' "$out" | grep -E -q "^LANG=\"?${locale_name}\"?$"
+          printf '%s\n' "$out" | grep -E -q "^LC_ALL=\"?${locale_name}\"?$"
+      # Maven Central answers 429 when the four slots resolve at once (slot d
+      # of a Dependabot run died on kotlin-stdlib's pom). The cache is the
+      # downloaded modules only. Gradle addresses each file by its checksum,
+      # so a hit is the same bytes a fetch would have stored, and a miss
+      # downloads them again. The build cache, the configuration cache and
+      # the transforms cache stay out: a transform or a task output can embed
+      # this checkout's path, which is the variable slot c exists to expose.
+      # Caching those would make a hit disagree with a miss, and could make
+      # slot c agree with slot a.
+      - name: Cache Gradle modules
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-modules-${{ hashFiles(format('{0}/app/android/gradle/wrapper/gradle-wrapper.properties', matrix.dir), format('{0}/app/android/build.gradle.kts', matrix.dir), format('{0}/app/android/settings.gradle.kts', matrix.dir), format('{0}/app/android/app/build.gradle.kts', matrix.dir), format('{0}/app/android/gradle.properties', matrix.dir), format('{0}/app/pubspec.lock', matrix.dir)) }}
+          restore-keys: |
+            gradle-modules-
+      - name: Resolve Android dependencies
+        working-directory: ${{ matrix.dir }}/app
+        env:
+          TZ: ${{ matrix.tz || 'UTC' }}
+          LC_ALL: ${{ matrix.locale || 'C.UTF-8' }}
+          LANG: ${{ matrix.locale || 'C.UTF-8' }}
+        # pub get and --config-only only write the Gradle project. The
+        # download is the gradle step, and that is what is retried. It
+        # resolves every configuration it can, and the release runtime and
+        # compile classpaths by name, and reads each artifact file into the
+        # module cache. The APK build below then runs offline: a 429 during
+        # `flutter build apk` was a download this step had not done. The
+        # build itself is not retried.
+        run: |
+          flutter pub get
+          flutter build apk --config-only --release
+          test -x android/gradlew
+          cat > /tmp/prefetch.gradle << 'EOF'
+          gradle.projectsEvaluated {
+            gradle.rootProject.allprojects { p ->
+              p.tasks.register('prefetchResolvedArtifacts') {
+                doLast {
+                  p.configurations.each { c ->
+                    if (!c.canBeResolved) return
+                    try {
+                      c.incoming.files.each { f -> f.length() }
+                    } catch (Exception e) {
+                      logger.warn("skip ${p.path}:${c.name}: ${e.message}")
+                    }
+                  }
+                }
+              }
+            }
+          }
+          EOF
+          log=$(mktemp)
+          ok=0
+          for attempt in 1 2 3 4; do
+            if (cd android && ./gradlew --no-daemon -I /tmp/prefetch.gradle prefetchResolvedArtifacts \
+                  && ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath \
+                  && ./gradlew --no-daemon :app:dependencies --configuration releaseCompileClasspath) >"$log" 2>&1; then
+              ok=1
+              break
+            fi
+            echo "dependency resolution failed (attempt $attempt)" >&2
+            cat "$log" >&2
+            if ! grep -E -q '429|Too Many Requests|Could not GET|Could not resolve|Connection reset|timed out|timeout' "$log"; then
+              echo "not a download failure; not retrying" >&2
+              exit 1
+            fi
+            if [ "$attempt" = "4" ]; then
+              break
+            fi
+            sleep $((attempt * 20 + RANDOM % 10))
+          done
+          if [ "$ok" != "1" ]; then
+            echo "dependency resolution failed after 4 attempts" >&2
+            exit 1
+          fi
+          # User gradle config, not the project file: the APK bytes do not
+          # include it. The build reads the module cache and does not talk
+          # to Maven Central.
+          mkdir -p "$HOME/.gradle"
+          if ! grep -q '^org.gradle.offline=' "$HOME/.gradle/gradle.properties" 2>/dev/null; then
+            echo 'org.gradle.offline=true' >> "$HOME/.gradle/gradle.properties"
+          fi
       - name: Build release APK
         working-directory: ${{ matrix.dir }}/app
         env:
@@ -602,7 +710,9 @@ jobs:
           LANG: ${{ matrix.locale || 'C.UTF-8' }}
         # No signing secrets on purpose: this job proves the APP is
         # reproducible, and it must run on pull requests, where secrets are
-        # not available.
+        # not available. Gradle is offline (set by the resolve step): the
+        # artifacts are already in the module cache, and this step is not
+        # retried.
         run: |
           flutter pub get
           flutter build apk --release
