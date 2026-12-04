@@ -851,6 +851,23 @@ test('/robots.txt and /sitemap.xml list the public pages', async () => {
   assert.ok(!map.body.includes('/health'), 'sitemap must not list /health');
 });
 
+test('every route states the company number and the registered office', () => {
+  for (const [path, html] of ROUTES) {
+    assert.ok(html.includes('company number 15477675'), `${path} has no company number`);
+    assert.ok(
+      html.includes('Registered office: 128 City Road, London, EC1V 2NX'),
+      `${path} has no registered office`
+    );
+    assert.ok(!html.includes('Devon'), `${path} must not add a county to the office`);
+    assert.ok(
+      html.includes('© 2026 Secured Cyber Solutions Limited'),
+      `${path} has no copyright line`
+    );
+    assert.ok(!/ICO registration:?\s*(<\/|$)/.test(html),
+      `${path} must not show an ICO number that has not been issued`);
+  }
+});
+
 test('39.2 (5): /c is unlisted, like /i', async () => {
   const paths = PAGES.map(([path]) => path);
   assert.ok(!paths.includes('/c'), '/c must not be in the site navigation');
