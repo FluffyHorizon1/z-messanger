@@ -6,7 +6,7 @@ Windows-specific is missing. The only catch is that Windows binaries must be
 
 ## Option A — Download it
 
-Every release on the [Releases page](https://github.com/FluffyHorizon1/z-messanger/releases/latest)
+Every release on the [Releases page](https://github.com/FluffyHorizon1/z-messenger/releases/latest)
 carries `z-windows-x64.zip`, built by the repository's CI on GitHub's Windows
 machines, with its SHA‑256 in `SHA256SUMS.txt`. Unzip anywhere and run
 **`zapp.exe`**. On first launch, keep the default relay or paste your own

@@ -72,7 +72,7 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "build.yml"
-CHECKOUT = "/home/runner/work/z-messanger/z-messanger"
+CHECKOUT = "/home/runner/work/z-messenger/z-messenger"
 BUILD_URI = f"file://{CHECKOUT}/app/.dart_tool/flutter_build/dart_plugin_registrant.dart"
 
 VERBOSE = "-v" in sys.argv[1:]
@@ -299,7 +299,7 @@ def main() -> int:
         # 4. Two embedded build paths: refuse rather than state a recipe that
         #    does not reproduce.
         print("\n4. libapp.so carries two build paths")
-        ws = stage(tmp, uris=(BUILD_URI, BUILD_URI.replace("/z-messanger/z", "/z-messanger/y")))
+        ws = stage(tmp, uris=(BUILD_URI, BUILD_URI.replace("/z-messenger/z", "/z-messenger/y")))
         out_file.write_text("")
         run(ws, *bodies[0], out_file)
         digest = run(ws, *bodies[1], out_file)

@@ -20,7 +20,7 @@ import 'dart:io';
 
 /// The project's release page: the desktop builds and the APK.
 const String releasesPageUrl =
-    'https://github.com/FluffyHorizon1/z-messanger/releases/latest';
+    'https://github.com/FluffyHorizon1/z-messenger/releases/latest';
 
 /// The app's Google Play listing.
 const String playListingUrl =

@@ -259,7 +259,7 @@ jobs:
     timeout-minutes: 120
     steps:
       # Checked out to `z` — the same absolute path the reproducibility slots
-      # build at (/home/runner/work/z-messanger/z). libapp.so embeds its
+      # build at (/home/runner/work/z-messenger/z). libapp.so embeds its
       # build directory, so a release built anywhere else can never match a
       # slot's content digest, and the release job below could only argue
       # that the two agree rather than measure it. Now it measures it.
@@ -911,7 +911,7 @@ jobs:
             echo "#"
             echo "# so, in a container or VM where that path is free:"
             echo "#"
-            echo "#   git clone https://github.com/FluffyHorizon1/z-messanger $checkout"
+            echo "#   git clone https://github.com/FluffyHorizon1/z-messenger $checkout"
             echo "#   cd $checkout/app && flutter build apk --release"
             echo "#   python3 ../tool/verify_reproducible.py --content-digest \\"
             echo "#       build/app/outputs/flutter-apk/app-release.apk"

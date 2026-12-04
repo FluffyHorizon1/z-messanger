@@ -5,7 +5,7 @@
 # gitleaks 8.30+ uses [[allowlists]] (plural). Keep this file in step with
 # the version pinned in .github/workflows/gitleaks.yml.
 
-title = "z-messanger"
+title = "z-messenger"
 
 [extend]
 useDefault = true

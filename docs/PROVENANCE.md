@@ -27,7 +27,7 @@ Every tagged release carries a SLSA build provenance attestation, signed
 keyless through Sigstore and recorded in its public transparency log.
 
 ```
-gh attestation verify z-linux-x64.tar.gz --repo FluffyHorizon1/z-messanger
+gh attestation verify z-linux-x64.tar.gz --repo FluffyHorizon1/z-messenger
 ```
 
 That checks, without trusting the download page:

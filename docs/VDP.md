@@ -38,7 +38,7 @@ when you get it wrong.
 
 Either channel, whichever you prefer:
 
-* a [private security advisory](https://github.com/FluffyHorizon1/z-messanger/security/advisories/new)
+* a [private security advisory](https://github.com/FluffyHorizon1/z-messenger/security/advisories/new)
   on the repository — preferred, because it keeps the discussion attached to
   the code and lets us credit you automatically;
 * email **support@securedcybersolutions.co.uk**.
@@ -143,7 +143,7 @@ release it was fixed in.
 
 ---
 
-*This policy applies to the `z-messanger` repository, the published Z apps, and
+*This policy applies to the `z-messenger` repository, the published Z apps, and
 the relay at `zmessengers.com`. It does not apply to relays other people run.
 Last reviewed with the `security.txt` expiry — see
 `server/test/security_txt.test.js`, which fails the build if that date passes.*
