@@ -3775,7 +3775,27 @@ function createServer(opts = {}) {
     // hostname, and that flag would pin hosts we do not run. Cloudflare
     // terminates TLS in front of Render; it forwards these unless a
     // dashboard rule replaces them. HSTS is ignored by browsers on a
-    // response they fetched over plain HTTP.
+    // response they fetched over plain HTTP. max-age is a year.
+    //
+    // COOP same-origin drops a cross-origin opener. Nothing here is a
+    // popup: the pages have no script, and nothing opens them as one.
+    //
+    // CORP same-origin stops a browser embedding these responses
+    // cross-origin (an img, a script). It does not apply to a navigation,
+    // and clients that are not browsers ignore it. That is every consumer
+    // of the resources that are not a page:
+    //   - /.well-known/assetlinks.json is fetched by Android and by
+    //     Google's asset-links service as a direct HTTPS GET. They require
+    //     200 and application/json, and they do not follow a redirect.
+    //     They are not a browser embed, so the body they read is unchanged.
+    //   - /og.png is fetched the same way by share-card crawlers. The pages
+    //     only name it, same-origin; they do not embed it.
+    //   - /latest.json is fetched by the app with dart:io, which does not
+    //     enforce CORP.
+    //   - The transparency log and its witness are other processes on other
+    //     hosts (kt.zmessengers.com, the handle witness). This header is
+    //     not sent for them.
+    //   - The WebSocket handshake is not a CORP-checked fetch.
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('x-frame-options', 'DENY');
@@ -3783,7 +3803,9 @@ function createServer(opts = {}) {
       'permissions-policy',
       'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
     );
-    res.setHeader('strict-transport-security', 'max-age=15552000');
+    res.setHeader('strict-transport-security', 'max-age=31536000');
+    res.setHeader('cross-origin-opener-policy', 'same-origin');
+    res.setHeader('cross-origin-resource-policy', 'same-origin');
     res.setHeader(
       'content-security-policy',
       "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"

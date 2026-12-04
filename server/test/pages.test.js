@@ -751,9 +751,24 @@ test('39.2 (2): /c is served with exactly the headers /i is', async () => {
   assert.strictEqual(ch['referrer-policy'], 'no-referrer');
   assert.strictEqual(ch['x-frame-options'], 'DENY');
   assert.ok(ch['permissions-policy'] && ch['permissions-policy'].includes('camera=()'));
-  assert.strictEqual(ch['strict-transport-security'], 'max-age=15552000');
+  assert.strictEqual(ch['strict-transport-security'], 'max-age=31536000');
   assert.ok(!/includesubdomains/i.test(ch['strict-transport-security']));
+  assert.strictEqual(ch['cross-origin-opener-policy'], 'same-origin');
+  assert.strictEqual(ch['cross-origin-resource-policy'], 'same-origin');
 });
+
+test('HSTS is a year, without includeSubDomains, and COOP and CORP are same-origin, on / and on a 404',
+  async () => {
+    for (const [path, status] of [['/', 200], ['/nope', 404]]) {
+      const r = await getWithHeaders(path);
+      assert.strictEqual(r.status, status, path);
+      const hsts = r.headers['strict-transport-security'];
+      assert.strictEqual(hsts, 'max-age=31536000', path);
+      assert.ok(!/includesubdomains/i.test(hsts), `${path} must not pin subdomains`);
+      assert.strictEqual(r.headers['cross-origin-opener-policy'], 'same-origin', path);
+      assert.strictEqual(r.headers['cross-origin-resource-policy'], 'same-origin', path);
+    }
+  });
 
 test('39.2 (3): nothing on /c can read the fragment, and a code is never echoed',
   async () => {
