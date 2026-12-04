@@ -75,6 +75,10 @@ Releasing:
 3. To go to production, run `play-release` manually on that tag with
    *promote_to_production* ticked. The default is a 10% staged rollout
    (`production_rollout` 0.1); finish or halt it in Play Console.
+   Promotion runs `bundle exec fastlane supply` from the pinned Gemfile
+   in `app/android/fastlane`. The `fastlane-check` workflow installs that
+   Gemfile on pull requests and confirms the executable resolves; it
+   does not talk to Play and does not use secrets.
 
 The first upload through the API must happen after at least one release has
 been made by hand in Play Console (true for this app). Play App Signing
