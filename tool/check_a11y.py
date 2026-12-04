@@ -13,7 +13,7 @@ in milliseconds. The two are complementary; neither is sufficient alone, and
 this file exists because the alternative was covering three screens and
 calling accessibility done.
 
-Two rules, both chosen because they are unambiguous in source:
+Three rules, each chosen because it is unambiguous in source:
 
   1. An `IconButton` has a `tooltip:`. An icon has no text, so without one
      TalkBack and VoiceOver announce "button" and nothing else.
@@ -22,6 +22,10 @@ Two rules, both chosen because they are unambiguous in source:
      `excludeFromSemantics: true`. Saying an image is decorative is a
      decision; saying nothing is an oversight, and they should not look the
      same in the source.
+  3. Each `<nav>` in `server/pages.js` has an `aria-label`, the labels are
+     distinct, and the main and footer navigations are named "Main" and
+     "Footer". Two unlabelled navigations are both announced as
+     "navigation".
 
 Exit 0 if every control announces something.
 
@@ -58,10 +62,56 @@ def line_of(text: str, idx: int) -> int:
     return text.count("\n", 0, idx) + 1
 
 
+def check_site_navs(problems):
+    """The public site's two navigations, read from the template.
+
+    A regex over source has the same failure mode as the Dart rules: matching
+    nothing looks like matching and being satisfied. Fewer than two `<nav>`
+    elements is that failure, not a site that no longer has a footer.
+    """
+    path = ROOT / "server" / "pages.js"
+    if not path.is_file():
+        problems.append(
+            "server/pages.js: missing, so the nav-label rule ran over nothing."
+        )
+        return
+    src = path.read_text(encoding="utf-8")
+    found = list(re.finditer(r"<nav\b([^>]*)>", src))
+    if len(found) < 2:
+        problems.append(
+            f"server/pages.js: found {len(found)} <nav> element(s). The site "
+            f"has a main navigation and a footer navigation, so fewer than "
+            f"two means the pattern no longer matches the template."
+        )
+    labels = []
+    for m in found:
+        label = re.search(r'\baria-label="([^"]*)"', m.group(1))
+        line = line_of(src, m.start())
+        if label is None or not label.group(1).strip():
+            problems.append(
+                f"server/pages.js:{line}: <nav> with no aria-label. A page "
+                f"with two navigations needs a distinct name on each, or a "
+                f"screen reader announces both as \"navigation\"."
+            )
+        else:
+            labels.append(label.group(1))
+    if len(labels) != len(set(labels)):
+        problems.append(
+            f"server/pages.js: nav aria-labels are not distinct: {labels}."
+        )
+    needed = {"Main", "Footer"}
+    if not needed <= set(labels):
+        problems.append(
+            "server/pages.js: the main and footer navigations need "
+            f"aria-labels Main and Footer; found {labels or 'none'}."
+        )
+
+
 def main() -> int:
     problems = []
     checked = {"IconButton": 0, "Image": 0}
     files = 0
+    check_site_navs(problems)
 
     for path in sorted(UI.rglob("*.dart")):
         files += 1
@@ -121,6 +171,7 @@ def main() -> int:
             print(f"  - {p}")
         return 1
     print("every icon button and image announces something.")
+    print("main and footer navigations have distinct labels.")
     return 0
 
 

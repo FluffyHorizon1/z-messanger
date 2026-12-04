@@ -97,7 +97,7 @@ test('every page in the site list is served as HTML, with nav and footer', async
     const r = await get(path);
     assert.strictEqual(r.status, 200, `${path} (${label}) did not serve`);
     assert.ok(r.type.includes('text/html'), `${path} is not HTML`);
-    assert.ok(r.body.includes('<nav>'), `${path} has no nav`);
+    assert.ok(r.body.includes('<nav aria-label="Main">'), `${path} has no main nav`);
     assert.ok(r.body.includes('<main id="content">'), `${path} has no main landmark`);
     assert.ok(r.body.includes('class="skip" href="#content"'), `${path} has no skip link`);
     assert.ok(r.body.includes('<footer>'), `${path} has no footer`);
@@ -585,7 +585,7 @@ test('17.4 (1): /i and /i/ both serve the invite page, like every other route',
       assert.strictEqual(r.status, 200, `${path} did not serve`);
       assert.ok(r.type.includes('text/html'), `${path} is not HTML`);
       assert.ok(/<h1>[^<]{20,}<\/h1>/.test(r.body), `${path} has no headline`);
-      assert.ok(r.body.includes('<nav>'), `${path} has no nav`);
+      assert.ok(r.body.includes('<nav aria-label="Main">'), `${path} has no main nav`);
       assert.ok(r.body.includes('<main id="content">'), `${path} has no main landmark`);
       assert.ok(r.body.includes('class="skip" href="#content"'), `${path} has no skip link`);
       assert.ok(r.body.includes('<footer>'), `${path} has no footer`);
@@ -702,7 +702,7 @@ test('39.2 (1): /c and /c/ serve the public-link page', async () => {
     assert.strictEqual(r.status, 200, `${path} did not serve`);
     assert.ok(r.type.includes('text/html'), `${path} is not HTML`);
     assert.ok(/<h1>[^<]{20,}<\/h1>/.test(r.body), `${path} has no headline`);
-    assert.ok(r.body.includes('<nav>'), `${path} has no nav`);
+    assert.ok(r.body.includes('<nav aria-label="Main">'), `${path} has no main nav`);
     assert.ok(r.body.includes('<main id="content">'), `${path} has no main landmark`);
     assert.ok(r.body.includes('class="skip" href="#content"'), `${path} has no skip link`);
     assert.ok(r.body.includes('<footer>'), `${path} has no footer`);
@@ -849,6 +849,21 @@ test('/robots.txt and /sitemap.xml list the public pages', async () => {
     assert.ok(map.body.includes(`<loc>${loc}</loc>`), `${loc} missing from sitemap`);
   }
   assert.ok(!map.body.includes('/health'), 'sitemap must not list /health');
+});
+
+test('the main and footer navigations have distinct accessible names', async () => {
+  for (const path of ALL_PAGES) {
+    const r = await get(path);
+    assert.ok(r.body.includes('<nav aria-label="Main">'), `${path} main nav is unlabeled`);
+    assert.ok(r.body.includes('<nav aria-label="Footer">'), `${path} footer nav is unlabeled`);
+    const labels = [...r.body.matchAll(/<nav\b([^>]*)>/g)].map((m) => {
+      const label = /\baria-label="([^"]*)"/.exec(m[1]);
+      assert.ok(label && label[1], `${path} has a nav with no aria-label`);
+      return label[1];
+    });
+    assert.strictEqual(labels.length, 2, `${path} should have a main nav and a footer nav`);
+    assert.strictEqual(new Set(labels).size, labels.length, `${path} nav labels are not distinct`);
+  }
 });
 
 test('39.2 (5): /c is unlisted, like /i', async () => {
