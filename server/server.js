@@ -441,6 +441,24 @@ function clientIp(req) {
 }
 
 /**
+ * The credential carried after a Bearer scheme: the scheme, case-insensitive,
+ * then one or more spaces or tabs, then the rest of the header value. A header
+ * without that shape yields an empty credential.
+ */
+function metricsBearer(header) {
+  const value = Array.isArray(header) ? header[0] : header;
+  if (typeof value !== 'string' || value.length < 8) return '';
+  if (value.slice(0, 6).toLowerCase() !== 'bearer') return '';
+  let i = 6;
+  const sep = value.charCodeAt(i);
+  if (sep !== 0x20 && sep !== 0x09) return '';
+  do {
+    i += 1;
+  } while (value.charCodeAt(i) === 0x20 || value.charCodeAt(i) === 0x09);
+  return i < value.length ? value.slice(i) : '';
+}
+
+/**
  * Whether a `/metrics` request carries the configured bearer token (P1-14).
  * No token configured → never authorized (the handler then 404s, the safe
  * default). The compare hashes both sides to a fixed width and uses
@@ -450,8 +468,7 @@ function clientIp(req) {
 function metricsAuthorized(req) {
   if (!CFG.metricsToken) return false;
   const h = (req && req.headers && req.headers['authorization']) || '';
-  const m = /^Bearer\s+(.+)$/i.exec(Array.isArray(h) ? h[0] : h);
-  const presented = m ? m[1] : '';
+  const presented = metricsBearer(h);
   const a = crypto.createHash('sha256').update(presented).digest();
   const b = crypto.createHash('sha256').update(CFG.metricsToken).digest();
   return crypto.timingSafeEqual(a, b);

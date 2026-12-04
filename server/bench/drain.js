@@ -56,7 +56,7 @@ function connect(port, id) {
         if (c.onMsg) c.onMsg(f);
       } else if (f.t === 'sent' || f.t === 'error') {
         const r = c.onAck.get(f.id);
-        if (r) {
+        if (typeof r === 'function') {
           c.onAck.delete(f.id);
           r(f);
         }

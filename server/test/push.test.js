@@ -162,6 +162,10 @@ test('PushSender builds a valid, content-free FCM v1 request (mocked fetch)', as
 
   assert.strictEqual(r.ok, true);
   assert.match(seen.tokenBody, /grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer/);
+  const parts = new URLSearchParams(seen.tokenBody).get('assertion').split('.');
+  assert.strictEqual(parts.length, 3);
+  for (const part of parts) assert.match(part, /^[A-Za-z0-9_-]+$/);
+  assert.deepStrictEqual(JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')), { alg: 'RS256', typ: 'JWT' });
   assert.strictEqual(seen.fcm.url, 'https://fcm.googleapis.com/v1/projects/z-test-123/messages:send');
   assert.match(seen.fcm.headers.authorization, /^Bearer ya29\.fake$/);
   assert.strictEqual(seen.fcm.body.message.token, 'DEVICE_TOKEN_XYZ');

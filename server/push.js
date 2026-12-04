@@ -23,12 +23,9 @@ const crypto = require('crypto');
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
+/** Unpadded base64url, the encoding an OAuth JWT segment uses. */
 function b64url(buf) {
-  return Buffer.from(buf)
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+  return Buffer.from(buf).toString('base64url');
 }
 
 class PushSender {

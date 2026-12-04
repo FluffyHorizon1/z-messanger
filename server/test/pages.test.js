@@ -813,7 +813,7 @@ test('the home page canonical is the www host that returns 200', async () => {
     r.body.includes('<meta property="og:url" content="https://www.zmessengers.com/">'),
     'og:url missing'
   );
-  assert.ok(!r.body.includes('https://zmessengers.com/'), 'an apex canonical survived');
+  assert.ok(!/https:\/\/zmessengers\.com\//.test(r.body), 'an apex canonical survived');
 });
 
 test('mailto links are marked so Cloudflare does not rewrite them', async () => {
